@@ -31,6 +31,14 @@ var voice_permission_asked = false
 var voice_permission_label: Label
 var voice_status: Label
 var voice_mic_button: Button
+var voice_join_button: Button
+var voice_leave_button: Button
+var voice_count_label: Label
+var voice_permission_button: Button
+var message_list: VBoxContainer
+var message_scroll: ScrollContainer
+var rendered_room = -1
+var message_signature = ""
 
 func configure(client: Node, owner: Control, screen: String):
 	api = client
@@ -42,9 +50,11 @@ func configure(client: Node, owner: Control, screen: String):
 			var stored = JSON.parse_string(f.get_as_text())
 			if stored is Array:
 				muted_authors = stored
-	status = host.label("Серверный режим • тестирование",20)
+	add_theme_constant_override("separation",10)
+	status = host.label("Подключение…",18)
 	add_child(status)
 	results = VBoxContainer.new()
+	results.add_theme_constant_override("separation",10)
 	add_child(results)
 	timer = Timer.new()
 	timer.wait_time = 12 if screen == "chat" or screen == "chat_rooms" else 30
@@ -66,6 +76,18 @@ func note(title: String, detail: String):
 	v.add_child(host.label(detail,20))
 
 func reset_results():
+	rendered_room = -1
+	message_signature = ""
+	message_list = null
+	message_scroll = null
+	input = null
+	voice_status = null
+	voice_mic_button = null
+	voice_join_button = null
+	voice_leave_button = null
+	voice_count_label = null
+	voice_permission_button = null
+	voice_permission_label = null
 	for child in results.get_children():
 		results.remove_child(child)
 		child.queue_free()
@@ -84,10 +106,13 @@ func finish(response: Dictionary):
 	if not alive():
 		return
 	busy = false
-	status.text = "Связь с сервером установлена" if response.ok else str(response.get("error","Ошибка"))
+	status.text = "● Онлайн" if response.ok else str(response.get("error","Ошибка"))
+	status.add_theme_color_override("font_color",Color("#7bdca1") if response.ok else Color("#ffb9a2"))
 
 func auto_refresh():
 	if mode == "cities" or mode == "chat":
+		if mode == "chat" and (voice_pending and not voice_joined):
+			return
 		refresh_page()
 
 func refresh_page():
@@ -201,25 +226,9 @@ func refresh_page():
 			return
 		finish(response)
 		if response.ok and response.data is Array:
-			var draft = input.text if is_instance_valid(input) else ""
-			reset_results()
-			note(room_title if room_title != "" else "Чат "+str(membership.city_name),"Сообщения доступны участникам города и уполномоченным модераторам.")
-			add_button("Все комнаты",open_room_list)
-			add_button("Скрытые участники",show_muted)
-			var messages: Array = response.data.duplicate()
-			messages.reverse()
-			for msg in messages:
-				if str(msg.author) in muted_authors:
-					continue
-				message_card(msg)
-			input = LineEdit.new()
-			input.placeholder_text = "Сообщение"
-			input.max_length = 1000
-			input.text = draft
-			input.custom_minimum_size.y = 58
-			results.add_child(input)
-			add_button("Отправить",send_message)
-		add_refresh()
+			render_chat(response.data)
+		elif not is_instance_valid(message_list):
+			add_refresh()
 		return
 	if mode == "mayor":
 		var response = await api.call_rpc("city_mayor_overview",{"p_city_id":str(membership.city_id)})
@@ -306,9 +315,9 @@ func send_message():
 		refresh_page()
 
 func open_room_list():
-	leave_voice()
 	if busy:
 		return
+	leave_voice()
 	mode = "chat_rooms"
 	active_room = 0
 	room_title = ""
@@ -320,7 +329,9 @@ func load_projects():
 		return
 	finish(response)
 	reset_results()
-	note("Текстовые комнаты",str(membership.city_name))
+	chat_heading()
+	chat_tabs(false)
+	note("Комнаты строительства","Общайтесь с участниками своего города и отдельных объектов.")
 	add_button("Общий чат города",open_city_chat)
 	if not response.ok or not response.data is Array:
 		add_refresh()
@@ -348,6 +359,8 @@ func filter_projects(query: String):
 		project_list.add_child(host.button(title,open_project_chat.bind(int(project.project_id)),58,20))
 
 func open_city_chat():
+	if busy:
+		return
 	active_room = 0
 	room_title = ""
 	mode = "chat"
@@ -368,20 +381,158 @@ func open_project_chat(id: int):
 	mode = "chat"
 	refresh_page()
 
-func message_card(msg: Dictionary):
-	var card = PanelContainer.new()
-	card.add_theme_stylebox_override("panel",host.style(Color("#102a2b"),12,1))
-	results.add_child(card)
+func chat_heading():
+	var banner = PanelContainer.new()
+	banner.add_theme_stylebox_override("panel",host.ornate_style())
+	results.add_child(banner)
 	var v = VBoxContainer.new()
-	card.add_child(v)
-	v.add_child(host.label(str(msg.author_name),22,Color("#eac477")))
-	v.add_child(host.label(str(msg.body),22))
-	var stamp = host.label(str(msg.created_at).replace("T"," ").left(16)+" UTC",15)
-	v.add_child(stamp)
-	var actions = HBoxContainer.new()
-	v.add_child(actions)
-	actions.add_child(host.button("Скрыть",mute_author.bind(str(msg.author)),44,16))
-	actions.add_child(host.button("Жалоба",open_report.bind(int(msg.message_id)),44,16))
+	banner.add_child(v)
+	v.add_child(host.label("ЧАТ ГОРОДА",32,Color("#eac477")))
+	v.add_child(host.label(str(membership.get("city_name","")),22))
+
+func chat_tabs(voice_selected: bool):
+	var tabs = HBoxContainer.new()
+	tabs.add_theme_constant_override("separation",8)
+	results.add_child(tabs)
+	var text_button = host.icon_button("Текстовый чат","chat",open_city_chat,76,19)
+	var voice_button = host.icon_button("Голосовой чат","mic",open_voice_page,76,19)
+	for tab in [text_button,voice_button]:
+		tab.clip_text = true
+		tabs.add_child(tab)
+	var active = voice_button if voice_selected else text_button
+	active.add_theme_stylebox_override("normal",host.style(Color("#216747"),18,2))
+
+func open_voice_page():
+	if busy:
+		return
+	mode = "voice"
+	refresh_page()
+
+func chat_left_label(value: String, size: int, color: Color = Color.WHITE) -> Label:
+	var l: Label = host.label(value,size,color)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	return l
+
+func render_chat(messages: Array):
+	var first = not is_instance_valid(message_list) or rendered_room != room_id
+	if first:
+		reset_results()
+		rendered_room = room_id
+		chat_heading()
+		chat_tabs(false)
+		voice_card(false)
+		var bar = HBoxContainer.new()
+		bar.add_theme_constant_override("separation",8)
+		results.add_child(bar)
+		bar.add_child(host.button("Комнаты",open_room_list,48,18))
+		bar.add_child(host.button("Скрытые участники",show_muted,48,16))
+		var title = room_title if room_title != "" else "Общий чат"
+		results.add_child(chat_left_label(title,23,Color("#eac477")))
+		message_scroll = ScrollContainer.new()
+		message_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		message_scroll.custom_minimum_size.y = clampf(get_viewport_rect().size.y*0.32,300.0,520.0)
+		message_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		results.add_child(message_scroll)
+		message_list = VBoxContainer.new()
+		message_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		message_list.add_theme_constant_override("separation",10)
+		message_scroll.add_child(message_list)
+		var composer = PanelContainer.new()
+		composer.add_theme_stylebox_override("panel",host.style(Color("#091f20"),18,2))
+		results.add_child(composer)
+		var line = HBoxContainer.new()
+		line.add_theme_constant_override("separation",8)
+		composer.add_child(line)
+		input = LineEdit.new()
+		input.placeholder_text = "Написать сообщение…"
+		input.max_length = 1000
+		input.custom_minimum_size.y = 64
+		input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		input.add_theme_font_size_override("font_size",22)
+		input.add_theme_stylebox_override("normal",host.style(Color("#102e2a"),14,1))
+		input.text_submitted.connect(func(_value): send_message())
+		line.add_child(input)
+		var send = host.button("➤",send_message,64,32)
+		send.custom_minimum_size.x = 72
+		send.size_flags_horizontal = Control.SIZE_SHRINK_END
+		send.tooltip_text = "Отправить сообщение"
+		line.add_child(send)
+	var signature = JSON.stringify([messages,muted_authors])
+	if signature == message_signature:
+		return
+	message_signature = signature
+	var scroll_bar = message_scroll.get_v_scroll_bar()
+	var old_scroll = message_scroll.scroll_vertical
+	var follow = first or scroll_bar.value >= scroll_bar.max_value-scroll_bar.page-50
+	for child in message_list.get_children():
+		message_list.remove_child(child)
+		child.queue_free()
+	var shown = 0
+	var ordered = messages.duplicate()
+	ordered.reverse()
+	for msg in ordered:
+		if str(msg.get("author","")) in muted_authors:
+			continue
+		message_card(msg)
+		shown += 1
+	if shown == 0:
+		message_list.add_child(host.label("Пока нет сообщений. Начните общение!",20,Color("#a8bfb6")))
+	await get_tree().process_frame
+	if is_instance_valid(message_scroll):
+		message_scroll.scroll_vertical = int(message_scroll.get_v_scroll_bar().max_value) if follow else old_scroll
+
+func message_card(msg: Dictionary):
+	var own = str(msg.get("author","")) == str(api.user_id)
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation",10)
+	message_list.add_child(row)
+	var avatar = PanelContainer.new()
+	avatar.custom_minimum_size = Vector2(56,56)
+	avatar.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	avatar.add_theme_stylebox_override("panel",host.style(Color("#16433a"),30,2))
+	var author_name = str(msg.get("author_name","Игрок"))
+	avatar.add_child(host.label(author_name.left(1).to_upper(),25,Color("#eac477")))
+	if not own:
+		row.add_child(avatar)
+	var column = VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(column)
+	var heading = HBoxContainer.new()
+	column.add_child(heading)
+	var sender = chat_left_label(author_name,21,Color("#eac477"))
+	sender.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_child(sender)
+	var stamp = host.label(str(msg.get("created_at","")).replace("T"," ").left(16).right(5)+" UTC",14,Color("#a8bfb6"))
+	heading.add_child(stamp)
+	var bubble = PanelContainer.new()
+	bubble.add_theme_stylebox_override("panel",host.style(Color("#1a4c38") if own else Color("#102e2a"),16,1))
+	column.add_child(bubble)
+	bubble.add_child(chat_left_label(str(msg.get("body","")),22))
+	if own:
+		row.add_child(avatar)
+	else:
+		var actions = HBoxContainer.new()
+		column.add_child(actions)
+		var menu = host.button("•••",func(): show_message_actions(msg),34,18)
+		menu.size_flags_horizontal = Control.SIZE_SHRINK_END
+		menu.custom_minimum_size.x = 60
+		actions.add_child(menu)
+
+func show_message_actions(msg: Dictionary):
+	if busy:
+		return
+	var menu = PopupMenu.new()
+	add_child(menu)
+	menu.add_item("Скрыть участника",0)
+	menu.add_item("Пожаловаться",1)
+	menu.id_pressed.connect(func(id):
+		if id == 0:
+			mute_author(str(msg.author))
+		elif id == 1:
+			open_report(int(msg.message_id))
+	)
+	menu.popup_hide.connect(menu.queue_free)
+	menu.popup_centered()
 
 func save_mutes():
 	var f = FileAccess.open("user://chat_mutes.json",FileAccess.WRITE)
@@ -399,6 +550,7 @@ func mute_author(author: String):
 func show_muted():
 	if busy:
 		return
+	leave_voice()
 	mode = "muted"
 	reset_results()
 	note("Скрытые участники","Сообщения этих участников скрываются только на вашем устройстве.")
@@ -418,6 +570,7 @@ func return_to_chat():
 func open_report(id: int):
 	if busy:
 		return
+	leave_voice()
 	mode = "report"
 	reset_results()
 	note("Жалоба на сообщение","Укажите причину от 15 до 1000 символов. Жалоба поступит модераторам.")
@@ -581,23 +734,55 @@ func submit_room_action(id: int, action: String):
 		open_admin("admin_rooms")
 
 func voice_screen():
-	note("Голосовой чат "+str(membership.city_name),"Вход с выключенным микрофоном. Участники могут слышать друг друга; запись не ведётся.")
+	chat_heading()
+	chat_tabs(true)
+	voice_card(true)
+	add_button("Комнаты строительства",open_room_list)
+
+func voice_card(expanded: bool):
+	var shell = PanelContainer.new()
+	shell.add_theme_stylebox_override("panel",host.style(Color("#0c2e28"),20,2))
+	results.add_child(shell)
+	var v = VBoxContainer.new()
+	v.add_theme_constant_override("separation",8)
+	shell.add_child(v)
+	var top = HBoxContainer.new()
+	top.add_theme_constant_override("separation",12)
+	v.add_child(top)
+	top.add_child(host.texture_view("res://ui/icons/mic.svg",Vector2(54,54)))
+	var names = VBoxContainer.new()
+	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(names)
+	names.add_child(chat_left_label("Голосовая комната",23,Color("#eac477")))
+	voice_status = chat_left_label("Не подключён",18,Color("#a8bfb6"))
+	names.add_child(voice_status)
+	voice_count_label = host.label("0",23,Color("#eac477"))
+	voice_count_label.tooltip_text = "Участники в комнате после подключения"
+	top.add_child(voice_count_label)
 	if not Engine.has_singleton("CityVoice"):
-		note("Голос пока недоступен","Нативный модуль не установлен в текущей сборке.")
-		add_button("Текстовые комнаты",open_room_list)
+		v.add_child(host.label("Голос недоступен в текущей сборке.",18))
 		return
 	voice_bridge = Engine.get_singleton("CityVoice")
-	voice_status = host.label("Не подключён",20)
-	results.add_child(voice_status)
-	voice_permission_label = host.label("Для разговора разрешите доступ к микрофону. Слушать можно без разрешения.",17)
-	results.add_child(voice_permission_label)
-	add_button("Войти в голосовую комнату",join_voice)
-	add_button("Разрешить доступ к микрофону",request_voice_permission)
-	voice_mic_button = host.button("Включить микрофон",toggle_voice_mic,60,21)
+	var controls = HBoxContainer.new()
+	controls.add_theme_constant_override("separation",8)
+	v.add_child(controls)
+	voice_join_button = host.button("Войти",join_voice,58,21)
+	voice_join_button.add_theme_stylebox_override("normal",host.style(Color("#216747"),15,2))
+	controls.add_child(voice_join_button)
+	voice_mic_button = host.button("Микрофон",toggle_voice_mic,58,18)
 	voice_mic_button.disabled = true
-	results.add_child(voice_mic_button)
-	add_button("Выйти из комнаты",leave_voice)
-	add_button("Текстовые комнаты",open_room_list)
+	controls.add_child(voice_mic_button)
+	voice_leave_button = host.button("Выйти",leave_voice,58,20)
+	voice_leave_button.add_theme_stylebox_override("normal",host.style(Color("#452d29"),15,1))
+	voice_leave_button.disabled = true
+	controls.add_child(voice_leave_button)
+	voice_permission_label = host.label("Микрофон выключен при входе.",17,Color("#b9c9c0"))
+	v.add_child(voice_permission_label)
+	voice_permission_button = host.button("Разрешить микрофон",request_voice_permission,48,17)
+	v.add_child(voice_permission_button)
+	if expanded:
+		v.add_child(host.label("Общайтесь с жителями в реальном времени. Для прослушивания доступ к микрофону не требуется.",20))
+	_update_voice_controls()
 
 func request_voice_permission():
 	if is_instance_valid(voice_bridge):
@@ -635,18 +820,33 @@ func join_voice():
 	voice_bridge.joinRoom(url,token)
 
 func _process(_delta):
-	if mode != "voice" or not is_instance_valid(voice_bridge) or not is_instance_valid(voice_status):
+	if mode in ["voice","chat"]:
+		_update_voice_controls()
+
+func _update_voice_controls():
+	if not is_instance_valid(voice_bridge) or not is_instance_valid(voice_status):
 		return
 	var state = str(voice_bridge.getVoiceState())
 	voice_pending = busy or state == "connecting"
 	voice_joined = state == "connected"
 	voice_mic = voice_joined and bool(voice_bridge.isMicEnabled())
-	voice_status.text = "Подключено • участников "+str(voice_bridge.getParticipantCount()) if voice_joined else ("Подключение…" if voice_pending else ("Ошибка подключения" if state == "error" else "Не подключён"))
+	voice_status.text = "● Подключено" if voice_joined else ("Подключение…" if voice_pending else ("Ошибка подключения" if state == "error" else "○ Не подключён"))
+	voice_status.add_theme_color_override("font_color",Color("#7bdca1") if voice_joined else Color("#a8bfb6"))
+	if is_instance_valid(voice_count_label):
+		voice_count_label.text = str(voice_bridge.getParticipantCount())+" чел." if voice_joined else "—"
 	if is_instance_valid(voice_permission_label):
-		voice_permission_label.text = "Доступ к микрофону разрешён. Микрофон включается отдельно." if bool(voice_bridge.hasMicPermission()) else "Микрофон не разрешён. Можно слушать других участников."
+		var allowed = bool(voice_bridge.hasMicPermission())
+		voice_permission_label.text = ("Микрофон включён" if voice_mic else "Микрофон выключен") if allowed else "Разрешите микрофон для разговора."
+		if is_instance_valid(voice_permission_button):
+			voice_permission_button.visible = not allowed
+	if is_instance_valid(voice_join_button):
+		voice_join_button.disabled = voice_joined or voice_pending
+	if is_instance_valid(voice_leave_button):
+		voice_leave_button.disabled = not voice_joined and not voice_pending
 	if is_instance_valid(voice_mic_button):
 		voice_mic_button.disabled = not voice_joined
-		voice_mic_button.text = "Выключить микрофон" if voice_mic else "Включить микрофон"
+		voice_mic_button.text = "Выкл. микр." if voice_mic else "Вкл. микр."
+		voice_mic_button.add_theme_color_override("font_color",Color("#7bdca1") if voice_mic else Color("#eac477"))
 
 func toggle_voice_mic():
 	if voice_joined and is_instance_valid(voice_bridge):
