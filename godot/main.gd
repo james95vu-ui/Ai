@@ -346,8 +346,13 @@ func restore_login():
 
 
 func apply_display_font(control: Control):
-	if display_font != null:
-		control.add_theme_font_override("font",display_font)
+	if display_font == null:
+		return
+	var value = str(control.get("text"))
+	for character in value:
+		if character != "\n" and not display_font.has_char(character.unicode_at(0)):
+			return
+	control.add_theme_font_override("font",display_font)
 
 func display_label(t: String, sz: int = 30, color: Color = GOLD) -> Label:
 	var l = label(t,sz,color)
@@ -1047,20 +1052,22 @@ func open_quests(filter: int):
 
 func task_card(title: String, value: int, goal: int, reward: int, done: bool, action: Callable):
 	var shell = PanelContainer.new()
-	shell.add_theme_stylebox_override("panel",style(Color("#0b282b"),14,1))
+	shell.add_theme_stylebox_override("panel",ChatArt.surface("frame" if done else "bubble") if theme_index == 0 else style(Color("#0b282b"),14,1))
 	body.add_child(shell)
 	var row = HBoxContainer.new()
 	row.add_theme_constant_override("separation",10)
 	shell.add_child(row)
 	var icon_name = "gift" if goal == 1 else ("trophy" if quest_filter == 2 else ("city" if title == "Строитель дня" else "tasks"))
-	row.add_child(texture_view("res://ui/icons/%s.svg" % icon_name,Vector2(65,65)))
+	var task_icon = texture_view("res://ui/icons/%s.svg" % icon_name,Vector2(62,62))
+	task_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(task_icon)
 	var v = VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(v)
 	var caption = label(title,23)
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	v.add_child(caption)
-	v.add_child(label("%s / %s" % [format_number(mini(value,goal)),format_number(goal)],18))
+	v.add_child(label("%s / %s" % [format_number(mini(value,goal)),format_number(goal)],17,GOLD))
 	var progress = ProgressBar.new()
 	progress.max_value = goal
 	progress.value = mini(value,goal)
@@ -1072,6 +1079,8 @@ func task_card(title: String, value: int, goal: int, reward: int, done: bool, ac
 	b.custom_minimum_size.x = 130
 	b.size_flags_horizontal = Control.SIZE_SHRINK_END
 	b.disabled = done or value < goal
+	if theme_index == 0:
+		ChatArt.decorate(b,"gold" if not b.disabled else "dark")
 	row.add_child(b)
 
 
@@ -1081,7 +1090,9 @@ func quests_page():
 	body.add_child(tabs)
 	for i in range(3):
 		var b = button(["День","Неделя","Достижения"][i],open_quests.bind(i),58,20)
-		if i == quest_filter:
+		if theme_index == 0:
+			ChatArt.decorate(b,"gold" if i == quest_filter else "dark")
+		elif i == quest_filter:
 			b.add_theme_stylebox_override("normal",style(Color("#715321")))
 		tabs.add_child(b)
 	if quest_filter == 0:
@@ -1135,13 +1146,17 @@ func online_page(mode: String):
 	refresh()
 
 func ranking_page():
-	body.add_child(button("Рейтинг городов онлайн",online_page.bind("cities")))
-	body.add_child(button("Рейтинг игроков онлайн",online_page.bind("players")))
+	var online_rank = HBoxContainer.new()
+	body.add_child(online_rank)
+	online_rank.add_child(game_button("Города онлайн","city",online_page.bind("cities"),90,19,true))
+	online_rank.add_child(game_button("Игроки онлайн","trophy",online_page.bind("players"),90,19))
 	var tabs = HBoxContainer.new()
 	body.add_child(tabs)
 	for i in range(2):
 		var b = button(["Города","Игроки"][i],change_rank_filter.bind(i),60,24)
-		if i == rank_filter:
+		if theme_index == 0:
+			ChatArt.decorate(b,"gold" if i == rank_filter else "dark")
+		elif i == rank_filter:
 			b.add_theme_stylebox_override("normal",style(Color("#17623b"),16,2))
 		tabs.add_child(b)
 	var podium = HBoxContainer.new()
@@ -1166,7 +1181,10 @@ func ranking_page():
 
 func setting_toggle(title: String, enabled: bool, action: Callable):
 	var b = button(title+"   "+("● ВКЛ" if enabled else "○ ВЫКЛ"),action,70,23)
-	b.add_theme_stylebox_override("normal",style(Color("#123b34") if enabled else Color("#142329"),15,1))
+	if theme_index == 0:
+		ChatArt.decorate(b,"gold" if enabled else "dark")
+	else:
+		b.add_theme_stylebox_override("normal",style(Color("#123b34") if enabled else Color("#142329"),15,1))
 	body.add_child(b)
 
 func settings_page():
@@ -1223,12 +1241,12 @@ func more_page():
 	grid.add_theme_constant_override("h_separation",10)
 	grid.add_theme_constant_override("v_separation",10)
 	body.add_child(grid)
-	grid.add_child(icon_button("Профиль","person",profile_page,146,26))
-	grid.add_child(icon_button("Чат города","chat",online_page.bind("chat"),146,26))
-	grid.add_child(icon_button("Голосовой чат","mic",online_page.bind("voice"),146,26))
-	grid.add_child(icon_button("Мэр города","crown",online_page.bind("mayor"),146,26))
-	grid.add_child(icon_button("Сервисы","more",services_page,146,26))
-	grid.add_child(icon_button("Админ-панель","shield",online_page.bind("admin"),146,26))
+	grid.add_child(game_button("Профиль","person",profile_page,126,22))
+	grid.add_child(game_button("Чат города","chat",online_page.bind("chat"),126,22))
+	grid.add_child(game_button("Голосовой чат","mic",online_page.bind("voice"),126,22))
+	grid.add_child(game_button("Мэр города","crown",online_page.bind("mayor"),126,22))
+	grid.add_child(game_button("Сервисы","more",services_page,126,22))
+	grid.add_child(game_button("Админ-панель","shield",online_page.bind("admin"),126,22))
 
 func profile_page():
 	clear()
@@ -1296,9 +1314,9 @@ func manager_page():
 		body.add_child(button("Назад",show_screen.bind(3)))
 		return
 	card("Автоматический доход","%d менеджеров • +%d монет/с" % [managers,managers*5*manager_level])
-	body.add_child(button("Нанять • %d монет" % cost,buy.bind("manager")))
+	body.add_child(game_button("Нанять • %s монет" % format_number(cost),"person",buy.bind("manager"),82,23,true))
 	card("Обучение менеджеров","Уровень %d • доход каждого %d/с" % [manager_level,manager_level*5])
-	body.add_child(button("Обучить • %d монет" % (manager_level*15000),train_manager))
+	body.add_child(game_button("Обучить • %s монет" % format_number(manager_level*15000),"coin",train_manager,78,22))
 	body.add_child(button("Назад",show_screen.bind(3)))
 
 func train_manager():
