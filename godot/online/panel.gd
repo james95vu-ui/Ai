@@ -530,6 +530,7 @@ func message_card(msg: Dictionary):
 	var avatar = PanelContainer.new()
 	avatar.custom_minimum_size = Vector2(56,56)
 	avatar.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	avatar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	avatar.add_theme_stylebox_override("panel",host.style(Color("#16433a"),30,2))
 	var author_name = str(msg.get("author_name","Игрок"))
 	avatar.add_child(host.label(author_name.left(1).to_upper(),25,Color("#eac477")))
@@ -542,8 +543,14 @@ func message_card(msg: Dictionary):
 	column.add_child(heading)
 	var sender = chat_left_label(author_name,21,Color("#eac477"))
 	sender.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sender.autowrap_mode = TextServer.AUTOWRAP_OFF
+	sender.clip_text = true
+	sender.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	heading.add_child(sender)
 	var stamp = host.label(str(msg.get("created_at","")).replace("T"," ").left(16).right(5)+" UTC",14,Color("#a8bfb6"))
+	stamp.autowrap_mode = TextServer.AUTOWRAP_OFF
+	stamp.custom_minimum_size.x = 94
+	stamp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	heading.add_child(stamp)
 	if not own:
 		var menu = host.button("•••",func(): show_message_actions(msg),28,16)
@@ -554,7 +561,8 @@ func message_card(msg: Dictionary):
 	var bubble = PanelContainer.new()
 	bubble.add_theme_stylebox_override("panel",ChatArt.surface("own" if own else "bubble"))
 	column.add_child(bubble)
-	bubble.add_child(chat_left_label(str(msg.get("body","")),22))
+	var content = chat_left_label(str(msg.get("body","")),21)
+	bubble.add_child(content)
 	if own:
 		row.add_child(avatar)
 
@@ -790,7 +798,8 @@ func voice_card(expanded: bool):
 	top.add_theme_constant_override("separation",12)
 	v.add_child(top)
 	var city_badge = PanelContainer.new()
-	city_badge.custom_minimum_size = Vector2(102,86)
+	city_badge.custom_minimum_size = Vector2(96,82)
+	city_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	city_badge.add_theme_stylebox_override("panel",ChatArt.surface("frame"))
 	top.add_child(city_badge)
 	var emblem = TextureRect.new()
@@ -811,6 +820,8 @@ func voice_card(expanded: bool):
 	var count_box = PanelContainer.new()
 	count_box.add_theme_stylebox_override("panel",ChatArt.surface("dark"))
 	count_box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	count_box.size_flags_horizontal = Control.SIZE_SHRINK_END
+	count_box.custom_minimum_size.x = 100
 	top.add_child(count_box)
 	var count_row = HBoxContainer.new()
 	count_box.add_child(count_row)
@@ -818,8 +829,13 @@ func voice_card(expanded: bool):
 	count_icon.texture = ChatArt.icon("people")
 	count_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	count_icon.custom_minimum_size = Vector2(24,24)
+	count_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	count_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	count_row.add_child(count_icon)
 	voice_count_label = host.label("—",18,Color("#eac477"))
+	voice_count_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	voice_count_label.custom_minimum_size.x = 50
+	voice_count_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	voice_count_label.tooltip_text = "Участники в комнате после подключения"
 	count_row.add_child(voice_count_label)
 	if not Engine.has_singleton("CityVoice"):
