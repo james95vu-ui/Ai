@@ -1486,7 +1486,7 @@ func map_page():
 	map_area.add_child(terrain)
 	terrain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	# Approximate west/east and north/south ordering, not a survey map.
-	var coords = [Vector2(0.49,0.35),Vector2(0.36,0.52),Vector2(0.65,0.40),Vector2(0.82,0.26),Vector2(0.65,0.62),Vector2(0.21,0.48),Vector2(0.82,0.49),Vector2(0.14,0.32),Vector2(0.45,0.83),Vector2(0.88,0.67)]
+	var coords = [Vector2(0.48,0.39),Vector2(0.35,0.55),Vector2(0.61,0.43),Vector2(0.76,0.32),Vector2(0.64,0.60),Vector2(0.20,0.49),Vector2(0.80,0.53),Vector2(0.12,0.34),Vector2(0.45,0.80),Vector2(0.89,0.40)]
 	var markers: Dictionary = {}
 	for i in range(CITIES.size()):
 		var n: String = CITIES[i]
@@ -1496,6 +1496,10 @@ func map_page():
 		marker.icon = map_city_texture(n,1)
 		marker.add_theme_constant_override("icon_max_width",42)
 		marker.expand_icon = true
+		marker.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		marker.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		marker.add_theme_constant_override("icon_max_width",56)
+		marker.clip_text = true
 		map_area.add_child(marker)
 		marker.set_anchor_and_offset(SIDE_LEFT,point.x,-62)
 		marker.set_anchor_and_offset(SIDE_RIGHT,point.x,62)
@@ -1550,6 +1554,7 @@ func map_detail(n: String):
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	art.custom_minimum_size.y = clampf(size.y * 0.43,320.0,600.0)
 	body.add_child(art)
+	art.texture = stage_texture(level)
 	var title = label("Загрузка этапа…",24,GOLD)
 	body.add_child(title)
 	var stats = label("Проверяем статистику…",20)
