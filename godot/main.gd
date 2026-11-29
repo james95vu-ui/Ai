@@ -47,6 +47,13 @@ var building_group = 0
 var boost_label: Label
 var scroll_view: ScrollContainer
 var shade_layer: ColorRect
+var city_art: TextureRect
+var nickname = ""
+var vibration = true
+var daily_builds = 0
+var daily_reward_day = ""
+var notice_until = 0
+var refresh_clock = 0.0
 const PALETTES = [Color("#123e31"),Color("#243e63"),Color("#53302e")]
 const ACCENTS = [Color("#eac477"),Color("#a8d7ff"),Color("#f4bd9b")]
 
@@ -55,8 +62,10 @@ func _ready():
 	var offline_seconds = clampi(int(Time.get_unix_time_from_system())-last_saved,0,3600) if last_saved > 0 else 0
 	var offline_reward = offline_seconds*managers*5
 	coins += offline_reward
+	save_game()
 	var bg = TextureRect.new()
-	bg.texture = load("res://city.jpg")
+	city_art = bg
+	bg.texture = stage_texture()
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	add_child(bg)
@@ -177,10 +186,20 @@ func onboard():
 	nav.hide()
 	body.add_child(label("ВОЗРОЖДЕНИЕ",44,GOLD))
 	body.add_child(label("Выберите город • выбор постоянный",25))
+	var name_input = LineEdit.new()
+	name_input.placeholder_text = "Имя игрока"
+	name_input.max_length = 24
+	name_input.text = nickname
+	name_input.custom_minimum_size.y = 64
+	name_input.text_changed.connect(func(value): nickname = value.strip_edges())
+	body.add_child(name_input)
 	for n in CITIES:
 		body.add_child(button(n,select_city.bind(n)))
 
 func select_city(n: String):
+	if nickname.length() < 2:
+		notify("Введите имя от 2 символов")
+		return
 	city = n
 	save_game()
 	nav.show()
@@ -295,9 +314,12 @@ func activate_boost():
 	save_game()
 	notify("Двойной доход активирован")
 
+func stage_texture() -> Texture2D:
+	return load("res://stages/stage_%02d.svg" % stage)
+
 func city_page():
 	var art = TextureRect.new()
-	art.texture = load("res://city.jpg")
+	art.texture = stage_texture()
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	art.custom_minimum_size.y = 330
@@ -340,6 +362,7 @@ func build_object(key: String):
 	coins -= cost
 	daily_spent += cost
 	buildings[key] = lv+1
+	daily_builds += 1
 	contribution += cost
 	advance()
 	save_game()
@@ -358,6 +381,14 @@ func map_page():
 
 func quests_page():
 	check_day()
+	var login = card("Ежедневный подарок","250 монет за вход")
+	var gift = button("Получено" if daily_reward_day == day else "Забрать 250",claim_daily)
+	gift.disabled = daily_reward_day == day
+	login.add_child(gift)
+	var construction = card("Строитель дня","%d / 10 объектов" % daily_builds)
+	var reward = button("Получено" if 5 in claimed else "Забрать 1500",claim.bind(5,1500))
+	reward.disabled = 5 in claimed or daily_builds < 10
+	construction.add_child(reward)
 	for q in [[0,"100 нажатий",daily_taps,100,250],[1,"500 нажатий",daily_taps,500,1000],[2,"2000 нажатий",daily_taps,2000,5000],[3,"Потратить 1000 монет",daily_spent,1000,400],[4,"Потратить 10000 монет",daily_spent,10000,3000]]:
 		var v = card(q[1],"%d / %d • награда %d" % [q[2],q[3],q[4]])
 		var b = button("Получено" if q[0] in claimed else "Забрать",claim.bind(q[0],q[4]))
@@ -383,6 +414,7 @@ func ranking_page():
 	card("Онлайн-рейтинг","Сервер пока не подключён. Другие результаты не подменяются вымышленными данными.")
 
 func settings_page():
+	body.add_child(button("Вибрация: "+("ВКЛ" if vibration else "ВЫКЛ"),toggle_vibration))
 	card("Оформление","Выберите цветовую тему")
 	for i in range(3):
 		body.add_child(button(["Изумруд","Сапфир","Медь"][i]+(" ✓" if theme_index == i else ""),change_theme.bind(i),60,23))
@@ -400,7 +432,8 @@ func change_theme(i: int):
 	show_screen(5)
 
 func more_page():
-	card("Профиль",city+" • "+str(taps)+" нажатий")
+	card("Профиль",nickname+" • "+city+" • "+str(taps)+" нажатий")
+	card("Статистика","Уровень %d • построено объектов: %d • вклад %d" % [player_level(),buildings.size(),contribution])
 	body.add_child(button("Менеджеры",manager_page))
 	body.add_child(button("Достижения и задания",show_screen.bind(2)))
 	card("Сообщество","Чат, мэр и администрация требуют серверного подключения.")
@@ -419,6 +452,8 @@ func tap():
 		return
 	check_day()
 	energy -= 1
+	if vibration and OS.get_name() == "Android":
+		Input.vibrate_handheld(12)
 	if sound_on:
 		click_audio.play()
 	var earned = power*2 if int(Time.get_unix_time_from_system()) < boost_until else power
@@ -444,6 +479,8 @@ func tap():
 func advance():
 	while stage < 20 and contribution >= stage_goal():
 		stage += 1
+		if is_instance_valid(city_art):
+			city_art.texture = stage_texture()
 		notify("Новый этап города: "+STAGES[stage-1])
 
 func invest():
@@ -487,12 +524,21 @@ func buy(kind: String):
 		show_screen(3)
 	refresh()
 
+func claim_daily():
+	check_day()
+	if daily_reward_day == day:
+		return
+	daily_reward_day = day
+	coins += 250
+	save_game()
+	show_screen(2)
+
 func claim(id: int, reward: int):
 	check_day()
-	var goals = [100,500,2000,1000,10000]
+	var goals = [100,500,2000,1000,10000,10]
 	if id < 0 or id >= goals.size():
 		return
-	if (daily_taps if id < 3 else daily_spent) < goals[id]:
+	if (daily_taps if id < 3 else (daily_builds if id == 5 else daily_spent)) < goals[id]:
 		notify("Задание ещё не выполнено")
 		show_screen(2)
 		return
@@ -509,7 +555,13 @@ func check_day():
 		day = today
 		daily_taps = 0
 		daily_spent = 0
+		daily_builds = 0
 		claimed.clear()
+
+func toggle_vibration():
+	vibration = not vibration
+	save_game()
+	show_screen(5)
 
 func toggle_music():
 	music_on = not music_on
@@ -527,6 +579,7 @@ func toggle_sound():
 
 func notify(t: String):
 	toast.text = t
+	notice_until = Time.get_ticks_msec()+3000
 
 func refresh():
 	hud.text = "%s  •  Ур. %d  •  ◉ %d" % [city,player_level(),coins]
@@ -555,9 +608,11 @@ func _process(delta):
 	if elapsed >= 5:
 		elapsed = 0
 		save_game()
-		if is_instance_valid(toast):
-			toast.text = ""
-	if is_instance_valid(hud):
+		if is_instance_valid(toast) and Time.get_ticks_msec() >= notice_until:
+		toast.text = ""
+	refresh_clock += delta
+	if refresh_clock >= 0.1 and is_instance_valid(hud):
+		refresh_clock = 0.0
 		refresh()
 
 func _notification(what):
@@ -569,7 +624,7 @@ func save_game():
 		return
 	var f = FileAccess.open("user://native_v2.json",FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"city":city,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"achievements":achievements,"boost_until":boost_until,"theme_index":theme_index,"last_saved":int(Time.get_unix_time_from_system())}))
+		f.store_string(JSON.stringify({"city":city,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"achievements":achievements,"boost_until":boost_until,"theme_index":theme_index,"nickname":nickname,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system())}))
 
 func load_game():
 	if not FileAccess.file_exists("user://native_v2.json"):
@@ -599,4 +654,8 @@ func load_game():
 	boost_until = int(d.get("boost_until",0))
 	last_saved = int(d.get("last_saved",0))
 	theme_index = clampi(int(d.get("theme_index",0)),0,2)
+	nickname = str(d.get("nickname","Игрок"))
+	vibration = bool(d.get("vibration",true))
+	daily_builds = int(d.get("daily_builds",0))
+	daily_reward_day = str(d.get("daily_reward_day",""))
 	check_day()
