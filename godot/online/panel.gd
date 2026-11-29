@@ -22,6 +22,15 @@ var report_input: LineEdit
 var project_filter: LineEdit
 var project_rows: Array = []
 var project_list: VBoxContainer
+var admin_rows: Array = []
+var admin_list: VBoxContainer
+var admin_reason: LineEdit
+var voice_bridge: Object
+var voice_joined = false
+var voice_pending = false
+var voice_mic = false
+var voice_status: Label
+var voice_mic_button: Button
 
 func configure(client: Node, owner: Control, screen: String):
 	api = client
@@ -38,7 +47,7 @@ func configure(client: Node, owner: Control, screen: String):
 	results = VBoxContainer.new()
 	add_child(results)
 	timer = Timer.new()
-	timer.wait_time = 30
+	timer.wait_time = 12 if screen == "chat" or screen == "chat_rooms" else 30
 	timer.timeout.connect(auto_refresh)
 	add_child(timer)
 	timer.start()
@@ -123,6 +132,9 @@ func refresh_page():
 		reset_results()
 		add_button("Подключить аккаунт",host.online_page.bind("connect"))
 		return
+	if mode in ["admin","admin_reports","admin_rooms"]:
+		await owner_page()
+		return
 	var progress = await api.rpc("city_my_progress")
 	if not alive():
 		return
@@ -181,8 +193,7 @@ func refresh_page():
 	if mode == "voice":
 		finish(progress)
 		reset_results()
-		note("Голосовая комната "+str(membership.city_name),"Голосовой сервер ещё не подключён. Микрофон не активируется, запись не ведётся.")
-		add_button("Текстовые комнаты",open_room_list)
+		voice_screen()
 		return
 	if mode == "chat":
 		room_id = active_room if active_room > 0 else int(ROOM_IDS.get(str(membership.city_id),0))
@@ -238,25 +249,6 @@ func refresh_page():
 		if response.ok and response.data is Array:
 			for row in response.data:
 				note("%s. %s" % [str(row.rank),str(row.nickname)],"Нажатий: "+str(row.taps))
-		add_refresh()
-		return
-	if mode == "admin":
-		var rights = await api.rpc("game_is_owner")
-		if not alive():
-			return
-		if not rights.ok or rights.data != true:
-			finish(api.failure("Нет подтверждённых прав владельца"))
-			reset_results()
-			note("Доступ закрыт","Права проверяются на сервере. Гостевой аккаунт не является администратором.")
-			return
-		var response = await api.rpc("game_owner_dashboard")
-		if not alive():
-			return
-		finish(response)
-		reset_results()
-		if response.ok and response.data is Dictionary:
-			for item in [["users","Аккаунты"],["members","Участники"],["pending_complaints","Жалобы"],["pending_appeals","Апелляции"],["active_bans","Блокировки"],["mayors","Мэры"]]:
-				note(item[1],str(response.data.get(item[0],0)))
 		add_refresh()
 		return
 	finish(api.failure("Неизвестный раздел"))
@@ -352,6 +344,7 @@ func send_message():
 		refresh_page()
 
 func open_room_list():
+	leave_voice()
 	if busy:
 		return
 	mode = "chat_rooms"
@@ -488,3 +481,204 @@ func submit_report(id: int):
 	if response.ok:
 		mode = "chat"
 		refresh_page()
+
+func owner_page():
+	var rights = await api.rpc("game_is_owner")
+	if not alive():
+		return
+	if not rights.ok or rights.data != true:
+		finish(api.failure("Нет подтверждённых прав владельца"))
+		reset_results()
+		note("Доступ закрыт","Права проверяются на сервере.")
+		return
+	match mode:
+		"admin":
+			var response = await api.rpc("game_owner_dashboard")
+			if not alive():
+				return
+			finish(response)
+			reset_results()
+			if response.ok and response.data is Dictionary:
+				for item in [["users","Аккаунты"],["members","Участники"],["pending_complaints","Жалобы"],["pending_appeals","Апелляции"],["active_bans","Блокировки"],["mayors","Мэры"]]:
+					note(item[1],str(response.data.get(item[0],0)))
+			add_button("Жалобы на сообщения",open_admin.bind("admin_reports"))
+			add_button("Управление комнатами",open_admin.bind("admin_rooms"))
+		"admin_reports":
+			var response = await api.rpc("game_owner_chat_reports")
+			if not alive():
+				return
+			finish(response)
+			reset_results()
+			note("Жалобы на сообщения","Рассмотрение только владельцем. Решения фиксируются на сервере.")
+			if response.ok and response.data is Array:
+				if response.data.is_empty():
+					note("Нет новых жалоб","Очередь пуста")
+				for report in response.data:
+					note("Жалоба №"+str(report.report_id),str(report.reason)+"\nСообщение: "+str(report.body))
+					add_button("Рассмотреть №"+str(report.report_id),review_report.bind(report))
+			add_button("Назад",open_admin.bind("admin"))
+		"admin_rooms":
+			var response = await api.rpc("game_owner_rooms")
+			if not alive():
+				return
+			finish(response)
+			reset_results()
+			note("Управление комнатами","Поиск по названию города или объекта")
+			if response.ok and response.data is Array:
+				admin_rows = response.data
+				var search = LineEdit.new()
+				search.placeholder_text = "Поиск комнаты"
+				search.custom_minimum_size.y = 58
+				results.add_child(search)
+				admin_list = VBoxContainer.new()
+				results.add_child(admin_list)
+				search.text_changed.connect(filter_admin_rooms)
+				filter_admin_rooms("")
+			add_button("Назад",open_admin.bind("admin"))
+	add_refresh()
+
+func open_admin(screen: String):
+	if busy:
+		return
+	mode = screen
+	refresh_page()
+
+func filter_admin_rooms(query: String):
+	if not is_instance_valid(admin_list):
+		return
+	for child in admin_list.get_children():
+		admin_list.remove_child(child)
+		child.queue_free()
+	var shown = 0
+	for room in admin_rows:
+		var title = str(room.city_name)+" • "+str(room.title)
+		if not query.is_empty() and not title.to_lower().contains(query.to_lower()):
+			continue
+		if shown >= 50:
+			break
+		shown += 1
+		var text = title+" • "+("Открыта" if room.enabled else "Закрыта")
+		admin_list.add_child(host.button(text,review_room.bind(room),70,18))
+	admin_list.add_child(host.label("Показано до 50 результатов. Уточните поиск.",17))
+
+func reason_field():
+	admin_reason = LineEdit.new()
+	admin_reason.placeholder_text = "Причина решения (от 10 символов)"
+	admin_reason.max_length = 1000
+	admin_reason.custom_minimum_size.y = 60
+	results.add_child(admin_reason)
+
+func review_report(report: Dictionary):
+	if busy:
+		return
+	mode = "admin_decision"
+	reset_results()
+	note("Жалоба №"+str(report.report_id),str(report.reason)+"\n"+str(report.body))
+	reason_field()
+	add_button("Скрыть сообщение",submit_review.bind(int(report.report_id),true))
+	add_button("Отклонить жалобу",submit_review.bind(int(report.report_id),false))
+	add_button("Отмена",open_admin.bind("admin_reports"))
+
+func submit_review(id: int, hide: bool):
+	if not is_instance_valid(admin_reason) or not begin():
+		return
+	var reason = admin_reason.text.strip_edges()
+	if reason.length() < 10:
+		finish(api.failure("Укажите причину решения"))
+		return
+	var response = await api.rpc("game_owner_review_chat_report",{"p_report_id":id,"p_hide":hide,"p_reason":reason})
+	if not alive():
+		return
+	finish(response)
+	if response.ok:
+		open_admin("admin_reports")
+
+func review_room(room: Dictionary):
+	if busy:
+		return
+	mode = "admin_decision"
+	reset_results()
+	note(str(room.title),"Тип: "+str(room.kind)+" • Сообщений: "+str(room.message_count))
+	reason_field()
+	var action = "disable_room" if room.enabled else "enable_room"
+	add_button("Закрыть комнату" if room.enabled else "Открыть комнату",submit_room_action.bind(int(room.room_id),action))
+	add_button("Отмена",open_admin.bind("admin_rooms"))
+
+func submit_room_action(id: int, action: String):
+	if not is_instance_valid(admin_reason) or not begin():
+		return
+	var reason = admin_reason.text.strip_edges()
+	if reason.length() < 10:
+		finish(api.failure("Укажите причину решения"))
+		return
+	var response = await api.rpc("game_owner_room_action",{"p_action":action,"p_room_id":id,"p_subject":"","p_reason":reason})
+	if not alive():
+		return
+	finish(response)
+	if response.ok:
+		open_admin("admin_rooms")
+
+func voice_screen():
+	note("Голосовой чат "+str(membership.city_name),"Вход с выключенным микрофоном. Участники могут слышать друг друга; запись не ведётся.")
+	if not Engine.has_singleton("CityVoice"):
+		note("Голос пока недоступен","Нативный модуль не установлен в текущей сборке.")
+		add_button("Текстовые комнаты",open_room_list)
+		return
+	voice_bridge = Engine.get_singleton("CityVoice")
+	voice_status = host.label("Не подключён",20)
+	results.add_child(voice_status)
+	add_button("Войти в голосовую комнату",join_voice)
+	voice_mic_button = host.button("Включить микрофон",toggle_voice_mic,60,21)
+	voice_mic_button.disabled = true
+	results.add_child(voice_mic_button)
+	add_button("Выйти из комнаты",leave_voice)
+	add_button("Текстовые комнаты",open_room_list)
+
+func join_voice():
+	if voice_joined or voice_pending or not is_instance_valid(voice_bridge) or not begin():
+		return
+	voice_pending = true
+	var response = await api.voice_token()
+	if not alive():
+		return
+	finish(response)
+	if not response.ok or not response.data is Dictionary:
+		voice_pending = false
+		return
+	var url = str(response.data.get("url",""))
+	var token = str(response.data.get("token",""))
+	if not url.begins_with("wss://") or token.is_empty():
+		voice_pending = false
+		finish(api.failure("Неверные параметры голосового сервера"))
+		return
+	voice_bridge.joinRoom(url,token)
+
+func _process(_delta):
+	if mode != "voice" or not is_instance_valid(voice_bridge) or not is_instance_valid(voice_status):
+		return
+	var state = str(voice_bridge.getVoiceState())
+	voice_pending = state == "connecting"
+	voice_joined = state == "connected"
+	voice_mic = voice_joined and bool(voice_bridge.isMicEnabled())
+	voice_status.text = "Подключено • участников "+str(voice_bridge.getParticipantCount()) if voice_joined else ("Подключение…" if voice_pending else ("Ошибка подключения" if state == "error" else "Не подключён"))
+	if is_instance_valid(voice_mic_button):
+		voice_mic_button.disabled = not voice_joined
+		voice_mic_button.text = "Выключить микрофон" if voice_mic else "Включить микрофон"
+
+func toggle_voice_mic():
+	if voice_joined and is_instance_valid(voice_bridge):
+		voice_bridge.setMicEnabled(not voice_mic)
+
+func leave_voice():
+	if is_instance_valid(voice_bridge):
+		voice_bridge.leaveRoom()
+	voice_joined = false
+	voice_pending = false
+	voice_mic = false
+
+func _exit_tree():
+	leave_voice()
+
+func _notification(what):
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		leave_voice()

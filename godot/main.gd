@@ -612,6 +612,7 @@ func city_page():
 	invest_btn.add_theme_stylebox_override("normal",style(Color("#17623b"),16,2))
 	body.add_child(invest_btn)
 	body.add_child(button("Объекты строительства",building_page))
+	body.add_child(icon_button("Чаты объектов онлайн","chat",online_page.bind("chat_rooms"),68,22))
 	card("Доход недвижимости","+%d монет/с • объектов: %d / 100" % [building_income,buildings.size()])
 	body.add_child(label("Награды за этапы",25,GOLD))
 	var rewards = GridContainer.new()
@@ -654,6 +655,7 @@ func claim_milestone(goal: int):
 func building_page():
 	clear()
 	body.add_child(label("Объекты строительства",34,GOLD))
+	body.add_child(icon_button("Общение строителей онлайн","chat",online_page.bind("chat_rooms"),64,20))
 	var types = ["Жилой дом","Школа","Парк","Больница","Дорога","Мечеть","Магазин","Стадион","Мост","Деловой центр"]
 	var tabs = HBoxContainer.new()
 	body.add_child(tabs)

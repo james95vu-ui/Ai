@@ -92,3 +92,9 @@ func rpc(name: String, payload: Dictionary = {}, authenticated: bool = true) -> 
 		if not session.ok:
 			return session
 	return await call_api("/rest/v1/rpc/"+name,payload,authenticated)
+
+func voice_token() -> Dictionary:
+	var session = await ensure_session()
+	if not session.ok:
+		return session
+	return await call_api("/functions/v1/voice-token",{},true)
