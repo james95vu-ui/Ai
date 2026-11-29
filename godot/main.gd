@@ -1865,7 +1865,7 @@ func voice_uses_audio() -> bool:
 	var bridge = Engine.get_singleton("CityVoice")
 	if bridge == null or not bridge.has_method("getVoiceState"):
 		return false
-	return str(bridge.getVoiceState()) in ["connecting","connected"]
+	return str(bridge.getVoiceState()) in ["connecting","connected","reconnecting"]
 
 func sync_music():
 	if not is_instance_valid(audio) or audio.stream == null:
