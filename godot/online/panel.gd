@@ -11,8 +11,6 @@ var room_id = 0
 var status: Label
 var results: VBoxContainer
 var input: LineEdit
-var email_field: LineEdit
-var code_field: LineEdit
 var last_tap = 0
 var timer: Timer
 var active_room = 0
@@ -108,21 +106,17 @@ func refresh_page():
 		add_refresh()
 		return
 	if mode == "connect":
-		finish({"ok":true})
+		var connection = await api.ensure_session()
+		if not alive():
+			return
+		finish(connection)
 		reset_results()
-		note("Отдельный онлайн-профиль","Локальные монеты и здания не переносятся на сервер. Гостевой аккаунт хранится на этом устройстве.")
-		add_button("Войти / продолжить как гость",connect_guest)
-		email_field = LineEdit.new()
-		email_field.placeholder_text = "Email существующего аккаунта"
-		email_field.custom_minimum_size.y = 58
-		results.add_child(email_field)
-		add_button("Отправить код",request_code)
-		code_field = LineEdit.new()
-		code_field.placeholder_text = "Код из письма"
-		code_field.max_length = 8
-		code_field.custom_minimum_size.y = 58
-		results.add_child(code_field)
-		add_button("Подтвердить код",confirm_code)
+		if connection.ok:
+			note("Google подключён","Аккаунт используется для онлайн-функций.")
+			add_button("Открыть профиль",host.online_page.bind("account"))
+		else:
+			note("Требуется Google","Повторите подключение к интернету или перезапустите игру для входа.")
+			add_refresh()
 		return
 	var session = await api.ensure_session()
 	if not alive():
@@ -260,40 +254,6 @@ func add_refresh():
 		var button = host.button("Обновить",refresh_page,58,20)
 		button.name = "RefreshButton"
 		results.add_child(button)
-
-func connect_guest():
-	if not begin():
-		return
-	var result = await api.ensure_session(true)
-	if not alive():
-		return
-	finish(result)
-	if result.ok:
-		host.online_page("account")
-
-func request_code():
-	if not is_instance_valid(email_field) or not begin():
-		return
-	var email = email_field.text.strip_edges()
-	if not email.contains("@"):
-		finish(api.failure("Введите email"))
-		return
-	var result = await api.send_code(email)
-	if not alive():
-		return
-	finish(result)
-	if result.ok:
-		status.text = "Проверьте почту"
-
-func confirm_code():
-	if not is_instance_valid(email_field) or not is_instance_valid(code_field) or not begin():
-		return
-	var result = await api.verify_code(email_field.text.strip_edges(),code_field.text.strip_edges())
-	if not alive():
-		return
-	finish(result)
-	if result.ok:
-		host.online_page("account")
 
 func join_city(id: String):
 	if not begin():
