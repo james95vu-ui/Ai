@@ -1522,22 +1522,25 @@ func map_page():
 	for i in range(CITIES.size()):
 		var n: String = CITIES[i]
 		var point: Vector2 = coords.get(n,Vector2(0.5,0.5))
-		var marker = button(n+"\nЭтап —",map_detail.bind(n),76,15)
-		marker.add_theme_stylebox_override("normal",style(Color("#17623b") if n == city else Color("#092a2e"),12,2 if n == city else 1))
+		var marker = Button.new()
+		marker.pressed.connect(map_detail.bind(n))
+		marker.flat = true
+		marker.add_theme_font_size_override("font_size",12)
+		marker.add_theme_color_override("font_color",Color("#fff0b0"))
+		marker.add_theme_color_override("font_outline_color",Color("#10251e"))
+		marker.add_theme_constant_override("outline_size",5)
 		var cached: Dictionary = map_city_rows.get(n,{})
 		var cached_level = clampi(int(cached.get("city_level",1)),1,20)
 		marker.icon = map_city_texture(n,cached_level)
-		if not cached.is_empty():
-			marker.text = n+"\nЭтап "+str(cached_level)
-		marker.add_theme_constant_override("icon_max_width",42)
+		marker.text = n+"\nЭтап "+str(cached_level)
 		marker.expand_icon = true
 		marker.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		marker.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		marker.add_theme_constant_override("icon_max_width",56)
+		marker.add_theme_constant_override("icon_max_width",52)
 		marker.clip_text = true
 		map_area.add_child(marker)
-		marker.set_anchor_and_offset(SIDE_LEFT,point.x,-62)
-		marker.set_anchor_and_offset(SIDE_RIGHT,point.x,62)
+		marker.set_anchor_and_offset(SIDE_LEFT,point.x,-46)
+		marker.set_anchor_and_offset(SIDE_RIGHT,point.x,46)
 		marker.set_anchor_and_offset(SIDE_TOP,point.y,-38)
 		marker.set_anchor_and_offset(SIDE_BOTTOM,point.y,38)
 		markers[n] = marker
