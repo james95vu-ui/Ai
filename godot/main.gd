@@ -119,6 +119,7 @@ var login_busy = false
 var city_choice_busy = false
 var city_choice_status: Label
 var city_choice_grid: GridContainer
+var city_name_input: LineEdit
 var server_city_name = ""
 var name_change_busy = false
 var energy_refill_button: Button
@@ -316,13 +317,14 @@ func restore_login():
 	login_button.disabled = true
 	login_status.text = "Подключаем аккаунт…"
 	var result = await online_client.ensure_session()
-	login_busy = false
 	if not result.ok:
+		login_busy = false
 		login_button.disabled = false
 		login_status.text = str(result.get("error","Не удалось войти"))
 		return
 	var account_id = str(online_client.user_id)
 	if account_id.is_empty():
+		login_busy = false
 		login_button.disabled = false
 		login_status.text = "Не удалось определить аккаунт"
 		return
@@ -331,6 +333,7 @@ func restore_login():
 	SAVE_TEMP = "user://player_"+account_id+".tmp.json"
 	load_game()
 	await restore_server_name()
+	login_busy = false
 	profile_avatar.texture = Emblems.portrait(account_id)
 	game_unlocked = true
 	login_timer.stop()
@@ -504,8 +507,9 @@ func onboard():
 	body.add_child(display_label("ТВОЙ ПУТЬ",36,GOLD))
 	body.add_child(label("1. Создай имя игрока",22))
 	var name_input = LineEdit.new()
+	city_name_input = name_input
 	name_input.placeholder_text = "Имя игрока"
-	name_input.max_length = 24
+	name_input.max_length = 30
 	name_input.text = nickname
 	name_input.custom_minimum_size.y = 64
 	name_input.add_theme_stylebox_override("normal",ChatArt.surface("dark"))
@@ -560,6 +564,9 @@ func load_city_choice():
 	city_choice_status.text = "Выбери один город." if server_city_name.is_empty() else "На аккаунте уже выбран "+server_city_name
 	city_choice_busy = false
 
+func city_server_id(n: String) -> String:
+	return str(CITY_IDS.get(n,""))
+
 func select_city(n: String):
 	if city_choice_busy or not city.is_empty():
 		return
@@ -568,25 +575,30 @@ func select_city(n: String):
 		return
 	if not server_city_name.is_empty() and n != server_city_name:
 		return
-	var city_id = str(CITY_IDS.get(n,""))
+	var city_id = city_server_id(n)
 	if city_id.is_empty():
 		city_choice_status.text = "Город не найден на сервере"
 		return
 	city_choice_busy = true
 	set_city_choice_enabled(false)
 	city_choice_status.text = "Подключаем город…"
-	var name_result = await online_client.call_rpc("game_set_nickname",{"p_nickname":nickname.strip_edges()})
+	city_name_input.editable = false
+	var chosen_name = nickname.strip_edges()
+	var name_result = await online_client.call_rpc("game_set_nickname",{"p_nickname":chosen_name})
 	if not name_result.ok:
 		city_choice_busy = false
 		set_city_choice_enabled(true)
 		city_choice_status.text = str(name_result.get("error","Не удалось сохранить имя"))
+		city_name_input.editable = true
 		return
 	var result = await online_client.call_rpc("city_join",{"p_city_id":city_id})
 	city_choice_busy = false
 	if not result.ok:
 		city_choice_status.text = str(result.get("error","Не удалось выбрать город"))
 		set_city_choice_enabled(true)
+		city_name_input.editable = true
 		return
+	nickname = chosen_name
 	city = n
 	server_city_name = n
 	save_game()
@@ -595,7 +607,7 @@ func select_city(n: String):
 	show_screen(3)
 
 func show_screen(i: int):
-	if not game_unlocked or city.is_empty():
+	if not game_unlocked or city.is_empty() or i < 0 or i >= TABS.size():
 		return
 	body.add_theme_constant_override("separation",8)
 	nav_shell.add_theme_stylebox_override("panel",ChatArt.surface("frame") if theme_index == 0 else style(Color("#061b20f5"),22,1))
@@ -824,6 +836,7 @@ func events_page():
 func notifications_page():
 	if city == "":
 		return
+	check_day()
 	clear()
 	card("Уведомления","Локальные события")
 	card("Город","Этап %d / 20" % stage)
@@ -1031,14 +1044,25 @@ func claim_milestone(goal: int):
 
 func building_page():
 	clear()
-	body.add_child(label("Объекты строительства",34,GOLD))
+	body.add_child(display_label("Объекты строительства",30,GOLD))
 	body.add_child(icon_button("Общение строителей онлайн","chat",online_page.bind("chat_rooms"),64,20))
 	var types = ["Жилой дом","Школа","Парк","Больница","Дорога","Мечеть","Магазин","Стадион","Мост","Деловой центр"]
 	var tabs = HBoxContainer.new()
 	body.add_child(tabs)
-	tabs.add_child(button("‹",change_group.bind(-1),60,24))
-	tabs.add_child(label("Район %d / 10" % (building_group+1),24,GOLD))
-	tabs.add_child(button("›",change_group.bind(1),60,24))
+	var previous = button("‹",change_group.bind(-1),60,24)
+	previous.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	previous.custom_minimum_size.x = 64
+	previous.disabled = building_group == 0
+	tabs.add_child(previous)
+	var district = label("Район %d / 10" % (building_group+1),24,GOLD)
+	district.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	district.autowrap_mode = TextServer.AUTOWRAP_OFF
+	tabs.add_child(district)
+	var next = button("›",change_group.bind(1),60,24)
+	next.size_flags_horizontal = Control.SIZE_SHRINK_END
+	next.custom_minimum_size.x = 64
+	next.disabled = building_group == 9
+	tabs.add_child(next)
 	var complete = 0
 	var levels = 0
 	for i in range(building_group*10,building_group*10+10):
@@ -1081,7 +1105,7 @@ func building_page():
 
 
 func change_group(direction: int):
-	building_group = posmod(building_group+direction,10)
+	building_group = clampi(building_group+direction,0,9)
 	building_page()
 
 func build_object(key: String):
@@ -1129,6 +1153,8 @@ func map_page():
 		marker.set_anchor_and_offset(SIDE_TOP,point.y,-31)
 		marker.set_anchor_and_offset(SIDE_BOTTOM,point.y,31)
 	body.add_child(label("Расположение условное. Зелёная метка — ваш город.",18))
+	if city not in CITIES:
+		body.add_child(game_button("Ваш город: "+city,"city",map_detail.bind(city),70,20,true))
 	if ResourceLoader.exists("res://map.webp"):
 		body.add_child(button("Открыть исходную карту",original_map_page))
 
@@ -1409,13 +1435,13 @@ func rename_page():
 	body.add_child(label("Имя меняется для игры и чатов. Сервер разрешает изменение раз в неделю.",18))
 	var field = LineEdit.new()
 	field.text = nickname
-	field.max_length = 24
+	field.max_length = 30
 	field.custom_minimum_size.y = 70
 	body.add_child(field)
-	body.add_child(button("Сохранить",func(): rename_player(field.text)))
+	body.add_child(button("Сохранить",func(): rename_player(field.text,field)))
 	body.add_child(button("Назад",profile_page))
 
-func rename_player(value: String):
+func rename_player(value: String, origin: LineEdit):
 	if name_change_busy:
 		return
 	var now = int(Time.get_unix_time_from_system())
@@ -1424,16 +1450,19 @@ func rename_player(value: String):
 		notify("Введите новое имя от 2 символов")
 		return
 	name_change_busy = true
+	origin.editable = false
 	var result = await online_client.call_rpc("game_set_nickname",{"p_nickname":value})
 	name_change_busy = false
 	if not result.ok:
+		if is_instance_valid(origin):
+			origin.editable = true
 		notify(str(result.get("error","Не удалось изменить имя")))
 		return
 	old_nickname = nickname
 	nickname = value
 	renamed_at = now
 	save_game()
-	if current == 6:
+	if is_instance_valid(origin) and origin.is_inside_tree() and not origin.is_queued_for_deletion():
 		profile_page()
 	refresh()
 
