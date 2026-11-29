@@ -40,6 +40,9 @@ var elapsed = 0.0
 var passive = 0.0
 var toast: Label
 var audio: AudioStreamPlayer
+const AUDIO_SETTINGS = "user://audio_settings.json"
+var music_foreground = true
+var music_check_clock = 0.0
 var click_audio: AudioStreamPlayer
 var stage_meter: ProgressBar
 var stage_label: Label
@@ -185,10 +188,9 @@ func _ready():
 	click_audio.volume_db = -15
 	audio = AudioStreamPlayer.new()
 	add_child(audio)
-	if ResourceLoader.exists("res://music.ogg"):
-		audio.stream = load("res://music.ogg")
-		audio.volume_db = linear_to_db(maxf(0.001,volume/100.0))-15
-		audio.finished.connect(audio.play)
+	load_audio_settings()
+	setup_music()
+	sync_music()
 	login_screen()
 	login_timer = Timer.new()
 	login_timer.wait_time = 1.0
@@ -255,10 +257,9 @@ func restore_login():
 	energy = minf(capacity,energy+offline_seconds*regen)
 	header_panel.add_theme_stylebox_override("panel",ornate_style())
 	header_panel.show()
-	if audio.stream:
-		audio.volume_db = linear_to_db(maxf(0.001,volume/100.0))-15
-		if music_on:
-			audio.play()
+	load_audio_settings()
+	update_music_volume()
+	sync_music()
 	if city == "":
 		onboard()
 	else:
@@ -999,6 +1000,8 @@ func settings_page():
 	setting_toggle("Вибрация",vibration,toggle_vibration)
 	setting_toggle("Анимации",effects_enabled,toggle_effects)
 	var volume_card = card("Громкость музыки","")
+	if not is_instance_valid(audio) or audio.stream == null:
+		volume_card.add_child(label("Музыкальный файл отсутствует в этой сборке",18,Color("#ffb9a2")))
 	var slider = HSlider.new()
 	slider.max_value = 100
 	slider.value = volume
@@ -1283,9 +1286,78 @@ func check_day():
 		daily_builds = 0
 		claimed.clear()
 
+func setup_music():
+	if not is_instance_valid(audio):
+		return
+	for path in ["res://music.ogg","res://music.wav"]:
+		if ResourceLoader.exists(path):
+			var track = load(path) as AudioStream
+			if track != null:
+				audio.stream = track
+				break
+	if audio.stream is AudioStreamOggVorbis:
+		var ogg = audio.stream as AudioStreamOggVorbis
+		ogg.loop = true
+	elif audio.stream is AudioStreamWAV:
+		var wav = audio.stream as AudioStreamWAV
+		wav.loop_begin = 0
+		wav.loop_end = int(round(wav.get_length()*wav.mix_rate))
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	if audio.stream == null:
+		push_warning("Background soundtrack is missing")
+		return
+	audio.finished.connect(sync_music)
+	update_music_volume()
+
+func load_audio_settings():
+	if not FileAccess.file_exists(AUDIO_SETTINGS):
+		return
+	var f = FileAccess.open(AUDIO_SETTINGS,FileAccess.READ)
+	if f == null:
+		return
+	var settings = JSON.parse_string(f.get_as_text())
+	f.close()
+	if settings is Dictionary:
+		music_on = bool(settings.get("music",music_on))
+		volume = clampi(int(settings.get("volume",volume)),0,100)
+
+func save_audio_settings():
+	var f = FileAccess.open(AUDIO_SETTINGS,FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify({"music":music_on,"volume":volume}))
+		f.close()
+
+func update_music_volume():
+	if is_instance_valid(audio):
+		audio.volume_db = -80.0 if volume == 0 else linear_to_db(volume/100.0)-12.0
+
+func voice_uses_audio() -> bool:
+	if not Engine.has_singleton("CityVoice"):
+		return false
+	var bridge = Engine.get_singleton("CityVoice")
+	if bridge == null or not bridge.has_method("getVoiceState"):
+		return false
+	return str(bridge.getVoiceState()) in ["connecting","connected"]
+
+func sync_music():
+	if not is_instance_valid(audio) or audio.stream == null:
+		return
+	if not music_on:
+		audio.stop()
+		audio.stream_paused = false
+		return
+	if not music_foreground or voice_uses_audio():
+		if audio.playing:
+			audio.stream_paused = true
+		return
+	audio.stream_paused = false
+	if not audio.playing:
+		audio.play()
+
 func change_volume(value: float):
-	volume = int(value)
-	audio.volume_db = linear_to_db(maxf(0.001,volume/100.0))-15
+	volume = clampi(int(value),0,100)
+	update_music_volume()
+	save_audio_settings()
 
 func toggle_vibration():
 	vibration = not vibration
@@ -1294,10 +1366,8 @@ func toggle_vibration():
 
 func toggle_music():
 	music_on = not music_on
-	if music_on and audio.stream:
-		audio.play()
-	else:
-		audio.stop()
+	save_audio_settings()
+	sync_music()
 	save_game()
 	show_screen(5)
 
@@ -1342,6 +1412,10 @@ func refresh():
 		energy_label.text = "Энергия  %d / %d" % [int(energy),capacity]
 
 func _process(delta):
+	music_check_clock += delta
+	if music_check_clock >= 0.3:
+		music_check_clock = 0.0
+		sync_music()
 	if not game_unlocked or paused_at > 0:
 		return
 	glow_clock += delta
@@ -1372,13 +1446,18 @@ func _process(delta):
 		refresh()
 
 func _notification(what):
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		music_foreground = false
+		sync_music()
+		save_audio_settings()
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		music_foreground = true
+		sync_music()
 	if not game_unlocked:
 		return
 	if what == NOTIFICATION_APPLICATION_PAUSED and is_instance_valid(hud):
 		paused_at = Time.get_ticks_msec()
 		save_game()
-		if is_instance_valid(audio):
-			audio.stream_paused = true
 	elif what == NOTIFICATION_APPLICATION_RESUMED and paused_at > 0 and is_instance_valid(hud):
 		var seconds = clampi(int((Time.get_ticks_msec()-paused_at)/1000.0),0,3600)
 		paused_at = 0
@@ -1388,8 +1467,6 @@ func _notification(what):
 		energy = minf(capacity,energy+seconds*regen)
 		check_day()
 		save_game()
-		if is_instance_valid(audio):
-			audio.stream_paused = false
 		if reward > 0:
 			notify("Офлайн-доход: +"+format_number(reward))
 		refresh()
