@@ -1486,14 +1486,18 @@ func map_page():
 	map_area.add_child(terrain)
 	terrain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	# Approximate west/east and north/south ordering, not a survey map.
-	var coords = [Vector2(0.48,0.39),Vector2(0.35,0.55),Vector2(0.61,0.43),Vector2(0.76,0.32),Vector2(0.64,0.60),Vector2(0.20,0.49),Vector2(0.80,0.53),Vector2(0.12,0.34),Vector2(0.45,0.80),Vector2(0.89,0.40)]
+	var coords = {"Грозный":Vector2(0.48,0.39),"Урус-Мартан":Vector2(0.35,0.55),"Аргун":Vector2(0.61,0.43),"Гудермес":Vector2(0.76,0.32),"Шали":Vector2(0.64,0.60),"Ачхой-Мартан":Vector2(0.20,0.49),"Курчалой":Vector2(0.80,0.53),"Серноводское":Vector2(0.12,0.34),"Шатой":Vector2(0.45,0.80),"Ойсхара":Vector2(0.89,0.40)}
 	var markers: Dictionary = {}
 	for i in range(CITIES.size()):
 		var n: String = CITIES[i]
-		var point: Vector2 = coords[i]
+		var point: Vector2 = coords.get(n,Vector2(0.5,0.5))
 		var marker = button(n+"\nЭтап —",map_detail.bind(n),76,15)
 		marker.add_theme_stylebox_override("normal",style(Color("#17623b") if n == city else Color("#092a2e"),12,2 if n == city else 1))
-		marker.icon = map_city_texture(n,1)
+		var cached: Dictionary = map_city_rows.get(n,{})
+		var cached_level = clampi(int(cached.get("city_level",1)),1,20)
+		marker.icon = map_city_texture(n,cached_level)
+		if not cached.is_empty():
+			marker.text = n+"\nЭтап "+str(cached_level)
 		marker.add_theme_constant_override("icon_max_width",42)
 		marker.expand_icon = true
 		marker.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
