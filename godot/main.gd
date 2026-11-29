@@ -130,6 +130,30 @@ var city_choice_status: Label
 var city_choice_grid: GridContainer
 var city_name_input: LineEdit
 var server_city_name = ""
+var server_city_level = 0
+var server_city_points = 0
+var server_progress_ok = false
+var server_progress_busy = false
+var server_progress_clock = 0.0
+var online_tap_busy = false
+var online_tap_last = -1000
+var online_tap_retry = 0
+var server_progress_label: Label
+var city_archive: Dictionary = {}
+var transfer_busy = false
+var wizard_step = 0
+var wizard_name = ""
+var wizard_city = ""
+var wizard_avatar = ""
+var wizard_choices: Array = []
+var wizard_city_index = 0
+var wizard_status: Label
+var wizard_next: Button
+var wizard_previous: Button
+var wizard_loading = false
+var wizard_card: VBoxContainer
+var wizard_portrait_scroll: ScrollContainer
+var wizard_active = false
 var name_change_busy = false
 var avatar_id = ""
 var avatar_candidate = ""
@@ -364,6 +388,12 @@ func restore_login():
 	profile_avatar.texture = Characters.texture(avatar_id,account_id)
 	game_unlocked = true
 	login_timer.stop()
+	if not city.is_empty():
+		var membership_result = await online_client.call_rpc("city_my_progress")
+		if membership_result.ok and membership_result.data is Array and not membership_result.data.is_empty():
+			var saved_city = str(membership_result.data[0].get("city_name",""))
+			if saved_city in CITIES and saved_city != city:
+				archive_and_switch_city(saved_city)
 	paused_at = 0
 	var offline_seconds = clampi(int(Time.get_unix_time_from_system())-last_saved,0,3600) if last_saved > 0 else 0
 	var offline_reward = offline_seconds*passive_income()
@@ -380,6 +410,7 @@ func restore_login():
 	else:
 		nav_shell.show()
 		show_screen(3)
+		refresh_server_city()
 		if offline_reward > 0:
 			notify("Офлайн-доход: +%d монет" % offline_reward)
 	save_game()
@@ -494,6 +525,7 @@ func card(t: String, detail: String) -> VBoxContainer:
 	return v
 
 func clear():
+	server_progress_label = null
 	tap_voice_page = false
 	dedicated_voice_page = false
 	if is_instance_valid(tap_motion):
@@ -526,44 +558,227 @@ func clear():
 	boost_buy_button = null
 
 func onboard():
+	wizard_active = true
+	wizard_step = 0
+	wizard_name = nickname if nickname != "Игрок" else ""
+	wizard_avatar = avatar_id if Characters.valid(avatar_id) else ""
+	wizard_city = ""
+	wizard_choices = []
+	wizard_city_index = 0
+	render_wizard()
+
+func render_wizard():
 	clear()
 	start_background()
+	shade_layer.color = Color(0.01,0.07,0.05,0.62)
 	header_panel.hide()
 	nav_shell.hide()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation",10)
-	body.add_child(texture_view("res://ui/tap_medallion.svg",Vector2(0,100)))
-	body.add_child(display_label("ТВОЙ ПУТЬ",36,GOLD))
-	body.add_child(label("1. Создай имя игрока",22))
-	var name_input = LineEdit.new()
-	city_name_input = name_input
-	name_input.placeholder_text = "Имя игрока"
-	name_input.max_length = 30
-	name_input.text = nickname
-	name_input.custom_minimum_size.y = 64
-	name_input.add_theme_stylebox_override("normal",ChatArt.surface("dark"))
-	name_input.add_theme_stylebox_override("focus",ChatArt.surface("gold"))
-	name_input.add_theme_font_size_override("font_size",24)
-	name_input.text_changed.connect(func(value): nickname = value.strip_edges())
-	body.add_child(name_input)
-	body.add_child(display_label("2. СОЗДАЙ ПЕРСОНАЖА",27,GOLD))
-	body.add_child(label("Это возраст игрового персонажа, не ваш реальный возраст.",17))
-	build_avatar_selector(body)
-	body.add_child(display_label("3. ВЫБЕРИ ГОРОД",27,GOLD))
-	body.add_child(label("Выбор постоянный. Развивай свой город вместе с жителями.",19))
-	var cities_grid = GridContainer.new()
-	cities_grid.columns = 2
-	cities_grid.add_theme_constant_override("h_separation",8)
-	cities_grid.add_theme_constant_override("v_separation",8)
-	body.add_child(cities_grid)
-	city_choice_grid = cities_grid
-	city_choice_status = label("Проверяем выбранный город…",18)
-	body.add_child(city_choice_status)
-	body.add_child(button("Повторить проверку",load_city_choice,52,18))
-	load_city_choice()
+	body.add_theme_constant_override("separation",12)
+	var logo = texture_view("res://ui/tap_medallion.svg",Vector2(0,112))
+	body.add_child(logo)
+	body.add_child(label("Возрождение ЧР",36,GOLD))
+	body.add_child(label("Создай героя и выбери свой путь",20,Color("#e2ddc7")))
+	var steps = HBoxContainer.new()
+	steps.add_theme_constant_override("separation",5)
+	body.add_child(steps)
+	for i in range(4):
+		var tile = button("%d  %s" % [i+1,["Имя","Герой","Город","Старт"][i]],wizard_jump.bind(i),48,16)
+		tile.clip_text = true
+		tile.disabled = i > wizard_step or wizard_loading
+		ChatArt.decorate(tile,"gold" if i == wizard_step else "dark")
+		steps.add_child(tile)
+	wizard_card = card(["Уникальное имя","Создай персонажа","Выбери город","Всё готово"][wizard_step],"")
+	wizard_card.add_theme_constant_override("separation",12)
+	match wizard_step:
+		0:
+			wizard_card.add_child(label("Это имя увидят другие игроки. От 2 до 30 символов.",19))
+			var field = LineEdit.new()
+			city_name_input = field
+			field.placeholder_text = "Имя игрока"
+			field.text = wizard_name
+			field.max_length = 30
+			field.custom_minimum_size.y = 76
+			field.add_theme_stylebox_override("normal",ChatArt.surface("dark"))
+			field.add_theme_stylebox_override("focus",ChatArt.surface("gold"))
+			field.add_theme_font_size_override("font_size",27)
+			field.text_changed.connect(func(value): wizard_name = value.strip_edges())
+			field.text_submitted.connect(func(_value): wizard_continue())
+			wizard_card.add_child(field)
+		1:
+			wizard_card.add_child(label("Выбери образ героя. Возраст относится только к персонажу.",18))
+			build_avatar_selector(wizard_card)
+		2:
+			wizard_card.add_child(label("Смена города откроется после достижения им 5-го уровня.",18))
+			city_choice_grid = GridContainer.new()
+			city_choice_grid.columns = 1
+			wizard_card.add_child(city_choice_grid)
+			render_wizard_city()
+		3:
+			wizard_card.add_child(Characters.view(wizard_avatar,wizard_name,190))
+			wizard_card.add_child(label(wizard_name,30,GOLD))
+			wizard_card.add_child(label("Возраст героя: "+Characters.age_text(wizard_avatar),20))
+			wizard_card.add_child(city_emblem(wizard_city,94))
+			wizard_card.add_child(label(wizard_city,26,GOLD))
+			wizard_card.add_child(label("Подтверди выбор и начни развивать город.",19))
+	wizard_status = label("",18,Color("#e7d7ad"))
+	wizard_card.add_child(wizard_status)
+	var filler = Control.new()
+	filler.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(filler)
+	var buttons = HBoxContainer.new()
+	buttons.add_theme_constant_override("separation",10)
+	body.add_child(buttons)
+	wizard_previous = button("‹ Назад",wizard_jump.bind(wizard_step-1),68,22)
+	wizard_previous.visible = wizard_step > 0
+	ChatArt.decorate(wizard_previous,"dark")
+	buttons.add_child(wizard_previous)
+	wizard_next = button("Начать игру" if wizard_step == 3 else "Продолжить ›",wizard_continue,76,23)
+	ChatArt.decorate(wizard_next,"gold")
+	buttons.add_child(wizard_next)
+	if wizard_step == 2 and wizard_choices.is_empty():
+		load_wizard_cities()
+	if effects_enabled:
+		if is_instance_valid(screen_fade):
+			screen_fade.kill()
+		body.modulate.a = 0.35
+		screen_fade = create_tween()
+		screen_fade.tween_property(body,"modulate:a",1.0,0.23)
+
+func wizard_jump(target: int):
+	if wizard_loading or target < 0 or target >= wizard_step:
+		return
+	if wizard_step == 1:
+		wizard_avatar = avatar_candidate
+	wizard_step = target
+	render_wizard()
+
+func wizard_lock(locked: bool, message: String = ""):
+	wizard_loading = locked
+	city_choice_busy = locked
+	if is_instance_valid(wizard_next):
+		wizard_next.disabled = locked
+	if is_instance_valid(wizard_previous):
+		wizard_previous.disabled = locked
+	if is_instance_valid(wizard_status):
+		wizard_status.text = message
+	if wizard_step == 0 and is_instance_valid(city_name_input):
+		city_name_input.editable = not locked
+
+func wizard_continue():
+	if wizard_loading or not wizard_active:
+		return
+	match wizard_step:
+		0:
+			wizard_name = wizard_name.strip_edges()
+			if wizard_name.length() < 2:
+				wizard_status.text = "Введите имя от 2 символов"
+				return
+			wizard_lock(true,"Проверяем уникальность имени…")
+			var result = await online_client.call_rpc("game_check_nickname",{"p_nickname":wizard_name})
+			wizard_lock(false)
+			if not result.ok:
+				wizard_status.text = str(result.get("error","Не удалось проверить имя"))
+				return
+			if result.data != true:
+				wizard_status.text = "Имя уже занято. Выбери другое."
+				return
+		1:
+			if not Characters.valid(avatar_candidate):
+				wizard_status.text = "Выбери один из пяти портретов"
+				return
+			wizard_avatar = avatar_candidate
+		2:
+			if wizard_city.is_empty() or wizard_city not in wizard_choices:
+				load_wizard_cities()
+				return
+		3:
+			wizard_lock(true,"Сохраняем персонажа и город…")
+			var result = await online_client.call_rpc("game_finish_registration",{"p_nickname":wizard_name,"p_avatar_id":wizard_avatar,"p_city_id":city_server_id(wizard_city)})
+			wizard_lock(false)
+			if not result.ok:
+				wizard_status.text = str(result.get("error","Не удалось завершить регистрацию"))
+				return
+			nickname = wizard_name
+			avatar_id = wizard_avatar
+			city = wizard_city
+			server_city_name = city
+			wizard_active = false
+			profile_avatar.texture = Characters.texture(avatar_id,str(online_client.user_id))
+			save_game()
+			header_panel.show()
+			nav_shell.show()
+			show_screen(3)
+			refresh_server_city()
+			return
+	wizard_step += 1
+	render_wizard()
+
+func load_wizard_cities():
+	if wizard_loading or wizard_step != 2:
+		return
+	wizard_lock(true,"Проверяем города…")
+	var result = await online_client.call_rpc("city_my_progress")
+	wizard_lock(false)
+	if not result.ok:
+		wizard_status.text = str(result.get("error","Нет связи. Нажми «Продолжить», чтобы повторить."))
+		return
+	server_city_name = ""
+	if result.data is Array and not result.data.is_empty():
+		server_city_name = str(result.data[0].get("city_name",""))
+	wizard_choices = CITIES.duplicate() if server_city_name.is_empty() else [server_city_name]
+	wizard_city_index = maxi(0,wizard_choices.find(wizard_city))
+	wizard_city = str(wizard_choices[wizard_city_index])
+	render_wizard_city()
+
+func city_emblem(n: String, diameter: int) -> TextureRect:
+	# Original game emblems, not official municipal coats of arms.
+	return Emblems.view(city_server_id(n),diameter,maxi(0,CITIES.find(n))%8)
+
+func render_wizard_city():
+	if not is_instance_valid(city_choice_grid):
+		return
+	clear_avatar_row(city_choice_grid)
+	if wizard_choices.is_empty():
+		city_choice_grid.add_child(label("Загрузка городов…",20))
+		return
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation",8)
+	city_choice_grid.add_child(row)
+	var prev = button("‹",wizard_city_move.bind(-1),100,30)
+	prev.custom_minimum_size.x = 48
+	prev.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	prev.disabled = wizard_city_index == 0
+	ChatArt.decorate(prev)
+	row.add_child(prev)
+	var tile = PanelContainer.new()
+	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tile.add_theme_stylebox_override("panel",ChatArt.surface("gold"))
+	row.add_child(tile)
+	var v = VBoxContainer.new()
+	tile.add_child(v)
+	v.add_child(city_emblem(wizard_city,120))
+	v.add_child(label(wizard_city,27,GOLD))
+	v.add_child(label("Твой город" if not server_city_name.is_empty() else "Выбран для начала игры",18))
+	var next = button("›",wizard_city_move.bind(1),100,30)
+	next.custom_minimum_size.x = 48
+	next.size_flags_horizontal = Control.SIZE_SHRINK_END
+	next.disabled = wizard_city_index >= wizard_choices.size()-1
+	ChatArt.decorate(next)
+	row.add_child(next)
+	city_choice_grid.add_child(label("%d / %d" % [wizard_city_index+1,wizard_choices.size()],18,GOLD))
+	if wizard_choices.size() == 1:
+		city_choice_grid.add_child(label("Город уже закреплён за аккаунтом.",18))
+
+func wizard_city_move(direction: int):
+	if wizard_loading or wizard_choices.is_empty():
+		return
+	wizard_city_index = clampi(wizard_city_index+direction,0,wizard_choices.size()-1)
+	wizard_city = str(wizard_choices[wizard_city_index])
+	render_wizard_city()
 
 func build_avatar_selector(parent: Control):
-	avatar_candidate = avatar_id if Characters.valid(avatar_id) else ""
+	avatar_candidate = wizard_avatar if wizard_active and Characters.valid(wizard_avatar) else (avatar_id if Characters.valid(avatar_id) else "")
 	if not avatar_candidate.is_empty():
 		var parts = avatar_candidate.split("_")
 		avatar_gender = parts[0]
@@ -579,10 +794,16 @@ func build_avatar_selector(parent: Control):
 	avatar_age_row = HBoxContainer.new()
 	avatar_selector.add_child(avatar_age_row)
 	avatar_grid = GridContainer.new()
-	avatar_grid.columns = 3
+	avatar_grid.columns = 5
 	avatar_grid.add_theme_constant_override("h_separation",7)
 	avatar_grid.add_theme_constant_override("v_separation",7)
-	avatar_selector.add_child(avatar_grid)
+	var portraits = ScrollContainer.new()
+	portraits.custom_minimum_size.y = 180
+	portraits.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	portraits.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	avatar_selector.add_child(portraits)
+	avatar_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	portraits.add_child(avatar_grid)
 	avatar_status = label("",18,GOLD)
 	avatar_selector.add_child(avatar_status)
 	render_avatar_options()
@@ -612,13 +833,13 @@ func render_avatar_options():
 	for slot in range(1,6):
 		var id = Characters.id_for(avatar_gender,avatar_age_group,slot)
 		var b = button("✓ Выбран" if id == avatar_candidate else str(slot),choose_avatar.bind(id),158,18)
-		b.custom_minimum_size.x = 0
+		b.custom_minimum_size.x = 120
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.icon = Characters.texture(id,id)
 		b.expand_icon = true
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		b.add_theme_constant_override("icon_max_width",132)
+		b.add_theme_constant_override("icon_max_width",115)
 		ChatArt.decorate(b,"gold" if id == avatar_candidate else "dark")
 		avatar_grid.add_child(b)
 	avatar_status.text = "Выберите один из пяти аватаров" if avatar_candidate.is_empty() else "Аватар выбран • "+Characters.age_text(avatar_candidate)
@@ -760,7 +981,7 @@ func select_city(n: String):
 	show_screen(3)
 
 func show_screen(i: int):
-	if not game_unlocked or city.is_empty() or i < 0 or i >= TABS.size():
+	if transfer_busy or not game_unlocked or city.is_empty() or i < 0 or i >= TABS.size():
 		return
 	body.add_theme_constant_override("separation",8)
 	nav_shell.add_theme_stylebox_override("panel",ChatArt.surface("frame") if theme_index == 0 else style(Color("#061b20f5"),22,1))
@@ -856,6 +1077,9 @@ func tap_page():
 	stage_row.add_child(v)
 	stage_label = label("",24,GOLD)
 	v.add_child(stage_label)
+	server_progress_label = label("",16,GOLD)
+	v.add_child(server_progress_label)
+	update_server_progress_label()
 	stage_meter = ProgressBar.new()
 	stage_meter.max_value = 100
 	stage_meter.custom_minimum_size.y = 25
@@ -1094,6 +1318,10 @@ func city_page():
 	title_panel.add_child(title_column)
 	title_column.add_child(display_label(city,32,GOLD))
 	title_column.add_child(label("Развитие города",18))
+	server_progress_label = label("Проверяем общий уровень города…",18,GOLD)
+	title_column.add_child(server_progress_label)
+	update_server_progress_label()
+	refresh_server_city()
 	var stage_frame = PanelContainer.new()
 	stage_frame.add_theme_stylebox_override("panel",ChatArt.surface("frame") if theme_index == 0 else ornate_style())
 	body.add_child(stage_frame)
@@ -1169,6 +1397,7 @@ func city_page():
 		reward_button.disabled = stage < milestone or milestone in milestones
 		rewards.add_child(reward_button)
 	body.add_child(game_button("Все этапы","city",stage_list_page,68,20))
+	body.add_child(game_button("Переезд в другой город","pin",transfer_page,68,20))
 
 func select_preview(index: int):
 	preview_stage = clampi(index,1,20)
@@ -1327,7 +1556,8 @@ func map_detail(n: String):
 		card("Развитие","Этап %d / 20 • вклад %d" % [stage,contribution])
 		body.add_child(button("Открыть строительство",show_screen.bind(1)))
 	else:
-		card("Статистика","Данные других городов появятся после подключения сервера")
+		card("Переезд","Доступен после 5-го общего уровня вашего города.")
+	body.add_child(game_button("Проверить возможность переезда","pin",transfer_page.bind(n),72,21,true))
 	body.add_child(button("Назад к карте",show_screen.bind(0)))
 
 func open_quests(filter: int):
@@ -1655,7 +1885,7 @@ func train_manager():
 	manager_page()
 
 func tap():
-	if not game_unlocked or paused_at > 0 or not is_instance_valid(tap_btn) or not tap_btn.is_inside_tree() or tap_btn.is_queued_for_deletion():
+	if transfer_busy or not game_unlocked or paused_at > 0 or not is_instance_valid(tap_btn) or not tap_btn.is_inside_tree() or tap_btn.is_queued_for_deletion():
 		return
 	if energy < 1:
 		notify("Недостаточно энергии")
@@ -1688,6 +1918,7 @@ func tap():
 	daily_taps += 1
 	weekly_taps += 1
 	contribution += earned
+	credit_online_tap()
 	advance()
 	if effects_enabled and is_instance_valid(tap_feedback):
 		tap_feedback.text = ("КРИТ +%d" if critical else "+%d") % earned
@@ -1974,8 +2205,12 @@ func _process(delta):
 	if music_check_clock >= 0.3:
 		music_check_clock = 0.0
 		sync_music()
-	if not game_unlocked or paused_at > 0:
+	if not game_unlocked or paused_at > 0 or wizard_active or transfer_busy or city.is_empty():
 		return
+	server_progress_clock += delta
+	if server_progress_clock >= 15.0:
+		server_progress_clock = 0.0
+		refresh_server_city()
 	glow_clock += delta
 	if is_instance_valid(tap_feedback) and tap_feedback.visible:
 		var remaining = tap_feedback_until-Time.get_ticks_msec()
@@ -2029,13 +2264,155 @@ func _notification(what):
 			notify("Офлайн-доход: +"+format_number(reward))
 		refresh()
 
+func update_server_progress_label():
+	if not is_instance_valid(server_progress_label):
+		return
+	if not server_progress_ok:
+		server_progress_label.text = "Общий уровень: нет подтверждённых данных"
+	elif server_city_name != city:
+		server_progress_label.text = "Город аккаунта отличается. Проверь профиль."
+	else:
+		server_progress_label.text = "Общий уровень: %d / 20 • %s" % [server_city_level,"Переезд открыт" if server_city_level >= 5 else "Переезд с 5-го"]
+
+func refresh_server_city():
+	if server_progress_busy or city.is_empty() or transfer_busy or wizard_active:
+		return
+	server_progress_busy = true
+	var origin = city
+	var result = await online_client.call_rpc("city_my_progress")
+	server_progress_busy = false
+	if origin != city or transfer_busy:
+		return
+	server_progress_ok = result.ok and result.data is Array and not result.data.is_empty()
+	if server_progress_ok:
+		var row: Dictionary = result.data[0]
+		server_city_name = str(row.get("city_name",""))
+		server_city_level = int(row.get("city_level",1))
+		server_city_points = int(row.get("total_contribution",0))
+	update_server_progress_label()
+
+func credit_online_tap():
+	var now = Time.get_ticks_msec()
+	if online_tap_busy or now < online_tap_retry or now-online_tap_last < 250 or transfer_busy or city.is_empty():
+		return
+	var id = city_server_id(city)
+	if id.is_empty():
+		return
+	online_tap_busy = true
+	online_tap_last = now
+	var result = await online_client.call_rpc("city_record_confirmed_tap",{"p_city_id":id})
+	online_tap_busy = false
+	if not result.ok:
+		online_tap_retry = Time.get_ticks_msec()+3000
+
+func transfer_page(target: String = ""):
+	if transfer_busy:
+		return
+	clear()
+	body.add_child(label("Переезд в другой город",32,GOLD))
+	var page = card("Текущий город",city)
+	page.add_child(city_emblem(city,100))
+	var status_text = label("Проверяем уровень города на сервере…",20)
+	page.add_child(status_text)
+	var selection = VBoxContainer.new()
+	body.add_child(selection)
+	body.add_child(button("Назад к городу",show_screen.bind(1)))
+	var result = await online_client.call_rpc("city_my_progress")
+	if not is_instance_valid(page) or not page.is_inside_tree() or page.is_queued_for_deletion():
+		return
+	if not result.ok or not result.data is Array or result.data.is_empty():
+		status_text.text = "Нет подтверждённых данных города. Попробуйте снова."
+		selection.add_child(button("Повторить проверку",transfer_page.bind(target),64,20))
+		return
+	var info: Dictionary = result.data[0]
+	var level = int(info.get("city_level",1))
+	if str(info.get("city_name","")) != city:
+		status_text.text = "Город аккаунта отличается от локального. Перезапустите игру."
+		return
+	var points = int(info.get("total_contribution",0))
+	status_text.text = "Общий уровень %d / 20" % level
+	if level < 5:
+		page.add_child(label("До 5-го уровня: %s из %s очков" % [format_number(points),format_number(250000)],18))
+		var bar = ProgressBar.new()
+		bar.max_value = 250000
+		bar.value = mini(points,250000)
+		bar.show_percentage = false
+		bar.custom_minimum_size.y = 24
+		page.add_child(bar)
+		selection.add_child(label("🔒 Переезд пока закрыт. Развивайте город вместе с жителями.",20))
+		selection.add_child(button("Вернуться к тапалке",show_screen.bind(3),70,22))
+		return
+	selection.add_child(label("Переезд открыт. Монеты, имя, герой и личные улучшения сохраняются. Постройки и вклад остаются в прежнем городе.",19))
+	var choices = CITIES if target.is_empty() else [target]
+	for n in choices:
+		if n == city:
+			continue
+		var b = game_button(n,"city",confirm_transfer.bind(n),78,22)
+		b.icon = Emblems.portrait(city_server_id(n),maxi(0,CITIES.find(n))%8)
+		b.add_theme_constant_override("icon_max_width",55)
+		selection.add_child(b)
+	if not target.is_empty():
+		selection.add_child(button("Все города",transfer_page.bind(""),65,20))
+
+func confirm_transfer(target: String):
+	if transfer_busy or target == city or city_server_id(target).is_empty():
+		return
+	var dialog = ConfirmationDialog.new()
+	dialog.title = "Подтвердите переезд"
+	dialog.dialog_text = "Переехать из "+city+" в "+target+"? Вклад и здания останутся в прежнем городе. Для следующего переезда новый город должен достичь 5-го уровня."
+	dialog.ok_button_text = "Переехать"
+	dialog.cancel_button_text = "Отмена"
+	add_child(dialog)
+	dialog.confirmed.connect(func(): perform_transfer(target); dialog.queue_free())
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered(Vector2i(530,250))
+
+func archive_and_switch_city(target: String):
+	if target == city:
+		return
+	if not city.is_empty():
+		city_archive[city] = {"contribution":contribution,"stage":stage,"buildings":buildings.duplicate(true),"milestones":milestones.duplicate()}
+	var record: Dictionary = city_archive.get(target,{})
+	city = target
+	contribution = int(record.get("contribution",0))
+	stage = clampi(int(record.get("stage",1)),1,20)
+	buildings = record.get("buildings",{}).duplicate(true)
+	milestones = record.get("milestones",[]).duplicate()
+	building_income = 0
+	for value in buildings.values():
+		building_income += clampi(int(value),0,10)
+	preview_stage = stage
+	building_group = 0
+	server_progress_ok = false
+	server_city_name = target
+	server_city_level = 0
+	server_city_points = 0
+
+func perform_transfer(target: String):
+	if transfer_busy:
+		return
+	transfer_busy = true
+	save_game()
+	if is_instance_valid(voice_session):
+		voice_session.leave()
+	var result = await online_client.call_rpc("city_transfer",{"p_city_id":city_server_id(target)})
+	transfer_busy = false
+	if not result.ok:
+		notify(str(result.get("error","Не удалось переехать")))
+		return
+	archive_and_switch_city(target)
+	save_game()
+	show_screen(3)
+	refresh_server_city()
+	notify("Вы переехали в "+city)
+
 func save_game():
 	if not game_unlocked or SAVE_FILE == "" or city == "":
 		return
 	var f = FileAccess.open(SAVE_TEMP,FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_string(JSON.stringify({"city":city,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"achievements":achievements,"boost_until":boost_until,"theme_index":theme_index,"nickname":nickname,"avatar_id":avatar_id,"manager_level":manager_level,"milestones":milestones,"volume":volume,"total_earned":total_earned,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system()),"effects_enabled":effects_enabled}))
+	f.store_string(JSON.stringify({"city":city,"city_archive":city_archive,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"achievements":achievements,"boost_until":boost_until,"theme_index":theme_index,"nickname":nickname,"avatar_id":avatar_id,"manager_level":manager_level,"milestones":milestones,"volume":volume,"total_earned":total_earned,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system()),"effects_enabled":effects_enabled}))
 	f.flush()
 	f.close()
 	if FileAccess.file_exists(SAVE_FILE):
@@ -2064,6 +2441,8 @@ func load_game():
 	if d.is_empty():
 		return
 	city = str(d.get("city",""))
+	var archive = d.get("city_archive",{})
+	city_archive = archive if archive is Dictionary else {}
 	coins = maxi(0,int(d.get("coins",0)))
 	taps = int(d.get("taps",0))
 	contribution = int(d.get("contribution",0))
