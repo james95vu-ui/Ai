@@ -3,6 +3,7 @@ extends VBoxContainer
 const ChatArt = preload("res://ui/chat_art.gd")
 const Emblems = preload("res://ui/player_emblems.gd")
 const Characters = preload("res://ui/character_avatars.gd")
+const VoiceControls = preload("res://ui/city_voice_controls.gd")
 
 const ROOM_IDS = {"achkhoy_martan":1,"argun":2,"grozny":3,"gudermes":4,"kurchaloy":5,"oyskhara":6,"sernovodskoye":7,"shali":8,"shatoy":9,"urus_martan":10}
 var api: Node
@@ -27,20 +28,6 @@ var project_list: VBoxContainer
 var admin_rows: Array = []
 var admin_list: VBoxContainer
 var admin_reason: LineEdit
-var voice_bridge: Object
-var voice_joined = false
-var voice_pending = false
-var voice_token_pending = false
-var voice_generation = 0
-var voice_mic = false
-var voice_permission_asked = false
-var voice_permission_label: Label
-var voice_status: Label
-var voice_mic_button: Button
-var voice_join_button: Button
-var voice_leave_button: Button
-var voice_count_label: Label
-var voice_permission_button: Button
 var message_list: VBoxContainer
 var message_scroll: ScrollContainer
 var rendered_room = -1
@@ -95,13 +82,6 @@ func reset_results():
 	message_list = null
 	message_scroll = null
 	input = null
-	voice_status = null
-	voice_mic_button = null
-	voice_join_button = null
-	voice_leave_button = null
-	voice_count_label = null
-	voice_permission_button = null
-	voice_permission_label = null
 	for child in results.get_children():
 		results.remove_child(child)
 		child.queue_free()
@@ -126,8 +106,6 @@ func finish(response: Dictionary):
 
 func auto_refresh():
 	if mode in ["cities","players","chat","voice"]:
-		if mode in ["chat","voice"] and (voice_pending and not voice_joined):
-			return
 		refresh_page()
 
 func refresh_page():
@@ -199,7 +177,7 @@ func refresh_page():
 	if progress.data is Array and not progress.data.is_empty():
 		membership = progress.data[0]
 	if membership.is_empty():
-		leave_voice()
+		host.voice_session.leave()
 		finish(progress)
 		reset_results()
 		note("Город ещё не подключён","Для онлайн-функций используется уже выбранный в игре город: "+str(host.city))
@@ -210,7 +188,7 @@ func refresh_page():
 			add_button("Подключить "+str(host.city),join_city.bind(city_id))
 		return
 	if str(membership.get("city_name","")) != str(host.city):
-		leave_voice()
+		host.voice_session.leave()
 		finish(api.failure("Города не совпадают"))
 		reset_results()
 		note("Разные города в старой версии","В игре: "+str(host.city)+" • На сервере: "+str(membership.get("city_name",""))+". Прогресс не изменён. Требуется отдельное согласование.")
@@ -360,7 +338,6 @@ func send_message():
 func open_room_list():
 	if busy:
 		return
-	leave_voice()
 	mode = "chat_rooms"
 	active_room = 0
 	room_title = ""
@@ -628,7 +605,6 @@ func mute_author(author: String):
 func show_muted():
 	if busy:
 		return
-	leave_voice()
 	mode = "muted"
 	reset_results()
 	note("Скрытые участники","Сообщения этих участников скрываются только на вашем устройстве.")
@@ -648,7 +624,6 @@ func return_to_chat():
 func open_report(id: int):
 	if busy:
 		return
-	leave_voice()
 	mode = "report"
 	reset_results()
 	note("Жалоба на сообщение","Укажите причину от 15 до 1000 символов. Жалоба поступит модераторам.")
@@ -817,175 +792,8 @@ func voice_screen():
 	voice_card(true)
 	add_button("Комнаты строительства",open_room_list)
 
-func voice_card(expanded: bool):
-	var shell = PanelContainer.new()
-	shell.add_theme_stylebox_override("panel",ChatArt.surface("frame"))
-	results.add_child(shell)
-	var v = VBoxContainer.new()
-	v.add_theme_constant_override("separation",8)
-	shell.add_child(v)
-	var top = HBoxContainer.new()
-	top.add_theme_constant_override("separation",12)
-	v.add_child(top)
-	var city_badge = PanelContainer.new()
-	city_badge.custom_minimum_size = Vector2(96,82)
-	city_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	city_badge.add_theme_stylebox_override("panel",ChatArt.surface("frame"))
-	top.add_child(city_badge)
-	var emblem = TextureRect.new()
-	var atlas = AtlasTexture.new()
-	atlas.atlas = ChatArt.panorama()
-	atlas.region = Rect2(162,0,65,47)
-	emblem.texture = atlas
-	emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	emblem.custom_minimum_size = Vector2(76,60)
-	city_badge.add_child(emblem)
-	var names = VBoxContainer.new()
-	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(names)
-	names.add_child(chat_left_label("Голосовой чат "+str(membership.get("city_name","")),23,Color("#f0ce7d")))
-	voice_status = chat_left_label("Не подключён",18,Color("#a8bfb6"))
-	names.add_child(voice_status)
-	var count_box = PanelContainer.new()
-	count_box.add_theme_stylebox_override("panel",ChatArt.surface("dark"))
-	count_box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	count_box.size_flags_horizontal = Control.SIZE_SHRINK_END
-	count_box.custom_minimum_size.x = 100
-	top.add_child(count_box)
-	var count_row = HBoxContainer.new()
-	count_box.add_child(count_row)
-	var count_icon = TextureRect.new()
-	count_icon.texture = ChatArt.icon("people")
-	count_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	count_icon.custom_minimum_size = Vector2(24,24)
-	count_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	count_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	count_row.add_child(count_icon)
-	voice_count_label = host.label("—",18,Color("#eac477"))
-	voice_count_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	voice_count_label.custom_minimum_size.x = 50
-	voice_count_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	voice_count_label.tooltip_text = "Участники в комнате после подключения"
-	count_row.add_child(voice_count_label)
-	if not Engine.has_singleton("CityVoice"):
-		v.add_child(host.label("Голос недоступен в текущей сборке.",18))
-		return
-	voice_bridge = Engine.get_singleton("CityVoice")
-	var controls = HBoxContainer.new()
-	controls.add_theme_constant_override("separation",8)
-	v.add_child(controls)
-	voice_join_button = host.button("Войти",join_voice,58,21)
-	ChatArt.decorate(voice_join_button,"gold")
-	ChatArt.button_icon(voice_join_button,ChatArt.icon("headphones"),27)
-	controls.add_child(voice_join_button)
-	voice_mic_button = host.button("Микрофон",toggle_voice_mic,58,18)
-	voice_mic_button.disabled = true
-	ChatArt.decorate(voice_mic_button)
-	ChatArt.button_icon(voice_mic_button,load("res://ui/icons/mic.svg"),26)
-	controls.add_child(voice_mic_button)
-	voice_leave_button = host.button("Выйти",leave_voice,58,20)
-	ChatArt.decorate(voice_leave_button,"red")
-	ChatArt.button_icon(voice_leave_button,ChatArt.icon("leave"),27)
-	voice_leave_button.disabled = true
-	controls.add_child(voice_leave_button)
-	voice_permission_label = host.label("Микрофон выключен при входе.",17,Color("#b9c9c0"))
-	v.add_child(voice_permission_label)
-	voice_permission_button = host.button("Разрешить микрофон",request_voice_permission,44,17)
-	ChatArt.decorate(voice_permission_button)
-	v.add_child(voice_permission_button)
-	if expanded:
-		v.add_child(host.label("Общайтесь с жителями в реальном времени. Для прослушивания доступ к микрофону не требуется.",20))
-	_update_voice_controls()
+func voice_card(_expanded: bool):
+	var controls = VoiceControls.new()
+	results.add_child(controls)
+	controls.configure(host,host.voice_session,str(membership.get("city_name",host.city)),str(membership.get("city_id","")))
 
-func request_voice_permission():
-	if is_instance_valid(voice_bridge):
-		voice_permission_asked = true
-		voice_bridge.requestMicPermission()
-
-func join_voice():
-	if voice_joined or voice_pending or busy or not is_instance_valid(voice_bridge):
-		return
-	if not voice_permission_asked and not bool(voice_bridge.hasMicPermission()):
-		request_voice_permission()
-		status.text = "После выбора разрешения нажмите «Войти» ещё раз."
-		return
-	if not begin():
-		return
-	voice_pending = true
-	voice_token_pending = true
-	voice_generation += 1
-	var generation = voice_generation
-	var voice_room_id = int(ROOM_IDS.get(str(membership.city_id),0)) + 10
-	if voice_room_id <= 10:
-		voice_pending = false
-		voice_token_pending = false
-		finish(api.failure("Голосовая комната города не найдена"))
-		return
-	var response = await api.voice_token(voice_room_id)
-	if not alive():
-		return
-	voice_token_pending = false
-	if generation != voice_generation:
-		busy = false
-		return
-	finish(response)
-	if not response.ok or not response.data is Dictionary:
-		voice_pending = false
-		return
-	var url = str(response.data.get("url",""))
-	var token = str(response.data.get("token",""))
-	if not url.begins_with("wss://") or token.is_empty():
-		voice_pending = false
-		finish(api.failure("Неверные параметры голосового сервера"))
-		return
-	voice_bridge.joinRoom(url,token)
-
-func _process(_delta):
-	if mode in ["voice","chat"]:
-		_update_voice_controls()
-
-func _update_voice_controls():
-	if not is_instance_valid(voice_bridge) or not is_instance_valid(voice_status):
-		return
-	var state = str(voice_bridge.getVoiceState())
-	voice_pending = voice_token_pending or state == "connecting"
-	voice_joined = state == "connected"
-	voice_mic = voice_joined and bool(voice_bridge.isMicEnabled())
-	voice_status.text = "● Подключено" if voice_joined else ("Подключение…" if voice_pending else ("Ошибка подключения" if state == "error" else "○ Не подключён"))
-	voice_status.add_theme_color_override("font_color",Color("#7bdca1") if voice_joined else Color("#a8bfb6"))
-	if is_instance_valid(voice_count_label):
-		voice_count_label.text = str(voice_bridge.getParticipantCount())+" чел." if voice_joined else "—"
-	if is_instance_valid(voice_permission_label):
-		var allowed = bool(voice_bridge.hasMicPermission())
-		voice_permission_label.text = ("Микрофон включён" if voice_mic else "Микрофон выключен") if allowed else "Разрешите микрофон для разговора."
-		if is_instance_valid(voice_permission_button):
-			voice_permission_button.visible = not allowed
-	if is_instance_valid(voice_join_button):
-		voice_join_button.disabled = voice_joined or voice_pending or busy
-	if is_instance_valid(voice_leave_button):
-		voice_leave_button.disabled = not voice_joined and not voice_pending
-	if is_instance_valid(voice_mic_button):
-		voice_mic_button.disabled = not voice_joined
-		voice_mic_button.text = "Выкл." if voice_mic else "Микрофон"
-		voice_mic_button.add_theme_color_override("font_color",Color("#7bdca1") if voice_mic else Color("#eac477"))
-
-func toggle_voice_mic():
-	if voice_joined and is_instance_valid(voice_bridge):
-		voice_bridge.setMicEnabled(not voice_mic)
-
-func leave_voice():
-	voice_generation += 1
-	voice_token_pending = false
-	if is_instance_valid(voice_bridge):
-		voice_bridge.leaveRoom()
-	voice_joined = false
-	voice_pending = false
-	voice_mic = false
-
-func _exit_tree():
-	leave_voice()
-
-func _notification(what):
-	if what == NOTIFICATION_APPLICATION_PAUSED:
-		leave_voice()
