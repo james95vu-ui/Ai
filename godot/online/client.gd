@@ -121,10 +121,10 @@ func finish_google() -> Dictionary:
 func ensure_session() -> Dictionary:
 	if auth_busy:
 		return failure("Подключение уже выполняется")
-	if has_google_callback():
-		return await finish_google()
 	if access != "" and user_id != "" and expires_at > int(Time.get_unix_time_from_system())+60:
 		return {"ok":true}
+	if user_id == "" and has_google_callback():
+		return await finish_google()
 	if refresh_token == "":
 		return failure("Войдите через Google")
 	auth_busy = true
