@@ -23,6 +23,7 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
     @Volatile private var state = "idle"
     @Volatile private var mic = false
     @Volatile private var participants = 0
+    @Volatile private var speakingCount = 0
     @Volatile private var speakerMuted = false
     @Volatile private var micBusy = false
     @Volatile private var speakerBusy = false
@@ -69,7 +70,7 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
 
     @UsedByGodot fun joinRoom(url: String, token: String) {
         scope.launch {
-            if (state == "connecting" || state == "connected") return@launch
+            if (state in listOf("connecting", "connected", "reconnecting", "disconnecting") || operation?.isActive == true) return@launch
             val context = activity?.applicationContext ?: return@launch
             if (!url.startsWith("wss://") || token.isBlank()) return@launch
             val serial = ++generation
@@ -92,8 +93,15 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
                             participants = 0
                             break
                         }
-                        participants = 1 + created.remoteParticipants.size
-                        delay(1000)
+                        if (created.state == Room.State.RECONNECTING || created.state == Room.State.CONNECTING) {
+                            state = "reconnecting"
+                            speakingCount = 0
+                        } else if (created.state == Room.State.CONNECTED) {
+                            state = "connected"
+                            participants = 1 + created.remoteParticipants.size
+                            speakingCount = created.activeSpeakers.size
+                        }
+                        delay(250)
                     }
                 } catch (_: CancellationException) {
                     throw CancellationException()
@@ -113,6 +121,7 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
                         speakerMuted = false
                         speakerBusy = false
                         participants = 0
+                        speakingCount = 0
                         if (state != "error") state = "idle"
                     }
                 }
@@ -123,6 +132,7 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
     @UsedByGodot fun getVoiceState() = state
     @UsedByGodot fun isMicEnabled() = mic
     @UsedByGodot fun getParticipantCount() = participants
+    @UsedByGodot fun getSpeakingCount() = speakingCount
     @UsedByGodot fun isSpeakerMuted() = speakerMuted
     @UsedByGodot fun isMicBusy() = micBusy
     @UsedByGodot fun isSpeakerBusy() = speakerBusy
@@ -180,15 +190,21 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
 
     @UsedByGodot fun leaveRoom() {
         scope.launch {
-            generation++
-            state = "idle"
+            if (state == "disconnecting") return@launch
+            val serial = ++generation
+            state = "disconnecting"
             mic = false
             micBusy = false
             speakerMuted = false
             speakerBusy = false
             participants = 0
-            operation?.cancel()
-            operation = null
+            speakingCount = 0
+            val previous = operation
+            previous?.cancelAndJoin()
+            if (serial == generation) {
+                operation = null
+                state = "idle"
+            }
         }
     }
 
