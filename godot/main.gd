@@ -3,6 +3,14 @@ extends Control
 const Visual = preload("res://ui/royal_visual.gd")
 const OnlineClient = preload("res://online/client.gd")
 const OnlinePanel = preload("res://online/panel.gd")
+const VoiceSession = preload("res://online/voice_session.gd")
+const VoiceControls = preload("res://ui/city_voice_controls.gd")
+var voice_session: Node
+var quick_voice: PanelContainer
+var quick_voice_city = ""
+var quick_voice_theme = -1
+var tap_voice_page = false
+var dedicated_voice_page = false
 const ChatArt = preload("res://ui/chat_art.gd")
 const START_ART = preload("res://ui/start_landscape.svg")
 const Emblems = preload("res://ui/player_emblems.gd")
@@ -147,6 +155,9 @@ func _ready():
 		display_font = load("res://ui/fonts/vozrozhdenie_display.ttf") as Font
 	online_client = OnlineClient.new()
 	add_child(online_client)
+	voice_session = VoiceSession.new()
+	add_child(voice_session)
+	voice_session.configure(online_client)
 	var bg = TextureRect.new()
 	city_art = bg
 	bg.texture = ChatArt.panorama()
@@ -483,6 +494,8 @@ func card(t: String, detail: String) -> VBoxContainer:
 	return v
 
 func clear():
+	tap_voice_page = false
+	dedicated_voice_page = false
 	if is_instance_valid(tap_motion):
 		tap_motion.kill()
 	tap_motion = null
@@ -824,6 +837,8 @@ func game_button(title: String, icon_name: String, action: Callable, height: int
 	return b
 
 func tap_page():
+	tap_voice_page = true
+	update_quick_voice()
 	var stage_shell = PanelContainer.new()
 	stage_shell.add_theme_stylebox_override("panel",ornate_style())
 	body.add_child(stage_shell)
@@ -1391,6 +1406,7 @@ func change_rank_filter(index: int):
 func online_page(mode: String):
 	clear()
 	var is_chat = mode in ["chat","chat_rooms","voice"]
+	dedicated_voice_page = mode in ["chat","voice"]
 	if is_chat:
 		body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		header_panel.add_theme_stylebox_override("panel",ChatArt.surface("frame"))
@@ -1932,7 +1948,28 @@ func refresh():
 	if is_instance_valid(boost_buy_button):
 		boost_buy_button.disabled = coins < 500 or int(Time.get_unix_time_from_system()) < boost_until
 
+func update_quick_voice():
+	if not is_instance_valid(voice_session) or not is_instance_valid(root):
+		return
+	var show_panel = game_unlocked and not city.is_empty() and not dedicated_voice_page and (tap_voice_page or voice_session.active())
+	if not show_panel:
+		if is_instance_valid(quick_voice):
+			quick_voice.hide()
+		return
+	if not is_instance_valid(quick_voice) or quick_voice_city != city or quick_voice_theme != theme_index:
+		if is_instance_valid(quick_voice):
+			root.remove_child(quick_voice)
+			quick_voice.queue_free()
+		quick_voice = VoiceControls.new()
+		root.add_child(quick_voice)
+		root.move_child(quick_voice,header_panel.get_index()+1)
+		quick_voice.configure(self,voice_session,city,city_server_id(city))
+		quick_voice_city = city
+		quick_voice_theme = theme_index
+	quick_voice.show()
+
 func _process(delta):
+	update_quick_voice()
 	music_check_clock += delta
 	if music_check_clock >= 0.3:
 		music_check_clock = 0.0
