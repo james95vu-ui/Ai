@@ -6,6 +6,7 @@ const OnlinePanel = preload("res://online/panel.gd")
 const ChatArt = preload("res://ui/chat_art.gd")
 const START_ART = preload("res://ui/start_landscape.svg")
 const Emblems = preload("res://ui/player_emblems.gd")
+const Characters = preload("res://ui/character_avatars.gd")
 const TapSparks = preload("res://ui/tap_sparks.gd")
 var display_font: Font
 var online_client: Node
@@ -122,6 +123,17 @@ var city_choice_grid: GridContainer
 var city_name_input: LineEdit
 var server_city_name = ""
 var name_change_busy = false
+var avatar_id = ""
+var avatar_candidate = ""
+var avatar_gender = "m"
+var avatar_age_group = 0
+var avatar_busy = false
+var avatar_selector: VBoxContainer
+var avatar_grid: GridContainer
+var avatar_gender_row: HBoxContainer
+var avatar_age_row: HBoxContainer
+var avatar_status: Label
+var last_haptic_ms = -1000
 var energy_refill_button: Button
 var boost_buy_button: Button
 var login_status: Label
@@ -333,8 +345,12 @@ func restore_login():
 	SAVE_TEMP = "user://player_"+account_id+".tmp.json"
 	load_game()
 	await restore_server_name()
+	var avatar_result = await online_client.call_rpc("game_my_avatar")
+	if avatar_result.ok:
+		var saved_avatar = str(avatar_result.get("data",""))
+		avatar_id = saved_avatar if Characters.valid(saved_avatar) else ""
 	login_busy = false
-	profile_avatar.texture = Emblems.portrait(account_id)
+	profile_avatar.texture = Characters.texture(avatar_id,account_id)
 	game_unlocked = true
 	login_timer.stop()
 	paused_at = 0
@@ -517,7 +533,10 @@ func onboard():
 	name_input.add_theme_font_size_override("font_size",24)
 	name_input.text_changed.connect(func(value): nickname = value.strip_edges())
 	body.add_child(name_input)
-	body.add_child(display_label("2. ВЫБЕРИ ГОРОД",27,GOLD))
+	body.add_child(display_label("2. СОЗДАЙ ПЕРСОНАЖА",27,GOLD))
+	body.add_child(label("Это возраст игрового персонажа, не ваш реальный возраст.",17))
+	build_avatar_selector(body)
+	body.add_child(display_label("3. ВЫБЕРИ ГОРОД",27,GOLD))
 	body.add_child(label("Выбор постоянный. Развивай свой город вместе с жителями.",19))
 	var cities_grid = GridContainer.new()
 	cities_grid.columns = 2
@@ -529,6 +548,114 @@ func onboard():
 	body.add_child(city_choice_status)
 	body.add_child(button("Повторить проверку",load_city_choice,52,18))
 	load_city_choice()
+
+func build_avatar_selector(parent: Control):
+	avatar_candidate = avatar_id if Characters.valid(avatar_id) else ""
+	if not avatar_candidate.is_empty():
+		var parts = avatar_candidate.split("_")
+		avatar_gender = parts[0]
+		avatar_age_group = Characters.GROUPS.find(parts[1]+"_"+parts[2])
+	else:
+		avatar_gender = "m"
+		avatar_age_group = 0
+	avatar_selector = VBoxContainer.new()
+	avatar_selector.add_theme_constant_override("separation",7)
+	parent.add_child(avatar_selector)
+	avatar_gender_row = HBoxContainer.new()
+	avatar_selector.add_child(avatar_gender_row)
+	avatar_age_row = HBoxContainer.new()
+	avatar_selector.add_child(avatar_age_row)
+	avatar_grid = GridContainer.new()
+	avatar_grid.columns = 3
+	avatar_grid.add_theme_constant_override("h_separation",7)
+	avatar_grid.add_theme_constant_override("v_separation",7)
+	avatar_selector.add_child(avatar_grid)
+	avatar_status = label("",18,GOLD)
+	avatar_selector.add_child(avatar_status)
+	render_avatar_options()
+
+func clear_avatar_row(node: Control):
+	for child in node.get_children():
+		node.remove_child(child)
+		child.queue_free()
+
+func render_avatar_options():
+	if not is_instance_valid(avatar_selector):
+		return
+	clear_avatar_row(avatar_gender_row)
+	clear_avatar_row(avatar_age_row)
+	clear_avatar_row(avatar_grid)
+	for gender in ["m","f"]:
+		var title = "Мужской" if gender == "m" else "Женский"
+		var b = button(title,set_avatar_gender.bind(gender),54,20)
+		ChatArt.decorate(b,"gold" if gender == avatar_gender else "dark")
+		avatar_gender_row.add_child(b)
+	for index in range(Characters.GROUPS.size()):
+		var b = button(Characters.AGE_NAMES[index],set_avatar_age.bind(index),52,17)
+		b.custom_minimum_size.x = 0
+		b.clip_text = true
+		ChatArt.decorate(b,"gold" if index == avatar_age_group else "dark")
+		avatar_age_row.add_child(b)
+	for slot in range(1,6):
+		var id = Characters.id_for(avatar_gender,avatar_age_group,slot)
+		var b = button("✓ Выбран" if id == avatar_candidate else str(slot),choose_avatar.bind(id),158,18)
+		b.custom_minimum_size.x = 0
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.icon = Characters.texture(id,id)
+		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.add_theme_constant_override("icon_max_width",132)
+		ChatArt.decorate(b,"gold" if id == avatar_candidate else "dark")
+		avatar_grid.add_child(b)
+	avatar_status.text = "Выберите один из пяти аватаров" if avatar_candidate.is_empty() else "Аватар выбран • "+Characters.age_text(avatar_candidate)
+
+func set_avatar_gender(value: String):
+	if city_choice_busy or avatar_busy or value == avatar_gender:
+		return
+	avatar_gender = value
+	avatar_candidate = ""
+	render_avatar_options()
+
+func set_avatar_age(value: int):
+	if city_choice_busy or avatar_busy or value == avatar_age_group:
+		return
+	avatar_age_group = value
+	avatar_candidate = ""
+	render_avatar_options()
+
+func choose_avatar(value: String):
+	if city_choice_busy or avatar_busy or not Characters.valid(value):
+		return
+	avatar_candidate = value
+	render_avatar_options()
+
+func avatar_page():
+	clear()
+	body.add_child(display_label("ВЫБОР АВАТАРА",30,GOLD))
+	body.add_child(label("Возраст относится только к персонажу игры.",18))
+	build_avatar_selector(body)
+	body.add_child(game_button("Сохранить аватар","person",save_avatar_from_profile,74,22,true))
+	body.add_child(button("Назад",profile_page))
+
+func save_avatar_from_profile():
+	if avatar_busy or not Characters.valid(avatar_candidate):
+		notify("Выберите аватар")
+		return
+	var candidate = avatar_candidate
+	var origin = avatar_selector
+	avatar_busy = true
+	var result = await online_client.call_rpc("game_set_avatar",{"p_avatar_id":candidate})
+	avatar_busy = false
+	if not result.ok:
+		notify(str(result.get("error","Не удалось сохранить аватар")))
+		return
+	avatar_id = candidate
+	profile_avatar.texture = Characters.texture(avatar_id,str(online_client.user_id))
+	save_game()
+	if is_instance_valid(origin) and origin.is_inside_tree() and not origin.is_queued_for_deletion():
+		profile_page()
+	notify("Аватар сохранён")
 
 func set_city_choice_enabled(enabled: bool):
 	if not is_instance_valid(city_choice_grid):
@@ -573,6 +700,9 @@ func select_city(n: String):
 	if nickname.strip_edges().length() < 2:
 		city_choice_status.text = "Введите имя от 2 символов"
 		return
+	if not Characters.valid(avatar_candidate):
+		city_choice_status.text = "Сначала выберите аватар персонажа"
+		return
 	if not server_city_name.is_empty() and n != server_city_name:
 		return
 	var city_id = city_server_id(n)
@@ -584,11 +714,19 @@ func select_city(n: String):
 	city_choice_status.text = "Подключаем город…"
 	city_name_input.editable = false
 	var chosen_name = nickname.strip_edges()
+	var chosen_avatar = avatar_candidate
 	var name_result = await online_client.call_rpc("game_set_nickname",{"p_nickname":chosen_name})
 	if not name_result.ok:
 		city_choice_busy = false
 		set_city_choice_enabled(true)
 		city_choice_status.text = str(name_result.get("error","Не удалось сохранить имя"))
+		city_name_input.editable = true
+		return
+	var avatar_result = await online_client.call_rpc("game_set_avatar",{"p_avatar_id":chosen_avatar})
+	if not avatar_result.ok:
+		city_choice_busy = false
+		set_city_choice_enabled(true)
+		city_choice_status.text = str(avatar_result.get("error","Не удалось сохранить аватар"))
 		city_name_input.editable = true
 		return
 	var result = await online_client.call_rpc("city_join",{"p_city_id":city_id})
@@ -599,6 +737,8 @@ func select_city(n: String):
 		city_name_input.editable = true
 		return
 	nickname = chosen_name
+	avatar_id = chosen_avatar
+	profile_avatar.texture = Characters.texture(avatar_id,str(online_client.user_id))
 	city = n
 	server_city_name = n
 	save_game()
@@ -1296,7 +1436,7 @@ func setting_toggle(title: String, enabled: bool, action: Callable):
 func settings_page():
 	setting_toggle("Музыка",music_on,toggle_music)
 	setting_toggle("Звуки",sound_on,toggle_sound)
-	body.add_child(label("Вибрация временно недоступна на Android",17,Color("#a8bfb6")))
+	setting_toggle("Вибрация",vibration,toggle_vibration)
 	setting_toggle("Анимации",effects_enabled,toggle_effects)
 	var volume_card = card("Громкость музыки","")
 	if not is_instance_valid(audio) or audio.stream == null:
@@ -1366,9 +1506,10 @@ func profile_page():
 	var stack = VBoxContainer.new()
 	stack.add_theme_constant_override("separation",7)
 	shell.add_child(stack)
-	stack.add_child(Emblems.view(str(online_client.user_id),132))
+	stack.add_child(Characters.view(avatar_id,str(online_client.user_id),144))
 	stack.add_child(label(nickname if nickname != "" else "Игрок",29,GOLD))
 	stack.add_child(label(city+" • Уровень "+str(player_level()),21))
+	stack.add_child(label("Возраст персонажа: "+Characters.age_text(avatar_id),18))
 	var progress = ProgressBar.new()
 	var level = player_level()
 	var previous_goal = 15*(level-1)*(level-1)
@@ -1392,6 +1533,7 @@ func profile_page():
 	profile_stat(stats,"Нажатия",format_number(taps),"energy")
 	profile_stat(stats,"Баланс",format_number(coins),"coin")
 	profile_stat(stats,"Менеджеры",str(managers),"person")
+	body.add_child(game_button("Изменить аватар" if Characters.valid(avatar_id) else "Выбрать аватар","person",avatar_page,76,21))
 	body.add_child(game_button("Изменить имя","person",rename_page,76,21))
 	body.add_child(game_button("Подробная статистика","trophy",statistics_page,76,21))
 	body.add_child(button("Назад",show_screen.bind(6)))
@@ -1505,8 +1647,12 @@ func tap():
 	check_day()
 	energy -= 1
 	var now_ms = Time.get_ticks_msec()
-	# Avoid Android Vibrator calls without manifest permission.
-	# Tap feedback is visual; sound is rate-limited to avoid rapid playback restarts.
+	if vibration and now_ms-last_haptic_ms >= 55 and Engine.has_singleton("CityVoice"):
+		var bridge = Engine.get_singleton("CityVoice")
+		if is_instance_valid(bridge) and bridge.has_method("tapHaptic"):
+			last_haptic_ms = now_ms
+			bridge.tapHaptic()
+	# Sound is rate-limited to avoid rapid playback restarts.
 	if sound_on and is_instance_valid(click_audio) and click_audio.stream != null and now_ms-last_click_sound >= 65:
 		last_click_sound = now_ms
 		click_audio.play()
@@ -1852,7 +1998,7 @@ func save_game():
 	var f = FileAccess.open(SAVE_TEMP,FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_string(JSON.stringify({"city":city,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"achievements":achievements,"boost_until":boost_until,"theme_index":theme_index,"nickname":nickname,"manager_level":manager_level,"milestones":milestones,"volume":volume,"total_earned":total_earned,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system()),"effects_enabled":effects_enabled}))
+	f.store_string(JSON.stringify({"city":city,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"achievements":achievements,"boost_until":boost_until,"theme_index":theme_index,"nickname":nickname,"avatar_id":avatar_id,"manager_level":manager_level,"milestones":milestones,"volume":volume,"total_earned":total_earned,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system()),"effects_enabled":effects_enabled}))
 	f.flush()
 	f.close()
 	if FileAccess.file_exists(SAVE_FILE):
@@ -1911,6 +2057,8 @@ func load_game():
 	last_saved = int(d.get("last_saved",0))
 	theme_index = clampi(int(d.get("theme_index",0)),0,2)
 	nickname = str(d.get("nickname","Игрок"))
+	var saved_avatar = str(d.get("avatar_id",""))
+	avatar_id = saved_avatar if Characters.valid(saved_avatar) else ""
 	manager_level = maxi(1,int(d.get("manager_level",1)))
 	old_nickname = str(d.get("old_nickname",""))
 	renamed_at = int(d.get("renamed_at",0))
