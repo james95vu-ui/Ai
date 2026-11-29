@@ -1553,7 +1553,16 @@ func map_page():
 		plaque.add_theme_font_size_override("font_size",11)
 		plaque.add_theme_color_override("font_color",Color("#fff2ce"))
 		plaque.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
-		plaque.add_theme_stylebox_override("normal",style(Color("#21170bf5"),5,1))
+		var plaque_style = StyleBoxFlat.new()
+		plaque_style.bg_color = Color("#17120ef5")
+		plaque_style.border_color = Color("#d9ad54")
+		plaque_style.set_border_width_all(2)
+		plaque_style.set_corner_radius_all(7)
+		plaque_style.shadow_color = Color("#e8ae3840")
+		plaque_style.shadow_size = 3
+		plaque.add_theme_stylebox_override("normal",plaque_style)
+		plaque.add_theme_stylebox_override("hover",plaque_style)
+		plaque.add_theme_stylebox_override("pressed",plaque_style)
 		plaque.clip_text = true
 		plaque.pressed.connect(map_detail.bind(n))
 		marker.add_child(plaque)
@@ -1570,6 +1579,21 @@ func map_page():
 	var status = label("Предпросмотр • тестовые уровни" if OS.has_feature("editor") else "Загрузка общего прогресса…",18,GOLD)
 	body.add_child(status)
 	if OS.has_feature("editor"):
+		var levels = HSlider.new()
+		levels.min_value = 1
+		levels.max_value = 20
+		levels.step = 1
+		levels.value = 1
+		levels.custom_minimum_size.y = 42
+		body.add_child(levels)
+		levels.value_changed.connect(func(value):
+			var level = int(value)
+			status.text = "Предпросмотр • уровень %d / 20" % level
+			for name in markers:
+				markers[name]["art"].texture = trim_map_texture(map_city_texture(name,level))
+				markers[name]["plaque"].text = name+" · "+str(level)
+				map_city_rows[name] = {"city_level":level}
+		)
 		return
 	map_request_serial += 1
 	var serial = map_request_serial
