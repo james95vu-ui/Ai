@@ -8,7 +8,7 @@ on:
         default: fast
       tab:
         description: 'Screen index 0–6'
-        default: '0'
+        default: '3'
   push:
     branches: [ui-start-font-20261129]
     paths: ['godot/**', '.github/workflows/visual-preview.yml']
@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 15
     env:
       VISUAL_MODE: ${{ inputs.mode || 'fast' }}
-      VISUAL_TAB: ${{ inputs.tab || '0' }}
+      VISUAL_TAB: ${{ inputs.tab || '3' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
