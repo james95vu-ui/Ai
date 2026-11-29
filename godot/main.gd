@@ -86,6 +86,8 @@ var critical_hits = 0
 var profile_hud: Label
 var profile_detail_hud: Label
 var power_upgrade: Button
+var tap_stage_preview: TextureRect
+var tap_scene_preview: TextureRect
 var rank_filter = 0
 var nav_shell: PanelContainer
 var screen_fade: Tween
@@ -392,6 +394,8 @@ func clear():
 	glow_layer = null
 	tap_amount = null
 	power_upgrade = null
+	tap_stage_preview = null
+	tap_scene_preview = null
 
 func onboard():
 	clear()
@@ -499,6 +503,7 @@ func tap_page():
 	var stage_row = HBoxContainer.new()
 	stage_shell.add_child(stage_row)
 	var stage_preview = TextureRect.new()
+	tap_stage_preview = stage_preview
 	stage_preview.texture = stage_texture(stage)
 	stage_preview.custom_minimum_size = Vector2(116,76)
 	stage_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -516,6 +521,7 @@ func tap_page():
 	stage_meter.add_theme_stylebox_override("background",style(Color("#09191c"),12,1))
 	v.add_child(stage_meter)
 	var scenic = TextureRect.new()
+	tap_scene_preview = scenic
 	scenic.texture = stage_texture(stage)
 	scenic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	scenic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -721,46 +727,80 @@ func stage_texture(index: int = 0) -> Texture2D:
 	return ChatArt.panorama()
 
 func city_page():
-	body.add_child(label(city,30,GOLD))
+	if preview_stage < 1:
+		preview_stage = stage
+	var title_panel = PanelContainer.new()
+	title_panel.add_theme_stylebox_override("panel",ornate_style())
+	body.add_child(title_panel)
+	var title_column = VBoxContainer.new()
+	title_column.add_theme_constant_override("separation",1)
+	title_panel.add_child(title_column)
+	title_column.add_child(label(city,32,GOLD))
+	title_column.add_child(label("Развитие города",18))
 	var stage_frame = PanelContainer.new()
-	stage_frame.add_theme_stylebox_override("panel",ornate_style())
+	stage_frame.add_theme_stylebox_override("panel",ChatArt.surface("frame") if theme_index == 0 else ornate_style())
 	body.add_child(stage_frame)
+	var scene = VBoxContainer.new()
+	scene.add_theme_constant_override("separation",4)
+	stage_frame.add_child(scene)
 	var art = TextureRect.new()
 	art.texture = stage_texture(preview_stage)
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	art.custom_minimum_size.y = 355
-	stage_frame.add_child(art)
-	body.add_child(label("Этап %d из 20 • %s" % [preview_stage,STAGES[preview_stage-1]],24,GOLD))
+	art.custom_minimum_size.y = clampf(size.y*0.25,220.0,330.0)
+	scene.add_child(art)
+	var stage_name = label("Этап %d / 20 • %s" % [preview_stage,STAGES[preview_stage-1]],23,GOLD)
+	scene.add_child(stage_name)
 	if preview_stage > stage:
-		body.add_child(label("Предпросмотр • этап ещё закрыт",20))
+		scene.add_child(label("Предпросмотр • этап ещё закрыт",17,Color("#d4c3a0")))
 	var stage_row = HBoxContainer.new()
+	stage_row.add_theme_constant_override("separation",6)
 	body.add_child(stage_row)
-	stage_row.add_child(button("‹",preview_city.bind(-1),110,26))
-	for index in range(maxi(1,preview_stage-1),mini(20,preview_stage+1)+1):
-		var tile = button(str(index),select_preview.bind(index),110,20)
+	var previous = button("‹",preview_city.bind(-1),106,28)
+	previous.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	previous.custom_minimum_size.x = 40
+	previous.disabled = preview_stage <= 1
+	if theme_index == 0:
+		ChatArt.decorate(previous)
+	stage_row.add_child(previous)
+	var start = clampi(preview_stage-1,1,18)
+	for index in range(start,start+3):
+		var tile = button(str(index),select_preview.bind(index),106,18)
+		tile.clip_text = true
 		tile.icon = stage_texture(index)
 		tile.expand_icon = true
 		tile.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tile.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		tile.add_theme_constant_override("icon_max_width",110)
-		if index == preview_stage:
-			tile.add_theme_stylebox_override("normal",style(Color("#715321"),14,3))
+		if theme_index == 0:
+			ChatArt.decorate(tile,"gold" if index == preview_stage else "dark")
+		elif index == preview_stage:
+			tile.add_theme_stylebox_override("normal",style(PALETTES[theme_index].lightened(0.18),14,3))
 		stage_row.add_child(tile)
-	stage_row.add_child(button("›",preview_city.bind(1),110,26))
+	var next = button("›",preview_city.bind(1),106,28)
+	next.size_flags_horizontal = Control.SIZE_SHRINK_END
+	next.custom_minimum_size.x = 40
+	next.disabled = preview_stage >= 20
+	if theme_index == 0:
+		ChatArt.decorate(next)
+	stage_row.add_child(next)
 	var progress_card = card("Текущий вклад",format_number(contribution)+" монет")
-	stage_label = label("",22,GOLD)
+	stage_label = label("",20,GOLD)
 	progress_card.add_child(stage_label)
 	stage_meter = ProgressBar.new()
 	stage_meter.max_value = 100
 	stage_meter.custom_minimum_size.y = 20
 	stage_meter.add_theme_stylebox_override("fill",style(Color("#36bd72"),8,0))
 	progress_card.add_child(stage_meter)
-	var invest_btn = button("Развитие города • 500 монет",invest,72,25)
-	invest_btn.add_theme_stylebox_override("normal",style(Color("#17623b"),16,2))
+	var invest_btn = game_button("Развитие города • 500 монет","coin",invest,76,23,true)
+	invest_btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	invest_btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 	body.add_child(invest_btn)
-	body.add_child(button("Объекты строительства",building_page))
-	body.add_child(icon_button("Чаты объектов онлайн","chat",online_page.bind("chat_rooms"),68,22))
+	var actions = HBoxContainer.new()
+	actions.add_theme_constant_override("separation",8)
+	body.add_child(actions)
+	actions.add_child(game_button("Строительство","city",building_page,92,18))
+	actions.add_child(game_button("Чаты объектов","chat",online_page.bind("chat_rooms"),92,18))
 	card("Доход недвижимости","+%d монет/с • объектов: %d / 100" % [building_income,buildings.size()])
 	body.add_child(label("Награды за этапы",25,GOLD))
 	var rewards = GridContainer.new()
@@ -768,10 +808,10 @@ func city_page():
 	body.add_child(rewards)
 	for milestone in [5,10,15,20]:
 		var status = "Получено" if milestone in milestones else ("Забрать" if stage >= milestone else "Закрыто")
-		var reward_button = icon_button("Этап %d\n%s • %d" % [milestone,status,milestone*1000],"gift",claim_milestone.bind(milestone),100,18)
+		var reward_button = game_button("Этап %d\n%s • %d" % [milestone,status,milestone*1000],"gift",claim_milestone.bind(milestone),100,18,stage >= milestone and milestone not in milestones)
 		reward_button.disabled = stage < milestone or milestone in milestones
 		rewards.add_child(reward_button)
-	body.add_child(button("Все этапы",stage_list_page))
+	body.add_child(game_button("Все этапы","city",stage_list_page,68,20))
 
 func select_preview(index: int):
 	preview_stage = clampi(index,1,20)
@@ -1236,8 +1276,13 @@ func tap():
 func advance():
 	while stage < 20 and contribution >= stage_goal():
 		stage += 1
+		var art = stage_texture(stage)
 		if is_instance_valid(city_art):
-			city_art.texture = stage_texture(stage)
+			city_art.texture = art
+		if is_instance_valid(tap_stage_preview):
+			tap_stage_preview.texture = art
+		if is_instance_valid(tap_scene_preview):
+			tap_scene_preview.texture = art
 		notify("Новый этап города: "+STAGES[stage-1])
 
 func invest():
