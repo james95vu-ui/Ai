@@ -383,16 +383,27 @@ func restore_login():
 	if avatar_result.ok:
 		var saved_avatar = str(avatar_result.get("data",""))
 		avatar_id = saved_avatar if Characters.valid(saved_avatar) else ""
+	var membership_result = await online_client.call_rpc("city_my_progress")
+	if not membership_result.ok or not membership_result.data is Array:
+		login_busy = false
+		login_button.disabled = false
+		login_status.text = "Не удалось проверить город. Повторите подключение."
+		return
+	if not membership_result.data.is_empty():
+		var saved_city = str(membership_result.data[0].get("city_name",""))
+		if saved_city not in CITIES:
+			login_busy = false
+			login_button.disabled = false
+			login_status.text = "Неизвестный город аккаунта"
+			return
+		if saved_city != city:
+			archive_and_switch_city(saved_city)
+	elif not city.is_empty():
+		archive_and_switch_city("")
 	login_busy = false
 	profile_avatar.texture = Characters.texture(avatar_id,account_id)
 	game_unlocked = true
 	login_timer.stop()
-	if not city.is_empty():
-		var membership_result = await online_client.call_rpc("city_my_progress")
-		if membership_result.ok and membership_result.data is Array and not membership_result.data.is_empty():
-			var saved_city = str(membership_result.data[0].get("city_name",""))
-			if saved_city in CITIES and saved_city != city:
-				archive_and_switch_city(saved_city)
 	paused_at = 0
 	var offline_seconds = clampi(int(Time.get_unix_time_from_system())-last_saved,0,3600) if last_saved > 0 else 0
 	var offline_reward = offline_seconds*passive_income()
@@ -404,7 +415,7 @@ func restore_login():
 	load_audio_settings()
 	update_music_volume()
 	sync_music()
-	if city == "":
+	if city == "" or not Characters.valid(avatar_id):
 		onboard()
 	else:
 		nav_shell.show()
@@ -702,7 +713,7 @@ func wizard_continue():
 				return
 			nickname = wizard_name
 			avatar_id = wizard_avatar
-			city = wizard_city
+			archive_and_switch_city(wizard_city)
 			server_city_name = city
 			wizard_active = false
 			profile_avatar.texture = Characters.texture(avatar_id,str(online_client.user_id))
@@ -913,7 +924,7 @@ func city_server_id(n: String) -> String:
 	return str(CITY_IDS.get(n,""))
 
 func show_screen(i: int):
-	if transfer_busy or not game_unlocked or city.is_empty() or i < 0 or i >= TABS.size():
+	if wizard_active or transfer_busy or not game_unlocked or city.is_empty() or i < 0 or i >= TABS.size():
 		return
 	body.add_theme_constant_override("separation",8)
 	nav_shell.add_theme_stylebox_override("panel",ChatArt.surface("frame") if theme_index == 0 else style(Color("#061b20f5"),22,1))
@@ -2219,8 +2230,14 @@ func refresh_server_city():
 	if server_progress_ok:
 		var row: Dictionary = result.data[0]
 		server_city_name = str(row.get("city_name",""))
-		if server_city_name != city and is_instance_valid(voice_session):
-			voice_session.leave()
+		if server_city_name != city:
+			if is_instance_valid(voice_session):
+				voice_session.leave()
+			if server_city_name in CITIES:
+				archive_and_switch_city(server_city_name)
+				save_game()
+				show_screen(3)
+				return
 		server_city_level = int(row.get("city_level",1))
 		server_city_points = int(row.get("total_contribution",0))
 	update_server_progress_label()
@@ -2343,7 +2360,7 @@ func perform_transfer(target: String):
 	notify("Вы переехали в "+city)
 
 func save_game():
-	if not game_unlocked or SAVE_FILE == "" or city == "":
+	if not game_unlocked or wizard_active or SAVE_FILE == "" or city == "":
 		return
 	var f = FileAccess.open(SAVE_TEMP,FileAccess.WRITE)
 	if f == null:
