@@ -1545,6 +1545,12 @@ func map_city_texture(n: String, level: int) -> Texture2D:
 	emblem.free()
 	return texture
 
+func map_detail_texture(n: String, level: int) -> Texture2D:
+	var path = "res://stages/%s/stage_%02d.webp" % [city_server_id(n),level]
+	if ResourceLoader.exists(path):
+		return load(path)
+	return stage_texture(level)
+
 func map_detail(n: String):
 	map_request_serial += 1
 	var serial = map_request_serial
@@ -1558,7 +1564,7 @@ func map_detail(n: String):
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	art.custom_minimum_size.y = clampf(size.y * 0.43,320.0,600.0)
 	body.add_child(art)
-	art.texture = stage_texture(level)
+	art.texture = map_detail_texture(n,level)
 	var title = label("Загрузка этапа…",24,GOLD)
 	body.add_child(title)
 	var stats = label("Проверяем статистику…",20)
@@ -1586,10 +1592,10 @@ func map_detail(n: String):
 					break
 			if not entry.is_empty():
 				level = clampi(int(entry.get("city_level",1)),1,20)
-				var path = "res://stages/%s/stage_%02d.webp" % [city_server_id(n),level]
-				art.texture = load(path) if ResourceLoader.exists(path) else stage_texture(level)
+				map_city_rows[n] = entry
+				art.texture = map_detail_texture(n,level)
 				title.text = "Этап %d / 20 • %s" % [level,STAGES[level-1]]
-				stats.text = "Место в рейтинге: %d\nЖителей: %s\nБаллы: %s\nОнлайн: %s" % [int(entry.rank),format_number(int(entry.get("member_count",0))),format_number(int(entry.get("total_contribution",0))),str(entry.get("online_count","нет данных"))]
+				stats.text = "Место в рейтинге: %d\nЖителей: %s\nБаллы: %s\nОнлайн: %s" % [int(entry.rank),str(entry.get("member_count","нет данных")),str(entry.get("total_contribution","нет данных")),str(entry.get("online_count","нет данных"))]
 			else:
 				title.text = "Нет подтверждённых данных города"
 		else:
