@@ -68,6 +68,12 @@ var income_label: Label
 var building_income = 0
 var milestones: Array = []
 var volume = 65
+var total_earned = 0
+var total_spent = 0
+var quest_filter = 0
+var preview_stage = 0
+var critical_level = 0
+var critical_hits = 0
 const PALETTES = [Color("#123e31"),Color("#243e63"),Color("#53302e")]
 const ACCENTS = [Color("#eac477"),Color("#a8d7ff"),Color("#f4bd9b")]
 
@@ -76,6 +82,8 @@ func _ready():
 	var offline_seconds = clampi(int(Time.get_unix_time_from_system())-last_saved,0,3600) if last_saved > 0 else 0
 	var offline_reward = offline_seconds*passive_income()
 	coins += offline_reward
+	total_earned += offline_reward
+	energy = minf(capacity,energy+offline_seconds*regen)
 	save_game()
 	var bg = TextureRect.new()
 	city_art = bg
@@ -236,10 +244,13 @@ func show_screen(i: int):
 		b.add_theme_constant_override("icon_max_width",38)
 		if k == 3:
 			b.custom_minimum_size.y = 100
+			b.add_theme_stylebox_override("normal",style(PALETTES[theme_index],48,3))
 		b.custom_minimum_size.x = 0
 		if k == i:
-			b.add_theme_stylebox_override("normal",style(Color("#715321"),22,3))
+			b.add_theme_stylebox_override("normal",style(Color("#715321"),48 if k == 3 else 22,3))
 		nav.add_child(b)
+	if i == 1:
+		preview_stage = stage
 	body.add_child(label(TABS[i],36,GOLD))
 	match i:
 		0: map_page()
@@ -293,12 +304,41 @@ func tap_page():
 	body.add_child(button("Улучшить нажатие • %d монет" % (power*100),buy.bind("power")))
 	var row = HBoxContainer.new()
 	body.add_child(row)
-	row.add_child(button("Энергия\n%d" % capacity,buy.bind("energy"),90,23))
-	row.add_child(button("Регенерация\n%d/с" % regen,buy.bind("regen"),90,23))
+	row.add_child(button("Энергия\n%d" % capacity,energy_page,90,23))
+	row.add_child(button("Крит\n%d%%" % (critical_level*2),critical_page,90,23))
 	row.add_child(button("Менеджеры\n%d" % managers,manager_page,90,23))
 	boost_label = label("",22,GOLD)
 	body.add_child(boost_label)
 	body.add_child(button("Ускорение ×2 на 60 сек • 500 монет",activate_boost,64,23))
+
+func energy_page():
+	clear()
+	card("Запас энергии","%d / %d" % [int(energy),capacity])
+	body.add_child(button("Ёмкость +50 • %d монет" % capacity,buy.bind("energy")))
+	body.add_child(button("Регенерация +1/с • %d монет" % (regen*500),buy.bind("regen")))
+	body.add_child(button("Восстановить энергию • %d монет" % (capacity*2),refill_energy))
+	body.add_child(button("Назад",show_screen.bind(3)))
+
+func refill_energy():
+	var cost = capacity*2
+	if energy >= capacity or coins < cost:
+		notify("Энергия полная или недостаточно монет")
+		return
+	check_day()
+	coins -= cost
+	daily_spent += cost
+	total_spent += cost
+	energy = capacity
+	save_game()
+	energy_page()
+
+func critical_page():
+	clear()
+	card("Критический удар","Шанс %d%% • двойной доход" % (critical_level*2))
+	var b = button("Улучшить • %d монет" % ((critical_level+1)*2000),buy.bind("critical"))
+	b.disabled = critical_level >= 15
+	body.add_child(b)
+	body.add_child(button("Назад",show_screen.bind(3)))
 
 func player_level() -> int:
 	return 1 + int(sqrt(float(taps)/15.0))
@@ -332,19 +372,26 @@ func activate_boost():
 	check_day()
 	coins -= 500
 	daily_spent += 500
+	total_spent += 500
 	boost_until = int(Time.get_unix_time_from_system())+60
 	save_game()
 	notify("Двойной доход активирован")
 
-func stage_texture() -> Texture2D:
-	var path = "res://stages/stage_%02d.svg" % stage
+func stage_texture(index: int = 0) -> Texture2D:
+	var path = "res://stages/stage_%02d.svg" % (stage if index == 0 else index)
 	if ResourceLoader.exists(path):
 		return load(path)
 	return load("res://city.jpg")
 
 func city_page():
 	var art = TextureRect.new()
-	art.texture = stage_texture()
+	art.texture = stage_texture(preview_stage)
+	var stage_row = HBoxContainer.new()
+	body.add_child(stage_row)
+	stage_row.add_child(button("‹",preview_city.bind(-1),55,24))
+	stage_row.add_child(label("%d / 20" % preview_stage,25,GOLD))
+	stage_row.add_child(button("›",preview_city.bind(1),55,24))
+	body.add_child(label(STAGES[preview_stage-1]+(" • закрыто" if preview_stage > stage else ""),24,GOLD))
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	art.custom_minimum_size.y = 330
@@ -360,6 +407,11 @@ func city_page():
 		reward_card.add_child(reward_button)
 	for k in range(20):
 		card("%02d • %s" % [k+1,STAGES[k]],"Завершено" if k+1 < stage else ("Текущий этап" if k+1 == stage else "Закрыто"))
+
+func preview_city(direction: int):
+	preview_stage = clampi(preview_stage+direction,1,20)
+	clear()
+	city_page()
 
 func claim_milestone(goal: int):
 	if stage < goal or goal in milestones or goal not in [5,10,15,20]:
@@ -400,6 +452,7 @@ func build_object(key: String):
 	check_day()
 	coins -= cost
 	daily_spent += cost
+	total_spent += cost
 	buildings[key] = lv+1
 	building_income += 1
 	daily_builds += 1
@@ -502,7 +555,16 @@ func more_page():
 	card("Статистика","Уровень %d • построено объектов: %d • вклад %d" % [player_level(),buildings.size(),contribution])
 	body.add_child(button("Менеджеры",manager_page))
 	body.add_child(button("Достижения и задания",show_screen.bind(2)))
+	body.add_child(button("Подробная статистика",statistics_page))
 	card("Сообщество","Чат, мэр и администрация требуют серверного подключения.")
+
+func statistics_page():
+	clear()
+	card("Доход от нажатий и пассивный доход",str(total_earned))
+	card("Всего потрачено",str(total_spent))
+	card("Критические удары",str(critical_hits))
+	card("Доход в секунду",str(passive_income()))
+	body.add_child(button("Назад",show_screen.bind(6)))
 
 func rename_page():
 	clear()
@@ -548,6 +610,7 @@ func train_manager():
 	check_day()
 	coins -= cost
 	daily_spent += cost
+	total_spent += cost
 	manager_level += 1
 	save_game()
 	manager_page()
@@ -568,7 +631,11 @@ func tap():
 	var earned = power+int(power*combo/100.0)
 	if int(Time.get_unix_time_from_system()) < boost_until:
 		earned *= 2
+	if randf() < critical_level*0.02:
+		earned *= 2
+		critical_hits += 1
 	coins += earned
+	total_earned += earned
 	taps += 1
 	daily_taps += 1
 	weekly_taps += 1
@@ -602,6 +669,7 @@ func invest():
 		return
 	coins -= 500
 	daily_spent += 500
+	total_spent += 500
 	contribution += 500
 	advance()
 	save_game()
@@ -614,6 +682,10 @@ func buy(kind: String):
 		"power": cost = power*100
 		"energy": cost = capacity
 		"regen": cost = regen*500
+		"critical":
+			if critical_level >= 15:
+				return
+			cost = (critical_level+1)*2000
 		"manager":
 			if player_level() < 10:
 				notify("Менеджеры открываются на 10 уровне")
@@ -624,14 +696,20 @@ func buy(kind: String):
 		return
 	coins -= cost
 	daily_spent += cost
+	total_spent += cost
 	match kind:
 		"power": power += 1
 		"energy": capacity += 50
 		"regen": regen += 1
+		"critical": critical_level += 1
 		"manager": managers += 1
 	save_game()
 	if kind == "manager":
 		manager_page()
+	elif kind == "energy" or kind == "regen":
+		energy_page()
+	elif kind == "critical":
+		critical_page()
 	else:
 		show_screen(3)
 	refresh()
@@ -740,6 +818,7 @@ func _process(delta):
 		var seconds = int(passive)
 		passive -= seconds
 		coins += passive_income()*seconds
+		total_earned += passive_income()*seconds
 	elapsed += delta
 	if elapsed >= 5:
 		elapsed = 0
@@ -760,7 +839,7 @@ func save_game():
 		return
 	var f = FileAccess.open("user://native_v2.json",FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"city":city,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"achievements":achievements,"boost_until":boost_until,"theme_index":theme_index,"nickname":nickname,"manager_level":manager_level,"milestones":milestones,"volume":volume,"old_nickname":old_nickname,"renamed_at":renamed_at,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system())}))
+		f.store_string(JSON.stringify({"city":city,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"achievements":achievements,"boost_until":boost_until,"theme_index":theme_index,"nickname":nickname,"manager_level":manager_level,"milestones":milestones,"volume":volume,"total_earned":total_earned,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system())}))
 
 func load_game():
 	if not FileAccess.file_exists("user://native_v2.json"):
@@ -791,6 +870,10 @@ func load_game():
 		building_income += clampi(int(value),0,10)
 	milestones = d.get("milestones",[])
 	volume = clampi(int(d.get("volume",65)),0,100)
+	total_earned = int(d.get("total_earned",0))
+	total_spent = int(d.get("total_spent",0))
+	critical_level = clampi(int(d.get("critical_level",0)),0,15)
+	critical_hits = int(d.get("critical_hits",0))
 	achievements = d.get("achievements",[])
 	boost_until = int(d.get("boost_until",0))
 	last_saved = int(d.get("last_saved",0))
