@@ -11,6 +11,9 @@ var serial = 0
 var deadline = 0
 var foreground = true
 var clock = 0.0
+var retry_city = ""
+var connected_since = 0
+var leave_error = ""
 
 func configure(client: Node):
 	api = client
@@ -21,7 +24,7 @@ func available() -> bool:
 	return is_instance_valid(bridge)
 
 func active() -> bool:
-	return phase in ["token","joining","connecting","connected","disconnecting"]
+	return phase in ["token","joining","connecting","connected","reconnecting","disconnecting"]
 
 func connected() -> bool:
 	return phase == "connected" and available() and str(bridge.getVoiceState()) == "connected"
@@ -37,6 +40,9 @@ func join(city_id: String):
 	serial += 1
 	var attempt = serial
 	room_city = city_id
+	retry_city = city_id
+	leave_error = ""
+	connected_since = 0
 	phase = "token"
 	error = ""
 	var response = await api.voice_token(room_id)
@@ -58,16 +64,18 @@ func join(city_id: String):
 	deadline = Time.get_ticks_msec()+25000
 	bridge.joinRoom(url,token)
 
-func leave():
+func leave(reason: String = ""):
 	serial += 1
-	error = ""
+	error = reason
+	leave_error = reason
+	connected_since = 0
 	room_city = ""
-	if available() and (phase in ["joining","connecting","connected","disconnecting"] or str(bridge.getVoiceState()) in ["connecting","connected"]):
+	if available() and (phase in ["joining","connecting","connected","reconnecting","disconnecting"] or str(bridge.getVoiceState()) in ["connecting","connected","reconnecting","disconnecting"]):
 		phase = "disconnecting"
 		deadline = Time.get_ticks_msec()+3000
 		bridge.leaveRoom()
 	else:
-		phase = "idle"
+		phase = "error" if not reason.is_empty() else "idle"
 
 func mic_enabled() -> bool:
 	return connected() and bool(bridge.isMicEnabled())
@@ -96,6 +104,14 @@ func toggle_speaker():
 func participants() -> int:
 	return int(bridge.getParticipantCount()) if connected() else 0
 
+func speaking_count() -> int:
+	if connected() and bridge.has_method("getSpeakingCount"):
+		return clampi(int(bridge.getSpeakingCount()),0,participants())
+	return 0
+
+func duration_seconds() -> int:
+	return maxi(0,int((Time.get_ticks_msec()-connected_since)/1000.0)) if connected_since > 0 else 0
+
 func _process(delta):
 	clock += delta
 	if clock < 0.15 or not available():
@@ -104,7 +120,7 @@ func _process(delta):
 	var native = str(bridge.getVoiceState())
 	if phase == "disconnecting":
 		if native in ["idle","error"]:
-			phase = "idle"
+			phase = "error" if not leave_error.is_empty() else "idle"
 		elif Time.get_ticks_msec() >= deadline:
 			bridge.leaveRoom()
 			deadline = Time.get_ticks_msec()+3000
@@ -112,6 +128,7 @@ func _process(delta):
 	if phase in ["joining","connecting"]:
 		if native == "connected":
 			phase = "connected"
+			connected_since = Time.get_ticks_msec()
 		elif native == "connecting":
 			phase = "connecting"
 		elif native == "error":
@@ -119,12 +136,19 @@ func _process(delta):
 			error = "Не удалось подключиться к голосовой комнате"
 			room_city = ""
 		if phase in ["joining","connecting"] and Time.get_ticks_msec() >= deadline:
-			leave()
-			error = "Время подключения истекло"
+			leave("Время подключения истекло. Попробуйте снова.")
+	elif phase == "connected" and native == "reconnecting":
+		phase = "reconnecting"
+		deadline = Time.get_ticks_msec()+30000
+	elif phase == "reconnecting":
+		if native == "connected":
+			phase = "connected"
+		elif native in ["error","idle","disconnecting"]:
+			leave("Голосовая связь прервана. Подключитесь снова.")
+		elif Time.get_ticks_msec() >= deadline:
+			leave("Не удалось восстановить связь. Подключитесь снова.")
 	elif phase == "connected" and native != "connected":
-		phase = "error" if native == "error" else "idle"
-		error = "Голосовая связь прервана" if native == "error" else ""
-		room_city = ""
+		leave("Голосовая связь прервана. Подключитесь снова.")
 
 func _notification(what):
 	if what == NOTIFICATION_APPLICATION_PAUSED:
