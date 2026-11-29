@@ -115,6 +115,11 @@ var SAVE_BACKUP = ""
 var SAVE_TEMP = ""
 var game_unlocked = false
 var login_busy = false
+var city_choice_busy = false
+var city_choice_status: Label
+var city_choice_grid: GridContainer
+var energy_refill_button: Button
+var boost_buy_button: Button
 var login_status: Label
 var login_button: Button
 var login_timer: Timer
@@ -464,6 +469,8 @@ func clear():
 	power_upgrade = null
 	tap_stage_preview = null
 	tap_scene_preview = null
+	energy_refill_button = null
+	boost_buy_button = null
 
 func onboard():
 	clear()
@@ -508,7 +515,7 @@ func select_city(n: String):
 	show_screen(3)
 
 func show_screen(i: int):
-	if not game_unlocked:
+	if not game_unlocked or city.is_empty():
 		return
 	body.add_theme_constant_override("separation",8)
 	nav_shell.add_theme_stylebox_override("panel",ChatArt.surface("frame") if theme_index == 0 else style(Color("#061b20f5"),22,1))
@@ -559,7 +566,7 @@ func show_screen(i: int):
 		body.modulate.a = 0.70
 		screen_fade = create_tween()
 		screen_fade.tween_property(body,"modulate:a",1.0,0.18)
-	if i != 3:
+	if i != 3 and i != 1:
 		var heading = PanelContainer.new()
 		heading.add_theme_stylebox_override("panel",ornate_style())
 		heading.add_child(display_label(TABS[i],30,GOLD))
@@ -678,7 +685,7 @@ func tap_page():
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	arena.add_child(right)
 	right.add_child(game_button("Энергия","energy",energy_page,int(diameter/3),16,true))
-	right.add_child(game_button("Улучшения","coin",critical_page,int(diameter/3),16))
+	right.add_child(game_button("Крит. удар","coin",critical_page,int(diameter/3),16))
 	right.add_child(game_button("Менеджеры","person",manager_page,int(diameter/3),16))
 	var energy_frame = PanelContainer.new()
 	energy_frame.add_theme_stylebox_override("panel",ChatArt.surface("frame") if theme_index == 0 else ornate_style())
@@ -710,10 +717,8 @@ func tap_page():
 	var row = HBoxContainer.new()
 	row.add_theme_constant_override("separation",6)
 	body.add_child(row)
-	row.add_child(game_button("Энергия","energy",energy_page,80,16))
-	row.add_child(game_button("Доход","coin",critical_page,80,16))
-	row.add_child(game_button("Менеджеры","person",manager_page,80,16))
-	row.add_child(game_button("Бусты","boost",boost_page,80,16))
+	row.add_child(game_button("Строительство","city",building_page,76,17))
+	row.add_child(game_button("Бусты","boost",boost_page,76,17))
 	boost_label = label("",20,GOLD)
 	body.add_child(boost_label)
 	tap_count_label = label("",18)
@@ -724,7 +729,9 @@ func boost_page():
 	card("Ускорители","Двойной доход за нажатие на 60 секунд")
 	boost_label = label("",22,GOLD)
 	body.add_child(boost_label)
-	body.add_child(button("Активировать ×2 • 500 монет",activate_boost))
+	boost_buy_button = game_button("Активировать ×2 • 500 монет","boost",activate_boost,74,21,true)
+	body.add_child(boost_buy_button)
+	refresh()
 	body.add_child(button("Назад",show_screen.bind(3)))
 
 func events_page():
@@ -747,10 +754,21 @@ func notifications_page():
 
 func energy_page():
 	clear()
-	card("Запас энергии","%d / %d" % [int(energy),capacity])
-	body.add_child(button("Ёмкость +50 • %d монет" % capacity,buy.bind("energy")))
-	body.add_child(button("Регенерация +1/с • %d монет" % (regen*500),buy.bind("regen")))
-	body.add_child(button("Восстановить энергию • %d монет" % (capacity*2),refill_energy))
+	var reserve = card("Запас энергии","")
+	energy_label = label("",25,GOLD)
+	reserve.add_child(energy_label)
+	meter = ProgressBar.new()
+	meter.max_value = capacity
+	meter.show_percentage = false
+	meter.custom_minimum_size.y = 20
+	meter.add_theme_stylebox_override("fill",style(Color("#35b56b"),9,0))
+	reserve.add_child(meter)
+	reserve.add_child(label("Восстановление: +%d/с" % regen,18))
+	body.add_child(game_button("Ёмкость +50 • %s монет" % format_number(capacity),"energy",buy.bind("energy"),76,21))
+	body.add_child(game_button("Регенерация +1/с • %s монет" % format_number(regen*500),"energy",buy.bind("regen"),76,21))
+	energy_refill_button = game_button("Восстановить • %s монет" % format_number(capacity*2),"energy",refill_energy,76,21,true)
+	body.add_child(energy_refill_button)
+	refresh()
 	body.add_child(button("Назад",show_screen.bind(3)))
 
 func refill_energy():
@@ -979,7 +997,7 @@ func building_page():
 		var btn = button("Максимум" if lv >= 10 else "Улучшить • %d" % ((lv+1)*250),build_object.bind(key),54,20)
 		btn.disabled = lv >= 10
 		v.add_child(btn)
-	body.add_child(button("Назад",show_screen.bind(1)))
+	body.add_child(button("Назад",show_screen.bind(current)))
 
 
 func change_group(direction: int):
@@ -1007,7 +1025,7 @@ func build_object(key: String):
 	scroll_view.set_deferred("scroll_vertical",scroll_position)
 
 func map_page():
-	body.add_child(label("Схема городов • выберите город",22,GOLD))
+	body.add_child(label("Карта региона • просмотр городов",22,GOLD))
 	var map_area = Control.new()
 	map_area.custom_minimum_size.y = 650
 	map_area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1151,38 +1169,15 @@ func online_page(mode: String):
 	refresh()
 
 func ranking_page():
-	var online_rank = HBoxContainer.new()
-	body.add_child(online_rank)
-	online_rank.add_child(game_button("Города онлайн","city",online_page.bind("cities"),90,19,true))
-	online_rank.add_child(game_button("Игроки онлайн","trophy",online_page.bind("players"),90,19))
 	var tabs = HBoxContainer.new()
 	body.add_child(tabs)
 	for i in range(2):
-		var b = button(["Города","Игроки"][i],change_rank_filter.bind(i),60,24)
-		if theme_index == 0:
-			ChatArt.decorate(b,"gold" if i == rank_filter else "dark")
-		elif i == rank_filter:
-			b.add_theme_stylebox_override("normal",style(Color("#17623b"),16,2))
+		var b = game_button(["Города","Игроки"][i],["city","trophy"][i],change_rank_filter.bind(i),76,20,i == rank_filter)
 		tabs.add_child(b)
-	var podium = HBoxContainer.new()
-	podium.alignment = BoxContainer.ALIGNMENT_CENTER
-	body.add_child(podium)
-	var podium_colors = [Color("#eac477"),Color("#c1d9e7"),Color("#d49c69")]
-	for place in [2,1,3]:
-		var column = VBoxContainer.new()
-		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		podium.add_child(column)
-		var spacer = Control.new()
-		spacer.custom_minimum_size.y = 0 if place == 1 else 65
-		column.add_child(spacer)
-		column.add_child(texture_view("res://ui/podium_%d.svg" % place,Vector2(0,150)))
-		var shell = PanelContainer.new()
-		shell.add_theme_stylebox_override("panel",Visual.panel(Color("#10272e"),podium_colors[place-1],16,2))
-		column.add_child(shell)
-		shell.add_child(label("Место %d\n—" % place,23,podium_colors[place-1]))
-	card("Ваш вклад",("%s" % city if rank_filter == 0 else nickname)+" • "+format_number(contribution))
-	card("Онлайн-рейтинг","Откройте онлайн-рейтинг для получения реальных данных")
-
+	var p = OnlinePanel.new()
+	body.add_child(p)
+	p.configure(online_client,self,"cities" if rank_filter == 0 else "players")
+	body.add_child(label("Рейтинг показывает серверные результаты. Локальный прогресс пока не включён.",17,Color("#c1cdbf")))
 
 func setting_toggle(title: String, enabled: bool, action: Callable):
 	var b = button(title+"   "+("● ВКЛ" if enabled else "○ ВЫКЛ"),action,70,23)
@@ -1195,7 +1190,7 @@ func setting_toggle(title: String, enabled: bool, action: Callable):
 func settings_page():
 	setting_toggle("Музыка",music_on,toggle_music)
 	setting_toggle("Звуки",sound_on,toggle_sound)
-	setting_toggle("Вибрация",vibration,toggle_vibration)
+	body.add_child(label("Вибрация временно недоступна на Android",17,Color("#a8bfb6")))
 	setting_toggle("Анимации",effects_enabled,toggle_effects)
 	var volume_card = card("Громкость музыки","")
 	if not is_instance_valid(audio) or audio.stream == null:
@@ -1218,8 +1213,9 @@ func settings_page():
 
 func about_page():
 	clear()
-	card("Возрождение","Чеченская Республика • нативная игра Godot")
-	card("Состояние","Локальный прототип. Онлайн-функции в разработке.")
+	card("Возрождение ЧР","Развивай свой город вместе с жителями")
+	card("Ранняя версия","Локальный прогресс и онлайн-рейтинг пока не синхронизированы.")
+	body.add_child(button("Политика конфиденциальности",open_privacy,60,20))
 	body.add_child(button("Назад",show_screen.bind(5)))
 
 
@@ -1325,7 +1321,7 @@ func statistics_page():
 	card("Всего потрачено",str(total_spent))
 	card("Критические удары",str(critical_hits))
 	card("Доход в секунду",str(passive_income()))
-	body.add_child(button("Назад",show_screen.bind(6)))
+	body.add_child(button("Назад",profile_page))
 
 func rename_page():
 	clear()
@@ -1336,7 +1332,7 @@ func rename_page():
 	field.custom_minimum_size.y = 70
 	body.add_child(field)
 	body.add_child(button("Сохранить",func(): rename_player(field.text)))
-	body.add_child(button("Назад",show_screen.bind(6)))
+	body.add_child(button("Назад",profile_page))
 
 func rename_player(value: String):
 	var now = int(Time.get_unix_time_from_system())
@@ -1351,7 +1347,8 @@ func rename_player(value: String):
 	nickname = value
 	renamed_at = now
 	save_game()
-	show_screen(6)
+	profile_page()
+	refresh()
 
 func manager_page():
 	clear()
@@ -1363,9 +1360,11 @@ func manager_page():
 		body.add_child(button("Назад",show_screen.bind(3)))
 		return
 	card("Автоматический доход","%d менеджеров • +%d монет/с" % [managers,managers*5*manager_level])
-	body.add_child(game_button("Нанять • %s монет" % format_number(cost),"person",buy.bind("manager"),82,23,true))
+	body.add_child(game_button("Получить первого бесплатно" if managers == 0 else "Нанять • %s монет" % format_number(cost),"person",buy.bind("manager"),82,23,true))
 	card("Обучение менеджеров","Уровень %d • доход каждого %d/с" % [manager_level,manager_level*5])
-	body.add_child(game_button("Обучить • %s монет" % format_number(manager_level*15000),"coin",train_manager,78,22))
+	var train = game_button("Обучить • %s монет" % format_number(manager_level*15000),"coin",train_manager,78,22)
+	train.disabled = managers == 0
+	body.add_child(train)
 	body.add_child(button("Назад",show_screen.bind(3)))
 
 func train_manager():
@@ -1450,6 +1449,8 @@ func invest():
 
 func buy(kind: String):
 	check_day()
+	if kind not in ["power","energy","regen","critical","manager"]:
+		return
 	var cost = 0
 	match kind:
 		"power": cost = power*100
@@ -1639,6 +1640,7 @@ func refresh():
 		profile_detail_hud.text = "%s • Ур. %d" % [city if city != "" else "Выбор города",player_level()]
 	if is_instance_valid(power_upgrade):
 		power_upgrade.text = "Улучшить нажатие • "+format_number(power*100)
+		power_upgrade.disabled = coins < power*100
 	if is_instance_valid(stage_label):
 		stage_label.text = "Этап %d / 20 • %s" % [stage,STAGES[stage-1]]
 	if is_instance_valid(stage_meter):
@@ -1663,6 +1665,10 @@ func refresh():
 		meter.value = energy
 	if is_instance_valid(energy_label):
 		energy_label.text = "Энергия  %d / %d" % [int(energy),capacity]
+	if is_instance_valid(energy_refill_button):
+		energy_refill_button.disabled = energy >= capacity or coins < capacity*2
+	if is_instance_valid(boost_buy_button):
+		boost_buy_button.disabled = coins < 500 or int(Time.get_unix_time_from_system()) < boost_until
 
 func _process(delta):
 	music_check_clock += delta
