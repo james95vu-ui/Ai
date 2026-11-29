@@ -119,6 +119,10 @@ func finish_google() -> Dictionary:
 	return result
 
 func ensure_session() -> Dictionary:
+	# Concurrent city, chat and tap requests share the same refresh operation.
+	var deadline = Time.get_ticks_msec()+13000
+	while auth_busy and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
 	if auth_busy:
 		return failure("Подключение уже выполняется")
 	if access != "" and user_id != "" and expires_at > int(Time.get_unix_time_from_system())+60:
