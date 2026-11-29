@@ -13,7 +13,7 @@ const PENDING = "user://google_pkce.json"
 const SESSION_GOOGLE = "user://google_session.json"
 
 func _ready():
-	if OS.has_feature("editor"):
+	if (OS.has_feature("editor") or (OS.is_debug_build() and "--visual-preview" in OS.get_cmdline_user_args())):
 		return
 	if FileAccess.file_exists(SESSION_GOOGLE):
 		var f = FileAccess.open(SESSION_GOOGLE,FileAccess.READ)
@@ -26,7 +26,7 @@ func failure(message: String) -> Dictionary:
 	return {"ok":false,"error":message}
 
 func call_api(path: String, payload: Dictionary, use_session: bool = false) -> Dictionary:
-	if OS.has_feature("editor"):
+	if (OS.has_feature("editor") or (OS.is_debug_build() and "--visual-preview" in OS.get_cmdline_user_args())):
 		return failure("Локальный предпросмотр: сервер отключён")
 	var request = HTTPRequest.new()
 	add_child(request)
