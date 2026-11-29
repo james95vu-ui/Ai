@@ -9,7 +9,7 @@ on:
       - '.github/workflows/godot-livekit-apk.yml'
 jobs:
   android:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -17,11 +17,30 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - name: Install Android SDK components
-        run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "platform-tools" "cmdline-tools;latest"
+      - name: Use runner Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDKMANAGER" ]]; then
+            SDKMANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          fi
+          test -x "$SDKMANAGER"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          # Avoid treating yes's expected SIGPIPE as a failed sdkmanager command.
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses > /tmp/android-licenses.log 2>&1 || { cat /tmp/android-licenses.log; exit 1; }
+          set -o pipefail
+          "$SDKMANAGER" --sdk_root="$SDK" --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          test -f "$SDK/platforms/android-35/android.jar"
       - name: Build LiveKit Android library
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
       - name: Compile CityVoice AAR
         working-directory: android-voice
         run: gradle assembleRelease --no-daemon
@@ -44,8 +63,6 @@ jobs:
         run: godot --headless --path . --install-android-build-template --quit
       - name: Export Android test APK
         working-directory: godot
-        env:
-          ANDROID_HOME: ${{ env.ANDROID_HOME }}
         run: |
           mkdir -p build
           godot --headless --path . --editor --quit
