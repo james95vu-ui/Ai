@@ -527,7 +527,7 @@ func icon_button(t: String, icon_name: String, action: Callable, h: int = 88, sz
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	b.expand_icon = true
-	b.add_theme_constant_override("icon_max_width",38)
+	b.add_theme_constant_override("icon_max_width",44)
 	return b
 
 func card(t: String, detail: String) -> VBoxContainer:
@@ -942,7 +942,7 @@ func show_screen(i: int):
 		nav.remove_child(c)
 		c.queue_free()
 	for k in range(7):
-		var b = button(TABS[k] if k != 3 else "",show_screen.bind(k),74,14)
+		var b = button(TABS[k] if k != 3 else "",show_screen.bind(k),82,16)
 		b.clip_text = true
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.size_flags_vertical = Control.SIZE_SHRINK_END
@@ -953,11 +953,11 @@ func show_screen(i: int):
 		b.add_theme_constant_override("icon_max_width",38)
 		b.custom_minimum_size.x = 0
 		if k == 3:
-			b.custom_minimum_size = Vector2(76,88)
+			b.custom_minimum_size = Vector2(82,96)
 			b.size_flags_stretch_ratio = 1.22
 			b.icon = load("res://ui/tap_medallion.svg")
 			b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
-			b.add_theme_constant_override("icon_max_width",80)
+			b.add_theme_constant_override("icon_max_width",90)
 			for state in ["normal","pressed","hover","focus"]:
 				b.add_theme_stylebox_override(state,StyleBoxEmpty.new())
 			b.tooltip_text = "Тапалка"
@@ -1029,7 +1029,7 @@ func tap_page():
 	stage_row.add_child(v)
 	stage_label = label("",24,GOLD)
 	v.add_child(stage_label)
-	server_progress_label = label("",16,GOLD)
+	server_progress_label = label("",20,GOLD)
 	v.add_child(server_progress_label)
 	update_server_progress_label()
 	stage_meter = ProgressBar.new()
@@ -1123,21 +1123,21 @@ func tap_page():
 	var energy_stack = VBoxContainer.new()
 	energy_stack.add_theme_constant_override("separation",3)
 	energy_frame.add_child(energy_stack)
-	energy_label = label("",19,GOLD)
+	energy_label = label("",23,GOLD)
 	energy_stack.add_child(energy_label)
 	meter = ProgressBar.new()
 	meter.max_value = capacity
-	meter.custom_minimum_size.y = 18
+	meter.custom_minimum_size.y = 24
 	meter.show_percentage = false
 	meter.add_theme_stylebox_override("fill",style(Color("#35b56b"),9,0))
 	meter.add_theme_stylebox_override("background",style(Color("#102720"),9,1))
 	energy_stack.add_child(meter)
 	var stats = HBoxContainer.new()
 	energy_stack.add_child(stats)
-	combo_label = label("",16,GOLD)
+	combo_label = label("",19,GOLD)
 	combo_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stats.add_child(combo_label)
-	income_label = label("",18,GOLD)
+	income_label = label("",21,GOLD)
 	income_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stats.add_child(income_label)
 	power_upgrade = game_button("Улучшить нажатие • "+format_number(power*100),"coin",buy.bind("power"),76,22,true)
