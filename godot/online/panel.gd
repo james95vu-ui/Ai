@@ -2,6 +2,7 @@ extends VBoxContainer
 
 const ChatArt = preload("res://ui/chat_art.gd")
 const Emblems = preload("res://ui/player_emblems.gd")
+const Characters = preload("res://ui/character_avatars.gd")
 
 const ROOM_IDS = {"achkhoy_martan":1,"argun":2,"grozny":3,"gudermes":4,"kurchaloy":5,"oyskhara":6,"sernovodskoye":7,"shali":8,"shatoy":9,"urus_martan":10}
 var api: Node
@@ -175,14 +176,14 @@ func refresh_page():
 		await owner_page()
 		return
 	if mode == "players":
-		var response = await api.call_rpc("tycoon_tap_ranking",{"p_limit":50})
+		var response = await api.call_rpc("game_tap_ranking_v2",{"p_limit":50})
 		if not alive():
 			return
 		finish(response)
 		if response.ok and response.data is Array:
 			reset_results()
 			for row in response.data:
-				rank_card(int(row.rank),str(row.nickname),"Нажатий: "+host.format_number(int(row.taps))+" • Серверный доход",str(row.earned),false)
+				rank_card(int(row.rank),str(row.nickname),"Нажатий: "+host.format_number(int(row.taps))+" • Серверный доход",str(row.earned),false,str(row.get("avatar_id","")))
 			if response.data.is_empty():
 				note("Пока нет участников","Рейтинг обновляется автоматически.")
 		elif results.get_child_count() == 0:
@@ -242,7 +243,7 @@ func refresh_page():
 		if room_id == 0:
 			finish(api.failure("Чат не найден"))
 			return
-		var response = await api.call_rpc("game_chat_messages",{"p_room_id":room_id,"p_limit":30})
+		var response = await api.call_rpc("game_chat_messages_v2",{"p_room_id":room_id,"p_limit":30})
 		if not alive():
 			return
 		finish(response)
@@ -272,7 +273,7 @@ func refresh_page():
 		return
 	finish(api.failure("Неизвестный раздел"))
 
-func rank_card(place: int, title: String, detail: String, score: String, mine: bool):
+func rank_card(place: int, title: String, detail: String, score: String, mine: bool, character_id: String = ""):
 	var panel = PanelContainer.new()
 	panel.add_theme_stylebox_override("panel",ChatArt.surface("gold" if mine or place == 1 else "frame" if place <= 3 else "bubble"))
 	results.add_child(panel)
@@ -284,6 +285,8 @@ func rank_card(place: int, title: String, detail: String, score: String, mine: b
 	number.autowrap_mode = TextServer.AUTOWRAP_OFF
 	number.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(number)
+	if mode == "players":
+		row.add_child(Characters.view(character_id,title,56))
 	var info = VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(info)
@@ -558,7 +561,7 @@ func message_card(msg: Dictionary):
 	var row = HBoxContainer.new()
 	row.add_theme_constant_override("separation",10)
 	message_list.add_child(row)
-	var avatar = Emblems.view(str(msg.get("author","")),56)
+	var avatar = Characters.view(str(msg.get("avatar_id","")),str(msg.get("author","")),56)
 	avatar.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	var author_name = str(msg.get("author_name","Игрок"))
 	if not own:
