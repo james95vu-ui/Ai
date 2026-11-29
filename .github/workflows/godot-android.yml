@@ -23,20 +23,40 @@ jobs:
           unzip -q /tmp/templates.zip -d /tmp/godot-templates
           mkdir -p ~/.local/share/godot/export_templates
           mv /tmp/godot-templates/templates ~/.local/share/godot/export_templates/$V.stable
+      - name: Install Android SDK packages
+        run: sdkmanager 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0'
       - name: Configure Android
         run: |
           mkdir -p ~/.config/godot ~/.android
           keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME/.android/debug.keystore" > ~/.config/godot/editor_settings-4.4.tres
       - name: Import original city artwork
-        run: cp vozrozhdenie-chr-android/app/src/main/assets/city-reconstruction-realistic.jpg godot/city.jpg
+        run: |
+          python3 -m pip install Pillow
+          python3 - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          root=Path('vozrozhdenie-chr-android/app/src/main/assets')
+          for name in ['city-reconstruction-realistic.jpg','city-phone.jpg','city-panorama.webp']:
+              try:
+                  with Image.open(root/name) as im:
+                      im.convert('RGB').save('godot/city.jpg',quality=92)
+                  break
+              except (OSError,ValueError):
+                  print('Invalid image:',name)
+          else:
+              raise SystemExit('No valid city artwork')
+          PY
       - name: Import and export
         run: |
           mkdir -p godot/build
           "$ANDROID_HOME/platform-tools/adb" start-server
           godot --headless --path godot --editor --import
           godot --headless --path godot --quit-after 2
-          godot --headless --path godot --export-debug Android build/vozrozhdenie-godot.apk
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          godot --headless --verbose --path godot --export-debug Android build/vozrozhdenie-godot.apk
           test -s godot/build/vozrozhdenie-godot.apk
       - uses: actions/upload-artifact@v4
         with:
