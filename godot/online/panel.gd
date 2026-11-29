@@ -1,5 +1,7 @@
 extends VBoxContainer
 
+const ChatArt = preload("res://ui/chat_art.gd")
+
 const ROOM_IDS = {"achkhoy_martan":1,"argun":2,"grozny":3,"gudermes":4,"kurchaloy":5,"oyskhara":6,"sernovodskoye":7,"shali":8,"shatoy":9,"urus_martan":10}
 var api: Node
 var host: Control
@@ -40,6 +42,7 @@ var voice_permission_button: Button
 var message_list: VBoxContainer
 var message_scroll: ScrollContainer
 var rendered_room = -1
+var rendered_mode = ""
 var message_signature = ""
 
 func configure(client: Node, owner: Control, screen: String):
@@ -56,7 +59,10 @@ func configure(client: Node, owner: Control, screen: String):
 	status = host.label("Подключение…",18)
 	add_child(status)
 	results = VBoxContainer.new()
-	results.add_theme_constant_override("separation",10)
+	results.add_theme_constant_override("separation",7)
+	if screen in ["chat","voice","chat_rooms"]:
+		size_flags_vertical = Control.SIZE_EXPAND_FILL
+		results.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(results)
 	timer = Timer.new()
 	timer.wait_time = 12 if screen == "chat" or screen == "chat_rooms" else 30
@@ -79,6 +85,7 @@ func note(title: String, detail: String):
 
 func reset_results():
 	rendered_room = -1
+	rendered_mode = ""
 	message_signature = ""
 	message_list = null
 	message_scroll = null
@@ -112,8 +119,8 @@ func finish(response: Dictionary):
 	status.add_theme_color_override("font_color",Color("#7bdca1") if response.ok else Color("#ffb9a2"))
 
 func auto_refresh():
-	if mode == "cities" or mode == "chat":
-		if mode == "chat" and (voice_pending and not voice_joined):
+	if mode == "cities" or mode in ["chat","voice"]:
+		if mode in ["chat","voice"] and (voice_pending and not voice_joined):
 			return
 		refresh_page()
 
@@ -213,12 +220,7 @@ func refresh_page():
 	if mode == "chat_rooms":
 		await load_projects()
 		return
-	if mode == "voice":
-		finish(progress)
-		reset_results()
-		voice_screen()
-		return
-	if mode == "chat":
+	if mode in ["chat","voice"]:
 		room_id = active_room if active_room > 0 else int(ROOM_IDS.get(str(membership.city_id),0))
 		if room_id == 0:
 			finish(api.failure("Чат не найден"))
@@ -384,28 +386,39 @@ func open_project_chat(id: int):
 	refresh_page()
 
 func chat_heading():
-	var city_view = host.texture_view("res://city.jpg",Vector2(0,115))
+	var city_view = TextureRect.new()
+	city_view.texture = ChatArt.panorama()
+	city_view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	city_view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	city_view.custom_minimum_size.y = 105
+	city_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	city_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	results.add_child(city_view)
 	var banner = PanelContainer.new()
 	banner.add_theme_stylebox_override("panel",host.ornate_style())
 	results.add_child(banner)
 	var v = VBoxContainer.new()
+	v.add_theme_constant_override("separation",0)
 	banner.add_child(v)
-	v.add_child(host.label("ЧАТ ГОРОДА",32,Color("#eac477")))
+	var title: Label = host.label("Чат города",34,Color("#f4d184"))
+	title.add_theme_color_override("font_shadow_color",Color("#020e09"))
+	title.add_theme_constant_override("shadow_offset_y",2)
+	v.add_child(title)
 	v.add_child(host.label(str(membership.get("city_name","")),22))
 
 func chat_tabs(voice_selected: bool):
 	var tabs = HBoxContainer.new()
-	tabs.add_theme_constant_override("separation",8)
+	tabs.add_theme_constant_override("separation",6)
 	results.add_child(tabs)
-	var text_button = host.icon_button("Текстовый чат","chat",open_city_chat,76,19)
-	var voice_button = host.icon_button("Голосовой чат","mic",open_voice_page,76,19)
+	var text_button = host.button("Текстовый чат",open_city_chat,62,20)
+	var voice_button = host.button("Голосовой чат",open_voice_page,62,20)
+	ChatArt.decorate(text_button,"dark" if voice_selected else "gold")
+	ChatArt.decorate(voice_button,"gold" if voice_selected else "dark")
+	ChatArt.button_icon(text_button,load("res://ui/icons/chat.svg"),28)
+	ChatArt.button_icon(voice_button,load("res://ui/icons/mic.svg"),28)
 	for tab in [text_button,voice_button]:
 		tab.clip_text = true
 		tabs.add_child(tab)
-	var active = voice_button if voice_selected else text_button
-	active.add_theme_stylebox_override("normal",host.style(Color("#216747"),18,2))
 
 func open_voice_page():
 	if busy:
@@ -419,23 +432,37 @@ func chat_left_label(value: String, size: int, color: Color = Color.WHITE) -> La
 	return l
 
 func render_chat(messages: Array):
-	var first = not is_instance_valid(message_list) or rendered_room != room_id
+	var first = not is_instance_valid(message_list) or rendered_room != room_id or rendered_mode != mode
 	if first:
 		reset_results()
 		rendered_room = room_id
+		rendered_mode = mode
 		chat_heading()
-		chat_tabs(false)
+		chat_tabs(mode == "voice")
 		voice_card(false)
 		var bar = HBoxContainer.new()
 		bar.add_theme_constant_override("separation",8)
 		results.add_child(bar)
-		bar.add_child(host.button("Комнаты",open_room_list,48,18))
-		bar.add_child(host.button("Скрытые участники",show_muted,48,16))
 		var title = room_title if room_title != "" else "Общий чат"
-		results.add_child(chat_left_label(title,23,Color("#eac477")))
+		var title_label = chat_left_label(title,20,Color("#eac477"))
+		title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.add_child(title_label)
+		var rooms = host.button("",open_room_list,42,18)
+		rooms.custom_minimum_size.x = 52
+		rooms.size_flags_horizontal = Control.SIZE_SHRINK_END
+		rooms.tooltip_text = "Комнаты строительства"
+		ChatArt.decorate(rooms)
+		ChatArt.button_icon(rooms,ChatArt.icon("rooms"),27)
+		bar.add_child(rooms)
+		var hidden = host.button("•••",show_muted,42,18)
+		hidden.custom_minimum_size.x = 50
+		hidden.size_flags_horizontal = Control.SIZE_SHRINK_END
+		ChatArt.decorate(hidden)
+		bar.add_child(hidden)
 		message_scroll = ScrollContainer.new()
 		message_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		message_scroll.custom_minimum_size.y = clampf(get_viewport_rect().size.y*0.32,300.0,520.0)
+		message_scroll.custom_minimum_size.y = 210
+		message_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		message_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		results.add_child(message_scroll)
 		message_list = VBoxContainer.new()
@@ -443,7 +470,7 @@ func render_chat(messages: Array):
 		message_list.add_theme_constant_override("separation",10)
 		message_scroll.add_child(message_list)
 		var composer = PanelContainer.new()
-		composer.add_theme_stylebox_override("panel",host.style(Color("#091f20"),18,2))
+		composer.add_theme_stylebox_override("panel",ChatArt.surface("frame"))
 		results.add_child(composer)
 		var line = HBoxContainer.new()
 		line.add_theme_constant_override("separation",8)
@@ -454,10 +481,14 @@ func render_chat(messages: Array):
 		input.custom_minimum_size.y = 64
 		input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		input.add_theme_font_size_override("font_size",22)
-		input.add_theme_stylebox_override("normal",host.style(Color("#102e2a"),14,1))
+		input.add_theme_stylebox_override("normal",ChatArt.surface("bubble"))
+		input.add_theme_stylebox_override("focus",ChatArt.surface("dark"))
 		input.text_submitted.connect(func(_value): send_message())
 		line.add_child(input)
-		var send = host.button("➤",send_message,64,32)
+		var send = host.button("",send_message,62,24)
+		ChatArt.decorate(send,"gold")
+		ChatArt.button_icon(send,ChatArt.icon("send"),38)
+		send.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		send.custom_minimum_size.x = 72
 		send.size_flags_horizontal = Control.SIZE_SHRINK_END
 		send.tooltip_text = "Отправить сообщение"
@@ -509,19 +540,18 @@ func message_card(msg: Dictionary):
 	heading.add_child(sender)
 	var stamp = host.label(str(msg.get("created_at","")).replace("T"," ").left(16).right(5)+" UTC",14,Color("#a8bfb6"))
 	heading.add_child(stamp)
+	if not own:
+		var menu = host.button("•••",func(): show_message_actions(msg),28,16)
+		menu.size_flags_horizontal = Control.SIZE_SHRINK_END
+		menu.custom_minimum_size.x = 42
+		ChatArt.decorate(menu)
+		heading.add_child(menu)
 	var bubble = PanelContainer.new()
-	bubble.add_theme_stylebox_override("panel",host.style(Color("#1a4c38") if own else Color("#102e2a"),16,1))
+	bubble.add_theme_stylebox_override("panel",ChatArt.surface("own" if own else "bubble"))
 	column.add_child(bubble)
 	bubble.add_child(chat_left_label(str(msg.get("body","")),22))
 	if own:
 		row.add_child(avatar)
-	else:
-		var actions = HBoxContainer.new()
-		column.add_child(actions)
-		var menu = host.button("•••",func(): show_message_actions(msg),34,18)
-		menu.size_flags_horizontal = Control.SIZE_SHRINK_END
-		menu.custom_minimum_size.x = 60
-		actions.add_child(menu)
 
 func show_message_actions(msg: Dictionary):
 	if busy:
@@ -746,7 +776,7 @@ func voice_screen():
 
 func voice_card(expanded: bool):
 	var shell = PanelContainer.new()
-	shell.add_theme_stylebox_override("panel",host.style(Color("#0c2e28"),20,2))
+	shell.add_theme_stylebox_override("panel",ChatArt.surface("frame"))
 	results.add_child(shell)
 	var v = VBoxContainer.new()
 	v.add_theme_constant_override("separation",8)
@@ -754,16 +784,39 @@ func voice_card(expanded: bool):
 	var top = HBoxContainer.new()
 	top.add_theme_constant_override("separation",12)
 	v.add_child(top)
-	top.add_child(host.texture_view("res://ui/icons/mic.svg",Vector2(54,54)))
+	var city_badge = PanelContainer.new()
+	city_badge.custom_minimum_size = Vector2(102,86)
+	city_badge.add_theme_stylebox_override("panel",ChatArt.surface("frame"))
+	top.add_child(city_badge)
+	var emblem = TextureRect.new()
+	var atlas = AtlasTexture.new()
+	atlas.atlas = ChatArt.panorama()
+	atlas.region = Rect2(162,0,65,47)
+	emblem.texture = atlas
+	emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	emblem.custom_minimum_size = Vector2(76,60)
+	city_badge.add_child(emblem)
 	var names = VBoxContainer.new()
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(names)
-	names.add_child(chat_left_label("Голосовая комната",23,Color("#eac477")))
+	names.add_child(chat_left_label("Голосовой чат "+str(membership.get("city_name","")),23,Color("#f0ce7d")))
 	voice_status = chat_left_label("Не подключён",18,Color("#a8bfb6"))
 	names.add_child(voice_status)
-	voice_count_label = host.label("0",23,Color("#eac477"))
+	var count_box = PanelContainer.new()
+	count_box.add_theme_stylebox_override("panel",ChatArt.surface("dark"))
+	count_box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	top.add_child(count_box)
+	var count_row = HBoxContainer.new()
+	count_box.add_child(count_row)
+	var count_icon = TextureRect.new()
+	count_icon.texture = ChatArt.icon("people")
+	count_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	count_icon.custom_minimum_size = Vector2(24,24)
+	count_row.add_child(count_icon)
+	voice_count_label = host.label("—",18,Color("#eac477"))
 	voice_count_label.tooltip_text = "Участники в комнате после подключения"
-	top.add_child(voice_count_label)
+	count_row.add_child(voice_count_label)
 	if not Engine.has_singleton("CityVoice"):
 		v.add_child(host.label("Голос недоступен в текущей сборке.",18))
 		return
@@ -772,18 +825,23 @@ func voice_card(expanded: bool):
 	controls.add_theme_constant_override("separation",8)
 	v.add_child(controls)
 	voice_join_button = host.button("Войти",join_voice,58,21)
-	voice_join_button.add_theme_stylebox_override("normal",host.style(Color("#216747"),15,2))
+	ChatArt.decorate(voice_join_button,"gold")
+	ChatArt.button_icon(voice_join_button,ChatArt.icon("headphones"),27)
 	controls.add_child(voice_join_button)
 	voice_mic_button = host.button("Микрофон",toggle_voice_mic,58,18)
 	voice_mic_button.disabled = true
+	ChatArt.decorate(voice_mic_button)
+	ChatArt.button_icon(voice_mic_button,load("res://ui/icons/mic.svg"),26)
 	controls.add_child(voice_mic_button)
 	voice_leave_button = host.button("Выйти",leave_voice,58,20)
-	voice_leave_button.add_theme_stylebox_override("normal",host.style(Color("#452d29"),15,1))
+	ChatArt.decorate(voice_leave_button,"red")
+	ChatArt.button_icon(voice_leave_button,ChatArt.icon("leave"),27)
 	voice_leave_button.disabled = true
 	controls.add_child(voice_leave_button)
 	voice_permission_label = host.label("Микрофон выключен при входе.",17,Color("#b9c9c0"))
 	v.add_child(voice_permission_label)
-	voice_permission_button = host.button("Разрешить микрофон",request_voice_permission,48,17)
+	voice_permission_button = host.button("Разрешить микрофон",request_voice_permission,44,17)
+	ChatArt.decorate(voice_permission_button)
 	v.add_child(voice_permission_button)
 	if expanded:
 		v.add_child(host.label("Общайтесь с жителями в реальном времени. Для прослушивания доступ к микрофону не требуется.",20))
@@ -858,7 +916,7 @@ func _update_voice_controls():
 		voice_leave_button.disabled = not voice_joined and not voice_pending
 	if is_instance_valid(voice_mic_button):
 		voice_mic_button.disabled = not voice_joined
-		voice_mic_button.text = "Выкл. микр." if voice_mic else "Вкл. микр."
+		voice_mic_button.text = "Выкл." if voice_mic else "Микрофон"
 		voice_mic_button.add_theme_color_override("font_color",Color("#7bdca1") if voice_mic else Color("#eac477"))
 
 func toggle_voice_mic():
