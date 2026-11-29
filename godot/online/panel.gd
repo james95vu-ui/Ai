@@ -73,7 +73,10 @@ func configure(client: Node, owner: Control, screen: String):
 	refresh_page()
 
 func add_button(title: String, action: Callable):
-	results.add_child(host.button(title,action,62,21))
+	var b = host.button(title,action,62,21)
+	if host.theme_index == 0:
+		ChatArt.decorate(b)
+	results.add_child(b)
 
 func note(title: String, detail: String):
 	var p = PanelContainer.new()
@@ -179,7 +182,7 @@ func refresh_page():
 		if response.ok and response.data is Array:
 			reset_results()
 			for row in response.data:
-				rank_card(int(row.rank),str(row.nickname),"Серверные нажатия",str(row.taps),false)
+				rank_card(int(row.rank),str(row.nickname),"Нажатий: "+host.format_number(int(row.taps))+" • Серверный доход",str(row.earned),false)
 			if response.data.is_empty():
 				note("Пока нет участников","Рейтинг обновляется автоматически.")
 		elif results.get_child_count() == 0:
@@ -195,10 +198,11 @@ func refresh_page():
 	if progress.data is Array and not progress.data.is_empty():
 		membership = progress.data[0]
 	if membership.is_empty():
+		leave_voice()
 		finish(progress)
 		reset_results()
 		note("Город ещё не подключён","Для онлайн-функций используется уже выбранный в игре город: "+str(host.city))
-		var city_id = str(host.CITY_IDS.get(host.city,""))
+		var city_id = host.city_server_id(str(host.city))
 		if city_id.is_empty():
 			note("Нужно согласовать город","Этот город из старой версии отсутствует на сервере. Локальный прогресс сохранён; автоматически менять город нельзя.")
 		else:
