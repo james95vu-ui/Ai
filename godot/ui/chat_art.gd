@@ -55,6 +55,11 @@ static func icon(kind: String) -> Texture2D:
 	if icons.has(kind):
 		return icons[kind]
 	var shapes = {
+		"mic":'<rect x="17" y="5" width="14" height="25" rx="7"/><path d="M10 22v2a14 14 0 0 0 28 0v-2M24 38v6M15 44h18"/>',
+		"mic_off":'<rect x="17" y="5" width="14" height="25" rx="7"/><path d="M10 22v2a14 14 0 0 0 28 0v-2M24 38v6M15 44h18"/><path stroke="#f08e82" stroke-width="5" d="M5 5l38 38"/>',
+		"volume":'<path d="M5 17h9L26 7v34L14 31H5Z M32 16q10 8 0 16M38 9q18 15 0 30"/>',
+		"volume_off":'<path d="M5 17h9L26 7v34L14 31H5Z"/><path stroke="#f08e82" d="M33 18l11 12m0-12L33 30"/>',
+		"chat":'<path d="M5 7h38v27H19L8 43v-9H5Z M13 16h22M13 24h15"/>',
 		"headphones":'<path d="M7 25V17a17 17 0 0 1 34 0v8M7 23h7v17H8c-3 0-5-3-5-6v-5c0-3 1-6 4-6ZM41 23h-7v17h6c3 0 5-3 5-6v-5c0-3-1-6-4-6Z"/>',
 		"leave":'<path d="M26 7H8v34h18M18 24h25M33 14l10 10-10 10"/>',
 		"send":'<path fill="#f3d37e" stroke="none" d="M3 19 45 4 35 44 22 31 16 40 14 26Z"/><path d="m14 26 31-22-23 27" stroke="#89622f" stroke-width="2"/>',
