@@ -14,7 +14,9 @@ func capture():
 		return
 	var output = OS.get_environment("VISUAL_OUTPUT")
 	DirAccess.make_dir_recursive_absolute(output)
-	for tab in range(7):
+	var fast = OS.get_environment("VISUAL_MODE") == "fast"
+	var tabs = [clampi(int(OS.get_environment("VISUAL_TAB")),0,6)] if fast else range(7)
+	for tab in tabs:
 		game.show_screen(tab)
 		await create_timer(0.7).timeout
 		await RenderingServer.frame_post_draw
@@ -22,6 +24,11 @@ func capture():
 		if im.save_png(output.path_join("tab_%d.png" % tab)) != OK:
 			quit(1)
 			return
+	if fast:
+		game.queue_free()
+		await process_frame
+		quit()
+		return
 	game.show_screen(0)
 	await create_timer(0.5).timeout
 	var sliders = game.body.find_children("*","HSlider",true,false)
