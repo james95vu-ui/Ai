@@ -78,6 +78,8 @@ var critical_level = 0
 var critical_hits = 0
 var profile_hud: Label
 var rank_filter = 0
+var nav_shell: PanelContainer
+var screen_fade: Tween
 const PALETTES = [Color("#123e31"),Color("#243e63"),Color("#53302e")]
 const ACCENTS = [Color("#eac477"),Color("#a8d7ff"),Color("#f4bd9b")]
 
@@ -143,7 +145,7 @@ func _ready():
 	root.add_child(toast)
 	nav = HBoxContainer.new()
 	nav.add_theme_constant_override("separation",5)
-	var nav_shell = PanelContainer.new()
+	nav_shell = PanelContainer.new()
 	nav_shell.add_theme_stylebox_override("panel",style(Color("#061b20f5"),22,1))
 	root.add_child(nav_shell)
 	nav_shell.add_child(nav)
@@ -195,6 +197,15 @@ func button(t: String, action: Callable, h: int = 70, sz: int = 25) -> Button:
 	b.pressed.connect(action)
 	return b
 
+func icon_button(t: String, icon_name: String, action: Callable, h: int = 88, sz: int = 18) -> Button:
+	var b = button(t,action,h,sz)
+	b.icon = load("res://ui/icons/%s.svg" % icon_name)
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.expand_icon = true
+	b.add_theme_constant_override("icon_max_width",38)
+	return b
+
 func card(t: String, detail: String) -> VBoxContainer:
 	var p = PanelContainer.new()
 	p.add_theme_stylebox_override("panel",style(Color(PALETTES[theme_index].r*0.35,PALETTES[theme_index].g*0.35,PALETTES[theme_index].b*0.35,0.94)))
@@ -202,7 +213,8 @@ func card(t: String, detail: String) -> VBoxContainer:
 	var v = VBoxContainer.new()
 	p.add_child(v)
 	v.add_child(label(t,28,GOLD))
-	v.add_child(label(detail,23))
+	if detail != "":
+		v.add_child(label(detail,23))
 	return v
 
 func clear():
@@ -223,7 +235,7 @@ func clear():
 
 func onboard():
 	clear()
-	nav.hide()
+	nav_shell.hide()
 	body.add_child(label("ВОЗРОЖДЕНИЕ",44,GOLD))
 	body.add_child(label("Выберите город • выбор постоянный",25))
 	var name_input = LineEdit.new()
@@ -242,7 +254,7 @@ func select_city(n: String):
 		return
 	city = n
 	save_game()
-	nav.show()
+	nav_shell.show()
 	show_screen(3)
 
 func show_screen(i: int):
@@ -264,10 +276,17 @@ func show_screen(i: int):
 		b.custom_minimum_size.x = 0
 		if k == i:
 			b.add_theme_stylebox_override("normal",style(Color("#715321"),48 if k == 3 else 22,3))
+		if k != i and k != 3:
+			b.add_theme_stylebox_override("normal",style(Color("#071b20"),12,0))
 		nav.add_child(b)
 	if i == 1:
 		preview_stage = stage
 	shade_layer.color.a = 0.30 if i == 3 else 0.88
+	if is_instance_valid(screen_fade):
+		screen_fade.kill()
+	body.modulate.a = 0.70
+	screen_fade = create_tween()
+	screen_fade.tween_property(body,"modulate:a",1.0,0.18)
 	if i != 3:
 		body.add_child(label(TABS[i],36,GOLD))
 	match i:
@@ -300,9 +319,9 @@ func tap_page():
 	var left = VBoxContainer.new()
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	arena.add_child(left)
-	left.add_child(button("🎁\nЗадания",open_quests.bind(0),92,18))
-	left.add_child(button("★\nДостижения",open_quests.bind(2),92,18))
-	left.add_child(button("✦\nСобытия",events_page,92,18))
+	left.add_child(icon_button("Задания","gift",open_quests.bind(0),92,18))
+	left.add_child(icon_button("Достижения","trophy",open_quests.bind(2),92,18))
+	left.add_child(icon_button("События","calendar",events_page,92,18))
 	var center = CenterContainer.new()
 	arena.add_child(center)
 	tap_btn = button("ТАПАЙ\n+%d" % power,tap,282,36)
@@ -319,9 +338,9 @@ func tap_page():
 	var right = VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	arena.add_child(right)
-	right.add_child(button("ϟ\nЭнергия",energy_page,92,18))
-	right.add_child(button("↑\nУлучшения",critical_page,92,18))
-	right.add_child(button("♟\nМенеджеры",manager_page,92,18))
+	right.add_child(icon_button("Энергия","energy",energy_page,92,18))
+	right.add_child(icon_button("Улучшения","coin",critical_page,92,18))
+	right.add_child(icon_button("Менеджеры","person",manager_page,92,18))
 	energy_label = label("",22,GOLD)
 	body.add_child(energy_label)
 	meter = ProgressBar.new()
@@ -341,10 +360,10 @@ func tap_page():
 	var row = HBoxContainer.new()
 	row.add_theme_constant_override("separation",6)
 	body.add_child(row)
-	row.add_child(button("ϟ\nЭнергия",energy_page,88,18))
-	row.add_child(button("◉\nДоход",critical_page,88,18))
-	row.add_child(button("♟\nМенеджеры",manager_page,88,18))
-	row.add_child(button("✦\nБусты",boost_page,88,18))
+	row.add_child(icon_button("Энергия","energy",energy_page,88,18))
+	row.add_child(icon_button("Доход","coin",critical_page,88,18))
+	row.add_child(icon_button("Менеджеры","person",manager_page,88,18))
+	row.add_child(icon_button("Бусты","boost",boost_page,88,18))
 	boost_label = label("",20,GOLD)
 	body.add_child(boost_label)
 	tap_count_label = label("",18)
@@ -449,29 +468,57 @@ func stage_texture(index: int = 0) -> Texture2D:
 	return load("res://city.jpg")
 
 func city_page():
+	body.add_child(label(city,30,GOLD))
 	var art = TextureRect.new()
 	art.texture = stage_texture(preview_stage)
-	var stage_row = HBoxContainer.new()
-	body.add_child(stage_row)
-	stage_row.add_child(button("‹",preview_city.bind(-1),55,24))
-	stage_row.add_child(label("%d / 20" % preview_stage,25,GOLD))
-	stage_row.add_child(button("›",preview_city.bind(1),55,24))
-	body.add_child(label(STAGES[preview_stage-1]+(" • закрыто" if preview_stage > stage else ""),24,GOLD))
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	art.custom_minimum_size.y = 330
+	art.custom_minimum_size.y = 355
 	body.add_child(art)
-	card(city,"Этап %d / 20 • %s" % [stage,STAGES[stage-1]])
-	body.add_child(button("Вложить 500 монет в город",invest))
+	body.add_child(label("Этап %d из 20 • %s" % [preview_stage,STAGES[preview_stage-1]],24,GOLD))
+	if preview_stage > stage:
+		body.add_child(label("Предпросмотр • этап ещё закрыт",20))
+	var stage_row = HBoxContainer.new()
+	body.add_child(stage_row)
+	stage_row.add_child(button("‹",preview_city.bind(-1),110,26))
+	for index in range(maxi(1,preview_stage-1),mini(20,preview_stage+1)+1):
+		var tile = button(str(index),select_preview.bind(index),110,20)
+		tile.icon = stage_texture(index)
+		tile.expand_icon = true
+		tile.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tile.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		tile.add_theme_constant_override("icon_max_width",110)
+		if index == preview_stage:
+			tile.add_theme_stylebox_override("normal",style(Color("#715321"),14,3))
+		stage_row.add_child(tile)
+	stage_row.add_child(button("›",preview_city.bind(1),110,26))
+	var invest_btn = button("Развитие города • 500 монет",invest,72,25)
+	invest_btn.add_theme_stylebox_override("normal",style(Color("#17623b"),16,2))
+	body.add_child(invest_btn)
 	body.add_child(button("Объекты строительства",building_page))
 	card("Доход недвижимости","+%d монет/с • объектов: %d / 100" % [building_income,buildings.size()])
+	body.add_child(label("Награды за этапы",25,GOLD))
+	var rewards = GridContainer.new()
+	rewards.columns = 2
+	body.add_child(rewards)
 	for milestone in [5,10,15,20]:
-		var reward_card = card("Награда этапа %d" % milestone,"%d монет" % (milestone*1000))
-		var reward_button = button("Получено" if milestone in milestones else "Забрать",claim_milestone.bind(milestone))
+		var status = "Получено" if milestone in milestones else ("Забрать" if stage >= milestone else "Закрыто")
+		var reward_button = icon_button("Этап %d\n%s • %d" % [milestone,status,milestone*1000],"gift",claim_milestone.bind(milestone),100,18)
 		reward_button.disabled = stage < milestone or milestone in milestones
-		reward_card.add_child(reward_button)
+		rewards.add_child(reward_button)
+	body.add_child(button("Все этапы",stage_list_page))
+
+func select_preview(index: int):
+	preview_stage = clampi(index,1,20)
+	clear()
+	city_page()
+
+func stage_list_page():
+	clear()
 	for k in range(20):
-		card("%02d • %s" % [k+1,STAGES[k]],"Завершено" if k+1 < stage else ("Текущий этап" if k+1 == stage else "Закрыто"))
+		body.add_child(button("%02d • %s • %s" % [k+1,STAGES[k],"Завершено" if k+1 < stage else ("Текущий" if k+1 == stage else "Закрыто")],select_preview.bind(k+1),65,20))
+	body.add_child(button("Назад",show_screen.bind(1)))
+
 
 func preview_city(direction: int):
 	preview_stage = clampi(preview_stage+direction,1,20)
@@ -622,7 +669,15 @@ func ranking_page():
 	card("Онлайн-рейтинг","Ожидает подключения сервера. Места и очки других игроков не выдумываются.")
 
 
+func setting_toggle(title: String, enabled: bool, action: Callable):
+	var b = button(title+"                         "+("● ВКЛ" if enabled else "○ ВЫКЛ"),action,70,23)
+	b.add_theme_stylebox_override("normal",style(Color("#123b34") if enabled else Color("#142329"),15,1))
+	body.add_child(b)
+
 func settings_page():
+	setting_toggle("Музыка",music_on,toggle_music)
+	setting_toggle("Звуки",sound_on,toggle_sound)
+	setting_toggle("Вибрация",vibration,toggle_vibration)
 	var volume_card = card("Громкость музыки","")
 	var slider = HSlider.new()
 	slider.max_value = 100
@@ -630,13 +685,22 @@ func settings_page():
 	slider.custom_minimum_size.y = 48
 	slider.value_changed.connect(change_volume)
 	volume_card.add_child(slider)
-	body.add_child(button("Вибрация: "+("ВКЛ" if vibration else "ВЫКЛ"),toggle_vibration))
-	card("Оформление","Выберите цветовую тему")
+	body.add_child(label("Оформление",25,GOLD))
+	var themes = HBoxContainer.new()
+	body.add_child(themes)
 	for i in range(3):
-		body.add_child(button(["Изумруд","Сапфир","Медь"][i]+(" ✓" if theme_index == i else ""),change_theme.bind(i),60,23))
-	body.add_child(button("Музыка: "+("ВКЛ" if music_on else "ВЫКЛ"),toggle_music))
-	body.add_child(button("Звуки: "+("ВКЛ" if sound_on else "ВЫКЛ"),toggle_sound))
-	card("Версия","Godot • нативный Android • тестовая сборка")
+		var b = button(["Изумруд","Сапфир","Медь"][i]+(" ✓" if theme_index == i else ""),change_theme.bind(i),76,21)
+		b.add_theme_stylebox_override("normal",Visual.panel(PALETTES[i],ACCENTS[i],14,2))
+		themes.add_child(b)
+	card("Язык","Русский")
+	body.add_child(button("Об игре",about_page))
+
+func about_page():
+	clear()
+	card("Возрождение","Чеченская Республика • нативная игра Godot")
+	card("Состояние","Локальный прототип. Онлайн-функции в разработке.")
+	body.add_child(button("Назад",show_screen.bind(5)))
+
 
 func change_theme(i: int):
 	theme_index = i
@@ -653,12 +717,12 @@ func more_page():
 	grid.add_theme_constant_override("h_separation",10)
 	grid.add_theme_constant_override("v_separation",10)
 	body.add_child(grid)
-	grid.add_child(button("♟\nПрофиль",profile_page,146,26))
-	grid.add_child(button("☏\nЧат города",community_page.bind("Чат города"),146,26))
-	grid.add_child(button("♫\nГолосовой чат",community_page.bind("Голосовой чат"),146,26))
-	grid.add_child(button("♛\nМэр города",community_page.bind("Мэр города"),146,26))
-	grid.add_child(button("▦\nСервисы",services_page,146,26))
-	grid.add_child(button("◆\nАдмин-панель",community_page.bind("Админ-панель"),146,26))
+	grid.add_child(icon_button("Профиль","person",profile_page,146,26))
+	grid.add_child(icon_button("Чат города","chat",community_page.bind("Чат города"),146,26))
+	grid.add_child(icon_button("Голосовой чат","mic",community_page.bind("Голосовой чат"),146,26))
+	grid.add_child(icon_button("Мэр города","crown",community_page.bind("Мэр города"),146,26))
+	grid.add_child(icon_button("Сервисы","more",services_page,146,26))
+	grid.add_child(icon_button("Админ-панель","shield",community_page.bind("Админ-панель"),146,26))
 
 func profile_page():
 	clear()
