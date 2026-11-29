@@ -85,6 +85,9 @@ var rank_filter = 0
 var nav_shell: PanelContainer
 var screen_fade: Tween
 var tap_motion: Tween
+var tap_feedback: Label
+var tap_feedback_until = 0
+var last_click_sound = -1000
 var glow_layer: TextureRect
 var tap_amount: Label
 var background_pattern: TextureRect
@@ -110,7 +113,7 @@ func _ready():
 	add_child(online_client)
 	var bg = TextureRect.new()
 	city_art = bg
-	bg.texture = load("res://city.jpg")
+	bg.texture = ChatArt.panorama()
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	add_child(bg)
@@ -342,6 +345,11 @@ func card(t: String, detail: String) -> VBoxContainer:
 	return v
 
 func clear():
+	if is_instance_valid(tap_motion):
+		tap_motion.kill()
+	tap_motion = null
+	tap_feedback = null
+	tap_feedback_until = 0
 	body.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	for c in body.get_children():
 		body.remove_child(c)
@@ -513,6 +521,16 @@ func tap_page():
 	tap_amount.set_anchor_and_offset(SIDE_RIGHT,0.87,0)
 	tap_amount.set_anchor_and_offset(SIDE_TOP,0.58,0)
 	tap_amount.set_anchor_and_offset(SIDE_BOTTOM,0.83,0)
+	tap_feedback = label("",29,Color("#fff0ad"))
+	tap_feedback.autowrap_mode = TextServer.AUTOWRAP_OFF
+	tap_feedback.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tap_feedback.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	tap_btn.add_child(tap_feedback)
+	tap_feedback.set_anchor_and_offset(SIDE_LEFT,0.08,0)
+	tap_feedback.set_anchor_and_offset(SIDE_RIGHT,0.92,0)
+	tap_feedback.set_anchor_and_offset(SIDE_TOP,0.03,0)
+	tap_feedback.set_anchor_and_offset(SIDE_BOTTOM,0.22,0)
+	tap_feedback.hide()
 	var right = VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	arena.add_child(right)
@@ -645,7 +663,7 @@ func stage_texture(index: int = 0) -> Texture2D:
 	var path = "res://stages/stage_%02d.svg" % (stage if index == 0 else index)
 	if ResourceLoader.exists(path):
 		return load(path)
-	return load("res://city.jpg")
+	return ChatArt.panorama()
 
 func city_page():
 	body.add_child(label(city,30,GOLD))
@@ -1119,16 +1137,19 @@ func train_manager():
 	manager_page()
 
 func tap():
+	if not game_unlocked or paused_at > 0 or not is_instance_valid(tap_btn) or not tap_btn.is_inside_tree() or tap_btn.is_queued_for_deletion():
+		return
 	if energy < 1:
 		notify("Недостаточно энергии")
 		return
 	check_day()
 	energy -= 1
-	if vibration and OS.get_name() == "Android":
-		Input.vibrate_handheld(12)
-	if sound_on:
-		click_audio.play()
 	var now_ms = Time.get_ticks_msec()
+	# Avoid Android Vibrator calls without manifest permission.
+	# Tap feedback is visual; sound is rate-limited to avoid rapid playback restarts.
+	if sound_on and is_instance_valid(click_audio) and click_audio.stream != null and now_ms-last_click_sound >= 65:
+		last_click_sound = now_ms
+		click_audio.play()
 	combo = mini(50,combo+1) if now_ms-last_tap_ms < 700 else 1
 	last_tap_ms = now_ms
 	var earned = power+int(power*combo/100.0)
@@ -1146,28 +1167,20 @@ func tap():
 	weekly_taps += 1
 	contribution += earned
 	advance()
-	if effects_enabled and is_instance_valid(tap_btn):
-		tap_btn.pivot_offset = tap_btn.size/2
-		if is_instance_valid(tap_motion):
-			tap_motion.kill()
-		tap_btn.scale = Vector2(0.95,0.95)
-		tap_motion = create_tween()
-		tap_motion.tween_property(tap_btn,"scale",Vector2.ONE,0.12)
-		var fx = label("+%d" % earned,38,Color("#fff0ad") if critical else GOLD)
-		add_child(fx)
-		fx.position = get_global_mouse_position()-Vector2(35,50)
-		fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var tw = create_tween().set_parallel(true)
-		tw.tween_property(fx,"position:y",fx.position.y-100,0.55)
-		tw.tween_property(fx,"modulate:a",0.0,0.55)
-		tw.chain().tween_callback(fx.queue_free)
+	if effects_enabled and is_instance_valid(tap_feedback):
+		tap_feedback.text = ("КРИТ +%d" if critical else "+%d") % earned
+		tap_feedback.modulate.a = 1.0
+		tap_feedback.show()
+		tap_feedback_until = now_ms+350
+		# Reuse one label and update its opacity in _process. No per-tap nodes or tweens.
+
 	refresh()
 
 func advance():
 	while stage < 20 and contribution >= stage_goal():
 		stage += 1
 		if is_instance_valid(city_art):
-			city_art.texture = load("res://city.jpg")
+			city_art.texture = stage_texture(stage)
 		notify("Новый этап города: "+STAGES[stage-1])
 
 func invest():
@@ -1298,6 +1311,8 @@ func notify(t: String):
 	notice_until = Time.get_ticks_msec()+3000
 
 func refresh():
+	if not is_instance_valid(hud):
+		return
 	hud.text = "◉ "+format_number(coins)
 	if is_instance_valid(profile_hud):
 		profile_hud.text = "%s\n%s • Ур. %d" % [nickname if nickname != "" else "Игрок",city if city != "" else "Выбор города",player_level()]
@@ -1330,6 +1345,12 @@ func _process(delta):
 	if not game_unlocked or paused_at > 0:
 		return
 	glow_clock += delta
+	if is_instance_valid(tap_feedback) and tap_feedback.visible:
+		var remaining = tap_feedback_until-Time.get_ticks_msec()
+		if remaining <= 0:
+			tap_feedback.hide()
+		else:
+			tap_feedback.modulate.a = clampf(float(remaining)/180.0,0.0,1.0)
 	if is_instance_valid(glow_layer):
 		glow_layer.modulate.a = 0.55+0.35*sin(glow_clock*2.7) if effects_enabled else 0.65
 	energy = minf(capacity,energy+delta*regen)
