@@ -93,22 +93,20 @@ var effects_count = 0
 var paused_at = 0
 var effects_enabled = true
 var header_panel: PanelContainer
-const SAVE_FILE = "user://native_v2.json"
-const SAVE_BACKUP = "user://native_v2.backup.json"
-const SAVE_TEMP = "user://native_v2.tmp.json"
+var SAVE_FILE = ""
+var SAVE_BACKUP = ""
+var SAVE_TEMP = ""
+var game_unlocked = false
+var login_busy = false
+var login_status: Label
+var login_button: Button
+var login_timer: Timer
 const PALETTES = [Color("#123e31"),Color("#243e63"),Color("#53302e")]
 const ACCENTS = [Color("#eac477"),Color("#a8d7ff"),Color("#f4bd9b")]
 
 func _ready():
 	online_client = OnlineClient.new()
 	add_child(online_client)
-	load_game()
-	var offline_seconds = clampi(int(Time.get_unix_time_from_system())-last_saved,0,3600) if last_saved > 0 else 0
-	var offline_reward = offline_seconds*passive_income()
-	coins += offline_reward
-	total_earned += offline_reward
-	energy = minf(capacity,energy+offline_seconds*regen)
-	save_game()
 	var bg = TextureRect.new()
 	city_art = bg
 	bg.texture = load("res://city.jpg")
@@ -187,14 +185,85 @@ func _ready():
 		audio.stream = load("res://music.ogg")
 		audio.volume_db = linear_to_db(maxf(0.001,volume/100.0))-15
 		audio.finished.connect(audio.play)
+	login_screen()
+	login_timer = Timer.new()
+	login_timer.wait_time = 1.0
+	login_timer.timeout.connect(check_login_callback)
+	add_child(login_timer)
+	login_timer.start()
+	await restore_login()
+
+func login_screen():
+	clear()
+	header_panel.hide()
+	nav_shell.hide()
+	body.add_child(label("ВОЗРОЖДЕНИЕ",44,GOLD))
+	body.add_child(label("Чеченская Республика",29))
+	card("Войдите в игру","Для участия в развитии города, рейтингах и чатах нужен аккаунт Google.")
+	login_button = button("Войти через Google",launch_google,82,27)
+	body.add_child(login_button)
+	body.add_child(button("Повторить подключение",restore_login,64,22))
+	body.add_child(button("Политика конфиденциальности",open_privacy,58,18))
+	login_status = label("Проверяем сохранённый аккаунт…",21)
+	body.add_child(login_status)
+
+func open_privacy():
+	OS.shell_open("https://james95vu-ui.github.io/Ai/#privacy")
+
+func launch_google():
+	if game_unlocked or login_busy:
+		return
+	var result = online_client.begin_google()
+	login_status.text = "Завершите вход в браузере. Игра откроется автоматически." if result.ok else str(result.error)
+
+func check_login_callback():
+	if not game_unlocked and not login_busy and online_client.has_google_callback():
+		await restore_login()
+
+func restore_login():
+	if game_unlocked or login_busy:
+		return
+	login_busy = true
+	login_button.disabled = true
+	login_status.text = "Подключаем аккаунт…"
+	var result = await online_client.ensure_session()
+	login_busy = false
+	if not result.ok:
+		login_button.disabled = false
+		login_status.text = str(result.get("error","Не удалось войти"))
+		return
+	var account_id = str(online_client.user_id)
+	if account_id.is_empty():
+		login_button.disabled = false
+		login_status.text = "Не удалось определить аккаунт"
+		return
+	SAVE_FILE = "user://player_"+account_id+".json"
+	SAVE_BACKUP = "user://player_"+account_id+".backup.json"
+	SAVE_TEMP = "user://player_"+account_id+".tmp.json"
+	load_game()
+	game_unlocked = true
+	login_timer.stop()
+	paused_at = 0
+	var offline_seconds = clampi(int(Time.get_unix_time_from_system())-last_saved,0,3600) if last_saved > 0 else 0
+	var offline_reward = offline_seconds*passive_income()
+	coins += offline_reward
+	total_earned += offline_reward
+	energy = minf(capacity,energy+offline_seconds*regen)
+	header_panel.add_theme_stylebox_override("panel",ornate_style())
+	header_panel.show()
+	if audio.stream:
+		audio.volume_db = linear_to_db(maxf(0.001,volume/100.0))-15
 		if music_on:
 			audio.play()
 	if city == "":
 		onboard()
 	else:
+		nav_shell.show()
 		show_screen(3)
 		if offline_reward > 0:
 			notify("Офлайн-доход: +%d монет" % offline_reward)
+	save_game()
+
 
 func label(t: String, sz: int = 26, color: Color = Color.WHITE) -> Label:
 	var l = Label.new()
@@ -314,6 +383,8 @@ func select_city(n: String):
 	show_screen(3)
 
 func show_screen(i: int):
+	if not game_unlocked:
+		return
 	current = i
 	clear()
 	for c in nav.get_children():
@@ -1234,7 +1305,7 @@ func refresh():
 		energy_label.text = "Энергия  %d / %d" % [int(energy),capacity]
 
 func _process(delta):
-	if paused_at > 0:
+	if not game_unlocked or paused_at > 0:
 		return
 	glow_clock += delta
 	if is_instance_valid(glow_layer):
@@ -1258,6 +1329,8 @@ func _process(delta):
 		refresh()
 
 func _notification(what):
+	if not game_unlocked:
+		return
 	if what == NOTIFICATION_APPLICATION_PAUSED and is_instance_valid(hud):
 		paused_at = Time.get_ticks_msec()
 		save_game()
@@ -1279,7 +1352,7 @@ func _notification(what):
 		refresh()
 
 func save_game():
-	if city == "":
+	if not game_unlocked or SAVE_FILE == "" or city == "":
 		return
 	var f = FileAccess.open(SAVE_TEMP,FileAccess.WRITE)
 	if f == null:
