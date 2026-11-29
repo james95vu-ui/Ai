@@ -232,6 +232,11 @@ func refresh_page():
 		if response.ok and response.data is Array:
 			render_chat(response.data)
 		elif not is_instance_valid(message_list):
+			reset_results()
+			chat_heading()
+			chat_tabs(mode == "voice")
+			voice_card(false)
+			note("Текстовый чат недоступен","Попробуйте обновить сообщения. Голосовая комната подключается отдельно.")
 			add_refresh()
 		return
 	if mode == "mayor":
