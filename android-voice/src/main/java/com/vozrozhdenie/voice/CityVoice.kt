@@ -1,6 +1,12 @@
 package com.vozrozhdenie.voice
 
 import android.Manifest
+import android.content.Context
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.os.SystemClock
 import android.content.pm.PackageManager
 import io.livekit.android.LiveKit
 import io.livekit.android.room.Room
@@ -19,6 +25,34 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
     @Volatile private var participants = 0
     private var generation = 0
     override fun getPluginName() = "CityVoice"
+
+    private var lastHapticAt = 0L
+    @UsedByGodot fun tapHaptic() {
+        val host = activity ?: return
+        host.runOnUiThread {
+            try {
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastHapticAt < 55L) return@runOnUiThread
+                if (host.checkSelfPermission(Manifest.permission.VIBRATE) != PackageManager.PERMISSION_GRANTED) return@runOnUiThread
+                @Suppress("DEPRECATION")
+                val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    host.getSystemService(VibratorManager::class.java)?.defaultVibrator
+                } else {
+                    host.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                } ?: return@runOnUiThread
+                if (!vibrator.hasVibrator()) return@runOnUiThread
+                lastHapticAt = now
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator.vibrate(VibrationEffect.createOneShot(12L, VibrationEffect.DEFAULT_AMPLITUDE))
+                } else {
+                    @Suppress("DEPRECATION")
+                    vibrator.vibrate(12L)
+                }
+            } catch (_: Exception) {
+                // Optional tactile feedback must never interrupt the game.
+            }
+        }
+    }
 
     @UsedByGodot fun hasGoogleCallback(): Boolean =
         activity?.getSharedPreferences("oauth_callback", 0)?.contains("result") == true
