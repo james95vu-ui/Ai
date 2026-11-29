@@ -28,4 +28,4 @@ class CityVoiceExport extends EditorExportPlugin:
 		return PackedStringArray(["https://jitpack.io"])
 
 	func _get_android_manifest_permissions(platform: EditorExportPlatform, debug: bool) -> PackedStringArray:
-		return PackedStringArray(["android.permission.INTERNET", "android.permission.RECORD_AUDIO", "android.permission.MODIFY_AUDIO_SETTINGS"])
+		return PackedStringArray(["android.permission.INTERNET", "android.permission.RECORD_AUDIO", "android.permission.MODIFY_AUDIO_SETTINGS", "android.permission.VIBRATE"])
