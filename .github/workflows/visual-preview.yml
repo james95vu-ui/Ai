@@ -5,7 +5,7 @@ on:
     branches: [ui-start-font-20261129]
     paths: ['godot/**', '.github/workflows/visual-preview.yml']
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: visual-preview
   cancel-in-progress: true
@@ -52,3 +52,22 @@ jobs:
           name: visual-preview
           path: visual-output/
           retention-days: 7
+      - name: Publish latest run pointer
+        if: always() && !cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_STATUS: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          branch=visual-preview-results
+          if ! git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          git fetch origin "$branch"
+          git switch --detach FETCH_HEAD
+          python3 -c 'import os,json; print(json.dumps({k:os.environ.get(k) for k in ["GITHUB_RUN_ID","GITHUB_SHA","GITHUB_RUN_ATTEMPT","RUN_STATUS"]}))' > latest-visual-run.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add latest-visual-run.json
+          git diff --cached --quiet || git commit -m "Update visual test pointer"
+          git push origin "HEAD:refs/heads/$branch"
