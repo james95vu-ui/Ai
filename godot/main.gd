@@ -61,13 +61,20 @@ var weekly_taps = 0
 var week_key = 0
 var weekly_claimed = false
 var selected_map_city = ""
+var combo = 0
+var last_tap_ms = 0
+var combo_label: Label
+var income_label: Label
+var building_income = 0
+var milestones: Array = []
+var volume = 65
 const PALETTES = [Color("#123e31"),Color("#243e63"),Color("#53302e")]
 const ACCENTS = [Color("#eac477"),Color("#a8d7ff"),Color("#f4bd9b")]
 
 func _ready():
 	load_game()
 	var offline_seconds = clampi(int(Time.get_unix_time_from_system())-last_saved,0,3600) if last_saved > 0 else 0
-	var offline_reward = offline_seconds*managers*5*manager_level
+	var offline_reward = offline_seconds*passive_income()
 	coins += offline_reward
 	save_game()
 	var bg = TextureRect.new()
@@ -116,7 +123,7 @@ func _ready():
 	add_child(audio)
 	if ResourceLoader.exists("res://music.ogg"):
 		audio.stream = load("res://music.ogg")
-		audio.volume_db = -22
+		audio.volume_db = linear_to_db(maxf(0.001,volume/100.0))-15
 		audio.finished.connect(audio.play)
 		if music_on:
 			audio.play()
@@ -166,7 +173,7 @@ func button(t: String, action: Callable, h: int = 70, sz: int = 25) -> Button:
 
 func card(t: String, detail: String) -> VBoxContainer:
 	var p = PanelContainer.new()
-	p.add_theme_stylebox_override("panel",style(Color(0.025,0.10,0.09,0.94)))
+	p.add_theme_stylebox_override("panel",style(Color(PALETTES[theme_index].r*0.35,PALETTES[theme_index].g*0.35,PALETTES[theme_index].b*0.35,0.94)))
 	body.add_child(p)
 	var v = VBoxContainer.new()
 	p.add_child(v)
@@ -183,6 +190,8 @@ func clear():
 	stage_label = null
 	tap_count_label = null
 	boost_label = null
+	combo_label = null
+	income_label = null
 	if is_instance_valid(scroll_view):
 		scroll_view.scroll_vertical = 0
 	energy_label = null
@@ -277,7 +286,10 @@ func tap_page():
 	ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	tap_count_label = label("",22,GOLD)
 	body.add_child(tap_count_label)
-	body.add_child(label("Доход в секунду: +%d" % (managers*5*manager_level),26,GOLD))
+	combo_label = label("",22,GOLD)
+	body.add_child(combo_label)
+	income_label = label("",26,GOLD)
+	body.add_child(income_label)
 	body.add_child(button("Улучшить нажатие • %d монет" % (power*100),buy.bind("power")))
 	var row = HBoxContainer.new()
 	body.add_child(row)
@@ -303,6 +315,9 @@ func make_click() -> AudioStreamWAV:
 		bytes.encode_s16(i*2,sample)
 	stream.data = bytes
 	return stream
+
+func passive_income() -> int:
+	return managers*5*manager_level+building_income
 
 func stage_goal() -> int:
 	return stage*stage*2500
@@ -337,8 +352,22 @@ func city_page():
 	card(city,"Этап %d / 20 • %s" % [stage,STAGES[stage-1]])
 	body.add_child(button("Вложить 500 монет в город",invest))
 	body.add_child(button("Объекты строительства",building_page))
+	card("Доход недвижимости","+%d монет/с • объектов: %d / 100" % [building_income,buildings.size()])
+	for milestone in [5,10,15,20]:
+		var reward_card = card("Награда этапа %d" % milestone,"%d монет" % (milestone*1000))
+		var reward_button = button("Получено" if milestone in milestones else "Забрать",claim_milestone.bind(milestone))
+		reward_button.disabled = stage < milestone or milestone in milestones
+		reward_card.add_child(reward_button)
 	for k in range(20):
 		card("%02d • %s" % [k+1,STAGES[k]],"Завершено" if k+1 < stage else ("Текущий этап" if k+1 == stage else "Закрыто"))
+
+func claim_milestone(goal: int):
+	if stage < goal or goal in milestones or goal not in [5,10,15,20]:
+		return
+	milestones.append(goal)
+	coins += goal*1000
+	save_game()
+	show_screen(1)
 
 func building_page():
 	clear()
@@ -352,7 +381,7 @@ func building_page():
 	for i in range(building_group*10,building_group*10+10):
 		var key = str(i)
 		var lv = int(buildings.get(key,0))
-		var v = card(types[i%10]+" №"+str(i/10+1),"Уровень %d / 10" % lv)
+		var v = card(types[i%10]+" №"+str(i/10+1),"Уровень %d / 10 • доход +%d/с" % [lv,lv])
 		var b = button("Строить • %d монет" % ((lv+1)*250),build_object.bind(key),60,22)
 		b.disabled = lv >= 10
 		v.add_child(b)
@@ -372,11 +401,14 @@ func build_object(key: String):
 	coins -= cost
 	daily_spent += cost
 	buildings[key] = lv+1
+	building_income += 1
 	daily_builds += 1
 	contribution += cost
 	advance()
 	save_game()
+	var scroll_position = scroll_view.scroll_vertical
 	building_page()
+	scroll_view.set_deferred("scroll_vertical",scroll_position)
 
 func map_page():
 	if ResourceLoader.exists("res://map.webp"):
@@ -438,6 +470,13 @@ func ranking_page():
 	card("Онлайн-рейтинг","Сервер пока не подключён. Другие результаты не подменяются вымышленными данными.")
 
 func settings_page():
+	var volume_card = card("Громкость музыки","")
+	var slider = HSlider.new()
+	slider.max_value = 100
+	slider.value = volume
+	slider.custom_minimum_size.y = 48
+	slider.value_changed.connect(change_volume)
+	volume_card.add_child(slider)
 	body.add_child(button("Вибрация: "+("ВКЛ" if vibration else "ВЫКЛ"),toggle_vibration))
 	card("Оформление","Выберите цветовую тему")
 	for i in range(3):
@@ -523,7 +562,12 @@ func tap():
 		Input.vibrate_handheld(12)
 	if sound_on:
 		click_audio.play()
-	var earned = power*2 if int(Time.get_unix_time_from_system()) < boost_until else power
+	var now_ms = Time.get_ticks_msec()
+	combo = mini(50,combo+1) if now_ms-last_tap_ms < 700 else 1
+	last_tap_ms = now_ms
+	var earned = power+int(power*combo/100.0)
+	if int(Time.get_unix_time_from_system()) < boost_until:
+		earned *= 2
 	coins += earned
 	taps += 1
 	daily_taps += 1
@@ -640,6 +684,10 @@ func check_day():
 		daily_builds = 0
 		claimed.clear()
 
+func change_volume(value: float):
+	volume = int(value)
+	audio.volume_db = linear_to_db(maxf(0.001,volume/100.0))-15
+
 func toggle_vibration():
 	vibration = not vibration
 	save_game()
@@ -671,6 +719,12 @@ func refresh():
 		stage_meter.value = 100.0 if stage == 20 else clampf(100.0*(contribution-(stage-1)*(stage-1)*2500)/float(stage_goal()-(stage-1)*(stage-1)*2500),0,100)
 	if is_instance_valid(tap_count_label):
 		tap_count_label.text = "Нажатий: %d • Вклад: %d" % [taps,contribution]
+	if Time.get_ticks_msec()-last_tap_ms >= 700:
+		combo = 0
+	if is_instance_valid(combo_label):
+		combo_label.text = "Комбо: %d / 50 • бонус до 50%%" % combo
+	if is_instance_valid(income_label):
+		income_label.text = "Доход в секунду: +%d" % passive_income()
 	if is_instance_valid(boost_label):
 		var remaining = maxi(0,boost_until-int(Time.get_unix_time_from_system()))
 		boost_label.text = "Двойной доход: %d сек" % remaining if remaining > 0 else "Ускоритель не активен"
@@ -685,7 +739,7 @@ func _process(delta):
 	if passive >= 1:
 		var seconds = int(passive)
 		passive -= seconds
-		coins += managers*5*manager_level*seconds
+		coins += passive_income()*seconds
 	elapsed += delta
 	if elapsed >= 5:
 		elapsed = 0
@@ -706,7 +760,7 @@ func save_game():
 		return
 	var f = FileAccess.open("user://native_v2.json",FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"city":city,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"achievements":achievements,"boost_until":boost_until,"theme_index":theme_index,"nickname":nickname,"manager_level":manager_level,"old_nickname":old_nickname,"renamed_at":renamed_at,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system())}))
+		f.store_string(JSON.stringify({"city":city,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"achievements":achievements,"boost_until":boost_until,"theme_index":theme_index,"nickname":nickname,"manager_level":manager_level,"milestones":milestones,"volume":volume,"old_nickname":old_nickname,"renamed_at":renamed_at,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system())}))
 
 func load_game():
 	if not FileAccess.file_exists("user://native_v2.json"):
@@ -732,6 +786,11 @@ func load_game():
 	music_on = bool(d.get("music",true))
 	sound_on = bool(d.get("sound",true))
 	buildings = d.get("buildings",{})
+	building_income = 0
+	for value in buildings.values():
+		building_income += clampi(int(value),0,10)
+	milestones = d.get("milestones",[])
+	volume = clampi(int(d.get("volume",65)),0,100)
 	achievements = d.get("achievements",[])
 	boost_until = int(d.get("boost_until",0))
 	last_saved = int(d.get("last_saved",0))
