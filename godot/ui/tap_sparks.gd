@@ -2,6 +2,8 @@ extends Control
 
 # Fixed-size particle pool. One CanvasItem, no new scene nodes per tap.
 const LIMIT = 24
+const Cosmetics = preload("res://ui/cosmetics.gd")
+var variant = "classic"
 var sparks: Array[Vector4] = []
 var ages: Array[float] = []
 var pulse = 0.0
@@ -15,7 +17,7 @@ func burst(critical: bool):
 	if not is_inside_tree():
 		return
 	pulse = 1.0
-	var count = 8 if critical else 5
+	var count = (8 if critical else 5) + (5 if variant == "sunburst" else 0)
 	for i in range(count):
 		if sparks.size() >= LIMIT:
 			sparks.pop_front()
@@ -44,11 +46,18 @@ func _draw():
 		return
 	var center = size*0.5
 	var radius = minf(size.x,size.y)*0.43
+	var tint: Color = Cosmetics.ITEMS[variant].color
 	if pulse > 0.0:
-		draw_arc(center,radius*(1.0+(1.0-pulse)*0.12),0.0,TAU,48,Color(1.0,0.82,0.4,pulse*0.65),2.5,true)
+		draw_arc(center,radius*(1.0+(1.0-pulse)*0.12),0.0,TAU,48,Color(tint,pulse*0.65),2.5,true)
 	for i in range(sparks.size()):
 		var p = sparks[i]
 		var t = ages[i]/0.48
 		var point = center+Vector2(p.x,p.y)*radius*(0.83+t*p.z)
 		var alpha = (1.0-t)*(1.0-t)
-		draw_circle(point,p.w*(1.0-t*0.5),Color(1.0,0.83,0.43,alpha))
+		if variant == "comet":
+			draw_line(point-Vector2(p.x,p.y)*radius*t*0.23,point,Color(tint,alpha),p.w,true)
+		elif variant == "sunburst":
+			draw_line(point-Vector2(p.w,0),point+Vector2(p.w,0),Color(tint,alpha),2,true)
+			draw_line(point-Vector2(0,p.w),point+Vector2(0,p.w),Color(tint,alpha),2,true)
+		else:
+			draw_circle(point,p.w*(1.0-t*0.5),Color(tint,alpha))

@@ -30,6 +30,7 @@ func snapshot(_args: Array) -> void:
 			button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size
 		).x + padding <= button.size.x
 		navigation.append(rect)
+	var store_buttons: Dictionary = {}
 	var capacity_button: Button
 	var back_button: Button
 	for button in game.body.find_children("*", "Button", true, false):
@@ -37,6 +38,11 @@ func snapshot(_args: Array) -> void:
 			capacity_button = button
 		elif button.text == "Назад":
 			back_button = button
+		var name := str(button.name)
+		if name == "CosmeticsShop" or name.begins_with("Cosmetic"):
+			var button_rect := bounds(button)
+			button_rect.disabled = button.disabled
+			store_buttons[name] = button_rect
 	var shortcuts: Dictionary = {}
 	if is_instance_valid(reference):
 		for button in reference.find_children("*","Button",true,false):
@@ -52,6 +58,9 @@ func snapshot(_args: Array) -> void:
 	var selected: String = game.selected_building
 	JavaScriptBridge.get_interface("window").vozPreviewState = JSON.stringify({
 		"tab": game.current,
+		"cosmetics": game.equipped_cosmetics,
+		"storeButtons": store_buttons,
+		"economy": [game.stage,game.contribution,game.power,game.capacity,game.regen,game.passive_income(),game.daily_spent,game.critical_level],
 		"labels": labels,
 		"shortcuts": shortcuts,
 		"power": game.power,

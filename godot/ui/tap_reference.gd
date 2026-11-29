@@ -1,7 +1,7 @@
 extends Control
 
 const ART = preload("res://assets/ui/tap_reference.webp")
-const PROFILE = preload("res://ui/character_avatars.gd")
+const COSMETICS = preload("res://ui/cosmetics.gd")
 const TAP_SPARKS = preload("res://ui/tap_sparks.gd")
 const ART_SIZE = Vector2(604,1223)
 
@@ -27,7 +27,6 @@ var upgrade_button: Button
 var energy_level: Label
 var dock_income: Label
 var managers_value: Label
-var avatar: TextureRect
 var build_title: Label
 var build_status: Label
 var build_meter: ProgressBar
@@ -53,14 +52,12 @@ func configure(host: Control):
 	var portrait_frame = Panel.new()
 	var frame_style = StyleBoxFlat.new()
 	frame_style.bg_color = Color("#10241e")
-	frame_style.border_color = Color("#ddba70")
-	frame_style.set_border_width_all(2)
 	frame_style.set_corner_radius_all(10)
 	portrait_frame.add_theme_stylebox_override("panel",frame_style)
 	place(portrait_frame,Rect2(12,0,105,79))
-	avatar = PROFILE.view(game.avatar_id,str(game.online_client.user_id),73)
-	place(avatar,Rect2(28,3,73,73))
+	place(game.cosmetic_portrait(79),Rect2(17,0,98,79))
 	player_name = caption(Rect2(126,2,184,34),23,"#ffffff",HORIZONTAL_ALIGNMENT_LEFT)
+	COSMETICS.style_name(player_name,game.equipped_cosmetics.name)
 	city_name = caption(Rect2(127,38,186,27),20,"#eedaaa",HORIZONTAL_ALIGNMENT_LEFT)
 	player_level = caption(Rect2(36,76,65,22),18,"#f5ce7a")
 	hit(Rect2(9,0,308,100),"Профиль",game.open_profile.bind(3))
@@ -93,6 +90,7 @@ func configure(host: Control):
 	game.tap_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	game.tap_btn.gui_input.connect(game.remember_tap_position)
 	var sparks = TAP_SPARKS.new()
+	sparks.variant = game.equipped_cosmetics.tap
 	game.tap_btn.add_child(sparks)
 	sparks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	game.tap_sparks = sparks

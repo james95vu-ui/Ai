@@ -7,6 +7,10 @@ const VoiceSession = preload("res://online/voice_session.gd")
 const VoiceControls = preload("res://ui/city_voice_controls.gd")
 var voice_session: Node
 var medallion_texture: Texture2D
+const Cosmetics = preload("res://ui/cosmetics.gd")
+const TapSparks = preload("res://ui/tap_sparks.gd")
+var owned_cosmetics: Dictionary = {}
+var equipped_cosmetics: Dictionary = Cosmetics.DEFAULTS.duplicate()
 const TapReference = preload("res://ui/tap_reference.gd")
 const BUILDING_TYPES = ["Жилой дом","Школа","Парк","Больница","Дорога","Мечеть","Магазин","Стадион","Мост","Деловой центр"]
 const BUILDING_PAYMENT = 100
@@ -1870,8 +1874,11 @@ func profile_page():
 	var stack = VBoxContainer.new()
 	stack.add_theme_constant_override("separation",7)
 	shell.add_child(stack)
-	stack.add_child(Characters.view(avatar_id,str(online_client.user_id),144))
-	stack.add_child(label(nickname if nickname != "" else "Игрок",29,GOLD))
+	stack.add_child(cosmetic_portrait(148))
+	var name_label = label(nickname if nickname != "" else "Игрок",29,GOLD)
+	if equipped_cosmetics.name != Cosmetics.DEFAULTS.name:
+		Cosmetics.style_name(name_label,equipped_cosmetics.name)
+	stack.add_child(name_label)
 	stack.add_child(label(city+" • Уровень "+str(player_level()),21))
 	stack.add_child(label("Возраст персонажа: "+Characters.age_text(avatar_id),18))
 	var progress = ProgressBar.new()
@@ -1888,6 +1895,9 @@ func profile_page():
 	stack.add_child(label("До следующего уровня: "+format_number(maxi(0,next_goal-taps))+" нажатий",17))
 	if old_nickname != "" and int(Time.get_unix_time_from_system())-renamed_at < 259200:
 		card("Старое имя",old_nickname)
+	var shop = game_button("Магазин оформления","gift",cosmetics_page,76,21,true)
+	shop.name = "CosmeticsShop"
+	body.add_child(shop)
 	var stats = GridContainer.new()
 	stats.columns = 2
 	stats.add_theme_constant_override("h_separation",8)
@@ -1901,6 +1911,113 @@ func profile_page():
 	body.add_child(game_button("Изменить имя","person",rename_page,76,21))
 	body.add_child(game_button("Подробная статистика","trophy",statistics_page,76,21))
 	body.add_child(button("Назад",show_screen.bind(profile_return_tab)))
+
+func cosmetic_portrait(diameter: int, frame_id: String = "") -> Control:
+	var selected = equipped_cosmetics.frame if frame_id.is_empty() else frame_id
+	return Cosmetics.portrait(Characters.view(avatar_id,str(online_client.user_id),0),diameter,selected,effects_enabled)
+
+func cosmetics_page(group: String = "frame"):
+	clear()
+	card("Магазин оформления","Личные монеты: "+format_number(coins))
+	var tabs = HBoxContainer.new()
+	tabs.add_theme_constant_override("separation",6)
+	body.add_child(tabs)
+	for key in Cosmetics.GROUPS:
+		var tab = game_button(Cosmetics.GROUPS[key],"gift",cosmetics_page.bind(key),58,19,key == group)
+		tab.name = "CosmeticGroup_"+key
+		tabs.add_child(tab)
+	for id in Cosmetics.ITEMS:
+		var item: Dictionary = Cosmetics.ITEMS[id]
+		if item.group != group:
+			continue
+		var shell = PanelContainer.new()
+		shell.add_theme_stylebox_override("panel",ChatArt.surface("bubble"))
+		body.add_child(shell)
+		var row = HBoxContainer.new()
+		row.add_theme_constant_override("separation",12)
+		shell.add_child(row)
+		if group == "frame":
+			row.add_child(cosmetic_portrait(94,id))
+		elif group == "tap":
+			var effect = TapSparks.new()
+			effect.variant = id
+			effect.custom_minimum_size = Vector2(94,94)
+			row.add_child(effect)
+			if effects_enabled:
+				effect.burst(false)
+				var timer = Timer.new()
+				timer.wait_time = 1.15
+				timer.autostart = true
+				timer.timeout.connect(effect.burst.bind(false))
+				effect.add_child(timer)
+		else:
+			var sample = label("Аа",33,item.color)
+			sample.custom_minimum_size.x = 94
+			Cosmetics.style_name(sample,id)
+			row.add_child(sample)
+		var content = VBoxContainer.new()
+		content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(content)
+		var title = label(item.title,25)
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		content.add_child(title)
+		var detail = label(item.detail,19,GOLD)
+		detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		content.add_child(detail)
+		var equipped = equipped_cosmetics[group] == id
+		var owned = item.price == 0 or owned_cosmetics.has(id)
+		var text = "Выбрано" if equipped else ("Применить" if owned else "Купить • %s монет" % format_number(item.price))
+		var action = button(text,equip_cosmetic.bind(id),50,20)
+		action.name = "Cosmetic_"+id
+		action.disabled = equipped or (not owned and coins < item.price)
+		if theme_index == 0:
+			ChatArt.decorate(action,"gold" if not action.disabled else "dark")
+		content.add_child(action)
+	body.add_child(button("Назад",profile_page))
+
+func equip_cosmetic(id: String):
+	if not game_unlocked or transfer_busy or not Cosmetics.ITEMS.has(id):
+		return
+	var item: Dictionary = Cosmetics.ITEMS[id]
+	var previous: String = equipped_cosmetics[item.group]
+	if previous == id:
+		return
+	var price: int = 0 if owned_cosmetics.has(id) else item.price
+	if coins < price:
+		notify("Недостаточно личных монет")
+		return
+	coins -= price
+	total_spent += price
+	if price > 0:
+		owned_cosmetics[id] = true
+	equipped_cosmetics[item.group] = id
+	if not save_game() and (not VisualPreview.active() or not SAVE_FILE.is_empty()):
+		coins += price
+		total_spent -= price
+		if price > 0:
+			owned_cosmetics.erase(id)
+		equipped_cosmetics[item.group] = previous
+		notify("Не удалось сохранить покупку")
+		return
+	if price > 0:
+		notify("Покупка сохранена")
+	cosmetics_page(item.group)
+	refresh()
+
+func load_cosmetics(data: Dictionary):
+	owned_cosmetics.clear()
+	equipped_cosmetics = Cosmetics.DEFAULTS.duplicate()
+	var owned = data.get("owned_cosmetics",[])
+	if owned is Array:
+		for id in owned:
+			if id is String and Cosmetics.ITEMS.has(id) and Cosmetics.ITEMS[id].price > 0:
+				owned_cosmetics[id] = true
+	var equipped = data.get("equipped_cosmetics",{})
+	if equipped is Dictionary:
+		for group in Cosmetics.DEFAULTS:
+			var id = equipped.get(group,"")
+			if owned_cosmetics.has(id) and Cosmetics.ITEMS[id].group == group:
+				equipped_cosmetics[group] = id
 
 func profile_stat(parent: Control, title: String, value: String, icon_name: String):
 	var shell = PanelContainer.new()
@@ -2051,7 +2168,8 @@ func remember_tap_position(event: InputEvent):
 func spawn_tap_reward(earned: int, critical: bool):
 	if not is_instance_valid(tap_btn):
 		return
-	var floating = label(("+%d" % earned), 44 if critical else 36, Color("#fff1a0") if critical else Color("#ffdb62"))
+	var reward_color: Color = Cosmetics.ITEMS[equipped_cosmetics.tap].color
+	var floating = label(("+%d" % earned), 44 if critical else 36, reward_color.lightened(0.3) if critical else reward_color)
 	floating.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	floating.autowrap_mode = TextServer.AUTOWRAP_OFF
 	floating.add_theme_constant_override("outline_size", 7)
@@ -2529,22 +2647,27 @@ func perform_transfer(target: String):
 	refresh_server_city()
 	notify("Вы переехали в "+city)
 
-func save_game():
+func save_game() -> bool:
 	if not game_unlocked or wizard_active or SAVE_FILE == "" or city == "":
-		return
+		return false
 	var f = FileAccess.open(SAVE_TEMP,FileAccess.WRITE)
 	if f == null:
-		return
-	f.store_string(JSON.stringify({"city":city,"city_archive":city_archive,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"building_funds":building_funds,"selected_building":selected_building,"achievements":achievements,"boost_until":boost_until,"theme_index":theme_index,"nickname":nickname,"avatar_id":avatar_id,"manager_level":manager_level,"milestones":milestones,"volume":volume,"total_earned":total_earned,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system()),"effects_enabled":effects_enabled}))
+		return false
+	f.store_string(JSON.stringify({"city":city,"city_archive":city_archive,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"building_funds":building_funds,"selected_building":selected_building,"achievements":achievements,"boost_until":boost_until,"theme_index":theme_index,"nickname":nickname,"avatar_id":avatar_id,"manager_level":manager_level,"milestones":milestones,"volume":volume,"total_earned":total_earned,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system()),"effects_enabled":effects_enabled,"owned_cosmetics":owned_cosmetics.keys(),"equipped_cosmetics":equipped_cosmetics}))
 	f.flush()
+	var write_error = f.get_error()
 	f.close()
+	if write_error != OK:
+		return false
 	if FileAccess.file_exists(SAVE_FILE):
 		var existing = read_save(SAVE_FILE)
 		if not existing.is_empty():
 			if DirAccess.copy_absolute(ProjectSettings.globalize_path(SAVE_FILE),ProjectSettings.globalize_path(SAVE_BACKUP)) != OK:
-				return
+				return false
 	if DirAccess.rename_absolute(ProjectSettings.globalize_path(SAVE_TEMP),ProjectSettings.globalize_path(SAVE_FILE)) != OK:
 		push_warning("Could not replace save file")
+		return false
+	return true
 
 func load_building_selection(data: Dictionary):
 	var saved_funds = data.get("building_funds",{})
@@ -2572,6 +2695,7 @@ func load_game():
 	city = str(d.get("city",""))
 	var archive = d.get("city_archive",{})
 	city_archive = archive if archive is Dictionary else {}
+	load_cosmetics(d)
 	coins = maxi(0,int(d.get("coins",0)))
 	taps = int(d.get("taps",0))
 	contribution = int(d.get("contribution",0))

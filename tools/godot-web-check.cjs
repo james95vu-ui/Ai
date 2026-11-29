@@ -98,6 +98,38 @@ async function checkTapperShortcuts(page) {
   return routes.length + 1;
 }
 
+async function checkCosmetics(page) {
+  await openTapper(page);
+  await click(page, (await snapshot(page)).shortcuts['Профиль'][0], 'Профиль');
+  await waitFor(page, state => state.storeButtons.CosmeticsShop?.width > 0);
+  await click(page, (await snapshot(page)).storeButtons.CosmeticsShop, 'Магазин оформления');
+  await expectHeading(page, 'Магазин оформления');
+  const before = await snapshot(page);
+  assert.equal(before.cosmetics.frame, 'emerald');
+  await click(page, before.storeButtons.Cosmetic_ruby, 'Купить рубиновую рамку');
+  await waitFor(page, state => state.cosmetics.frame === 'ruby');
+  const bought = await snapshot(page);
+  assert.equal(bought.coins, before.coins - 2500);
+  assert.deepEqual(bought.economy, before.economy, 'Frame changed gameplay or quest progress');
+  await click(page, bought.storeButtons.Cosmetic_emerald, 'Применить бесплатную рамку');
+  await waitFor(page, state => state.cosmetics.frame === 'emerald');
+  await click(page, (await snapshot(page)).storeButtons.Cosmetic_ruby, 'Снова применить купленную рамку');
+  await waitFor(page, state => state.cosmetics.frame === 'ruby');
+  assert.equal((await snapshot(page)).coins, bought.coins, 'Equipping a purchase charged twice');
+  await click(page, (await snapshot(page)).storeButtons.CosmeticGroup_tap, 'Эффекты');
+  await waitFor(page, state => state.storeButtons.Cosmetic_comet?.width > 0);
+  await click(page, (await snapshot(page)).storeButtons.Cosmetic_comet, 'Купить эффект');
+  await waitFor(page, state => state.cosmetics.tap === 'comet');
+  const effect = await snapshot(page);
+  assert.equal(effect.coins, bought.coins - 4000);
+  assert.deepEqual(effect.economy, before.economy, 'Effect changed gameplay or quest progress');
+  await click(page, effect.storeButtons.CosmeticGroup_name, 'Имя');
+  await waitFor(page, state => state.storeButtons.Cosmetic_gold_name?.width > 0);
+  assert.ok((await snapshot(page)).storeButtons.Cosmetic_gold_name.disabled, 'Shop allowed buying without enough coins');
+  await click(page, (await snapshot(page)).storeButtons.CosmeticGroup_frame, 'Рамки');
+  await waitFor(page, state => state.storeButtons.Cosmetic_ruby?.disabled === true);
+}
+
 async function capture(page, path) {
   // Let Godot finish layout and the existing screen fade before capturing.
   await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 230)));
@@ -162,6 +194,10 @@ async function check(browser, viewport) {
       result.screens.push({ tab: name, path, sampledColors: await capture(page, path) });
     }
     result.tapperShortcuts = await checkTapperShortcuts(page);
+    await checkCosmetics(page);
+    const shopPath = join(output, prefix + '-cosmetics.png');
+    result.screens.push({ tab: 'cosmetics', path: shopPath, sampledColors: await capture(page, shopPath) });
+    await openTapper(page);
     await click(page, (await snapshot(page)).navigation[1], 'Город');
     await waitFor(page, state => state.picker.width > 0);
     await click(page, (await snapshot(page)).picker, 'Выбрать стройку');
