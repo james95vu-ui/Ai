@@ -366,6 +366,16 @@
     await chat(values.message);
     get('chat-form').reset();
   });
+  function refreshVisibleChat(){
+    const panel=get('social-chat');
+    const screen=panel?.closest('[data-screen]');
+    if(busy||active!=='chat'||document.hidden||!panel||panel.hidden||screen?.hidden||!session)return;
+    run(()=>chat());
+  }
+  setInterval(refreshVisibleChat,4000);
+  document.addEventListener('visibilitychange',refreshVisibleChat);
+  window.addEventListener('game:auth-changed',refreshVisibleChat);
+  document.querySelector('.game-nav')?.addEventListener('click',()=>setTimeout(refreshVisibleChat,0));
   if (session) run(refresh);
   window.addEventListener('online',()=>{if(session || localStorage.getItem('chr_player_name_v1')) window.gameEnsureSession().then(()=>run(refresh)).catch(e=>{status.textContent=e.message})});
 })();
