@@ -87,6 +87,12 @@ var background_pattern: TextureRect
 var glow_clock = 0.0
 var map_marker_layer: Control
 var effects_count = 0
+var paused_at = 0
+var effects_enabled = true
+var header_panel: PanelContainer
+const SAVE_FILE = "user://native_v2.json"
+const SAVE_BACKUP = "user://native_v2.backup.json"
+const SAVE_TEMP = "user://native_v2.tmp.json"
 const PALETTES = [Color("#123e31"),Color("#243e63"),Color("#53302e")]
 const ACCENTS = [Color("#eac477"),Color("#a8d7ff"),Color("#f4bd9b")]
 
@@ -125,6 +131,7 @@ func _ready():
 	root.offset_bottom = -18
 	root.add_theme_constant_override("separation",8)
 	var header = PanelContainer.new()
+	header_panel = header
 	header.add_theme_stylebox_override("panel",ornate_style())
 	root.add_child(header)
 	var header_row = HBoxContainer.new()
@@ -155,12 +162,12 @@ func _ready():
 	root.add_child(scroll)
 	body = VBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation",12)
+	body.add_theme_constant_override("separation",8)
 	scroll.add_child(body)
 	toast = label("",22,GOLD)
 	root.add_child(toast)
 	nav = HBoxContainer.new()
-	nav.add_theme_constant_override("separation",5)
+	nav.add_theme_constant_override("separation",3)
 	nav_shell = PanelContainer.new()
 	nav_shell.add_theme_stylebox_override("panel",style(Color("#061b20f5"),22,1))
 	root.add_child(nav_shell)
@@ -308,14 +315,18 @@ func show_screen(i: int):
 		nav.remove_child(c)
 		c.queue_free()
 	for k in range(7):
-		var b = button(TABS[k] if k != 3 else "",show_screen.bind(k),88,15)
+		var b = button(TABS[k] if k != 3 else "",show_screen.bind(k),78,14)
+		b.clip_text = true
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.size_flags_vertical = Control.SIZE_SHRINK_END
 		b.icon = load("res://nav_%d.svg" % k)
 		b.expand_icon = true
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		b.add_theme_constant_override("icon_max_width",38)
 		if k == 3:
-			b.custom_minimum_size.y = 100
+			b.custom_minimum_size = Vector2(76,92)
+			b.size_flags_stretch_ratio = 1.15
 			b.add_theme_stylebox_override("normal",style(PALETTES[theme_index],48,3))
 		b.custom_minimum_size.x = 0
 		if k == i:
@@ -329,9 +340,11 @@ func show_screen(i: int):
 	background_pattern.modulate.a = 0.07 if i == 3 else 0.22
 	if is_instance_valid(screen_fade):
 		screen_fade.kill()
-	body.modulate.a = 0.70
-	screen_fade = create_tween()
-	screen_fade.tween_property(body,"modulate:a",1.0,0.18)
+	body.modulate.a = 1.0
+	if effects_enabled:
+		body.modulate.a = 0.70
+		screen_fade = create_tween()
+		screen_fade.tween_property(body,"modulate:a",1.0,0.18)
 	if i != 3:
 		var heading = PanelContainer.new()
 		heading.add_theme_stylebox_override("panel",ornate_style())
@@ -366,8 +379,9 @@ func tap_page():
 	stage_meter.add_theme_stylebox_override("background",style(Color("#09191c"),12,1))
 	v.add_child(stage_meter)
 	var scenic_space = Control.new()
-	scenic_space.custom_minimum_size.y = 130
+	scenic_space.custom_minimum_size.y = clampf(size.y*0.095,48,150)
 	body.add_child(scenic_space)
+	var diameter = clampf(size.x*0.41,220,294)
 	var arena = HBoxContainer.new()
 	arena.alignment = BoxContainer.ALIGNMENT_CENTER
 	arena.add_theme_constant_override("separation",6)
@@ -375,16 +389,16 @@ func tap_page():
 	var left = VBoxContainer.new()
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	arena.add_child(left)
-	left.add_child(icon_button("Задания","gift",open_quests.bind(0),92,18))
-	left.add_child(icon_button("Достижения","trophy",open_quests.bind(2),92,18))
-	left.add_child(icon_button("События","calendar",events_page,92,18))
+	left.add_child(icon_button("Задания","gift",open_quests.bind(0),int(diameter/3),16))
+	left.add_child(icon_button("Достижения","trophy",open_quests.bind(2),int(diameter/3),16))
+	left.add_child(icon_button("События","calendar",events_page,int(diameter/3),16))
 	var center = CenterContainer.new()
 	arena.add_child(center)
-	tap_btn = button("",tap,282,34)
+	tap_btn = button("",tap,int(diameter),34)
 	tap_btn.tooltip_text = "Доход за нажатие"
-	tap_btn.custom_minimum_size.x = 282
-	tap_btn.add_theme_stylebox_override("normal",style(Color("#0c2930"),141,4))
-	tap_btn.add_theme_stylebox_override("pressed",style(Color("#6d4c20"),141,5))
+	tap_btn.custom_minimum_size.x = diameter
+	tap_btn.add_theme_stylebox_override("normal",style(Color("#0c2930"),int(diameter/2),4))
+	tap_btn.add_theme_stylebox_override("pressed",style(Color("#6d4c20"),int(diameter/2),5))
 	center.add_child(tap_btn)
 	var ring = TextureRect.new()
 	ring.texture = load("res://tap_ring.svg")
@@ -408,7 +422,8 @@ func tap_page():
 	emblem.set_anchor_and_offset(SIDE_RIGHT,0.78,0)
 	emblem.set_anchor_and_offset(SIDE_TOP,0.19,0)
 	emblem.set_anchor_and_offset(SIDE_BOTTOM,0.57,0)
-	tap_amount = label("+%d" % power,43,GOLD)
+	tap_amount = label("+%d" % power,40,GOLD)
+	tap_amount.autowrap_mode = TextServer.AUTOWRAP_OFF
 	tap_amount.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tap_amount.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	tap_amount.add_theme_color_override("font_shadow_color",Color("#62441b"))
@@ -421,9 +436,9 @@ func tap_page():
 	var right = VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	arena.add_child(right)
-	right.add_child(icon_button("Энергия","energy",energy_page,92,18))
-	right.add_child(icon_button("Улучшения","coin",critical_page,92,18))
-	right.add_child(icon_button("Менеджеры","person",manager_page,92,18))
+	right.add_child(icon_button("Энергия","energy",energy_page,int(diameter/3),16))
+	right.add_child(icon_button("Улучшения","coin",critical_page,int(diameter/3),16))
+	right.add_child(icon_button("Менеджеры","person",manager_page,int(diameter/3),16))
 	energy_label = label("",22,GOLD)
 	body.add_child(energy_label)
 	meter = ProgressBar.new()
@@ -437,7 +452,9 @@ func tap_page():
 	body.add_child(combo_label)
 	income_label = label("",25,GOLD)
 	body.add_child(income_label)
-	var upgrade = button("Улучшить нажатие • %d монет" % (power*100),buy.bind("power"),76,24)
+	var upgrade = icon_button("Улучшить нажатие • "+format_number(power*100),"coin",buy.bind("power"),72,22)
+	upgrade.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	upgrade.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 	upgrade.add_theme_stylebox_override("normal",style(Color("#17623b"),16,2))
 	body.add_child(upgrade)
 	var row = HBoxContainer.new()
@@ -852,6 +869,7 @@ func settings_page():
 	setting_toggle("Музыка",music_on,toggle_music)
 	setting_toggle("Звуки",sound_on,toggle_sound)
 	setting_toggle("Вибрация",vibration,toggle_vibration)
+	setting_toggle("Анимации",effects_enabled,toggle_effects)
 	var volume_card = card("Громкость музыки","")
 	var slider = HSlider.new()
 	slider.max_value = 100
@@ -876,10 +894,16 @@ func about_page():
 	body.add_child(button("Назад",show_screen.bind(5)))
 
 
+func toggle_effects():
+	effects_enabled = not effects_enabled
+	save_game()
+	show_screen(5)
+
 func change_theme(i: int):
 	theme_index = i
 	if is_instance_valid(shade_layer):
 		shade_layer.color = Color(PALETTES[i].r*0.25,PALETTES[i].g*0.25,PALETTES[i].b*0.25,0.65)
+	header_panel.add_theme_stylebox_override("panel",ornate_style())
 	hud.add_theme_color_override("font_color",ACCENTS[i])
 	toast.add_theme_color_override("font_color",ACCENTS[i])
 	save_game()
@@ -1010,7 +1034,7 @@ func tap():
 	weekly_taps += 1
 	contribution += earned
 	advance()
-	if is_instance_valid(tap_btn):
+	if effects_enabled and is_instance_valid(tap_btn):
 		tap_btn.pivot_offset = tap_btn.size/2
 		if is_instance_valid(tap_motion):
 			tap_motion.kill()
@@ -1191,9 +1215,11 @@ func refresh():
 		energy_label.text = "Энергия  %d / %d" % [int(energy),capacity]
 
 func _process(delta):
+	if paused_at > 0:
+		return
 	glow_clock += delta
 	if is_instance_valid(glow_layer):
-		glow_layer.modulate.a = 0.55+0.35*sin(glow_clock*2.7)
+		glow_layer.modulate.a = 0.55+0.35*sin(glow_clock*2.7) if effects_enabled else 0.65
 	energy = minf(capacity,energy+delta*regen)
 	passive += delta
 	if passive >= 1:
@@ -1213,31 +1239,68 @@ func _process(delta):
 		refresh()
 
 func _notification(what):
-	if what == NOTIFICATION_APPLICATION_PAUSED:
+	if what == NOTIFICATION_APPLICATION_PAUSED and is_instance_valid(hud):
+		paused_at = Time.get_ticks_msec()
 		save_game()
+		if is_instance_valid(audio):
+			audio.stream_paused = true
+	elif what == NOTIFICATION_APPLICATION_RESUMED and paused_at > 0 and is_instance_valid(hud):
+		var seconds = clampi(int((Time.get_ticks_msec()-paused_at)/1000.0),0,3600)
+		paused_at = 0
+		var reward = seconds*passive_income()
+		coins += reward
+		total_earned += reward
+		energy = minf(capacity,energy+seconds*regen)
+		check_day()
+		save_game()
+		if is_instance_valid(audio):
+			audio.stream_paused = false
+		if reward > 0:
+			notify("Офлайн-доход: +"+format_number(reward))
+		refresh()
 
 func save_game():
 	if city == "":
 		return
-	var f = FileAccess.open("user://native_v2.json",FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify({"city":city,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"achievements":achievements,"boost_until":boost_until,"theme_index":theme_index,"nickname":nickname,"manager_level":manager_level,"milestones":milestones,"volume":volume,"total_earned":total_earned,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system())}))
+	var f = FileAccess.open(SAVE_TEMP,FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify({"city":city,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"achievements":achievements,"boost_until":boost_until,"theme_index":theme_index,"nickname":nickname,"manager_level":manager_level,"milestones":milestones,"volume":volume,"total_earned":total_earned,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system()),"effects_enabled":effects_enabled}))
+	f.flush()
+	f.close()
+	if FileAccess.file_exists(SAVE_FILE):
+		var existing = read_save(SAVE_FILE)
+		if not existing.is_empty():
+			if DirAccess.copy_absolute(ProjectSettings.globalize_path(SAVE_FILE),ProjectSettings.globalize_path(SAVE_BACKUP)) != OK:
+				return
+	if DirAccess.rename_absolute(ProjectSettings.globalize_path(SAVE_TEMP),ProjectSettings.globalize_path(SAVE_FILE)) != OK:
+		push_warning("Could not replace save file")
+
+func read_save(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var f = FileAccess.open(path,FileAccess.READ)
+	if f == null:
+		return {}
+	var parsed = JSON.parse_string(f.get_as_text())
+	if parsed is Dictionary and str(parsed.get("city","")) in CITIES:
+		return parsed
+	return {}
 
 func load_game():
-	if not FileAccess.file_exists("user://native_v2.json"):
-		return
-	var f = FileAccess.open("user://native_v2.json",FileAccess.READ)
-	var d = JSON.parse_string(f.get_as_text())
-	if not d is Dictionary:
+	var d = read_save(SAVE_FILE)
+	if d.is_empty():
+		d = read_save(SAVE_BACKUP)
+	if d.is_empty():
 		return
 	city = str(d.get("city",""))
-	coins = int(d.get("coins",0))
+	coins = maxi(0,int(d.get("coins",0)))
 	taps = int(d.get("taps",0))
 	contribution = int(d.get("contribution",0))
-	power = int(d.get("power",1))
-	capacity = int(d.get("capacity",400))
-	energy = float(d.get("energy",capacity))
-	regen = int(d.get("regen",3))
+	power = maxi(1,int(d.get("power",1)))
+	capacity = maxi(400,int(d.get("capacity",400)))
+	energy = clampf(float(d.get("energy",capacity)),0,capacity)
+	regen = maxi(1,int(d.get("regen",3)))
 	managers = int(d.get("managers",0))
 	stage = clampi(int(d.get("stage",1)),1,20)
 	day = str(d.get("day",""))
@@ -1268,6 +1331,7 @@ func load_game():
 	week_key = int(d.get("week_key",0))
 	weekly_claimed = bool(d.get("weekly_claimed",false))
 	vibration = bool(d.get("vibration",true))
+	effects_enabled = bool(d.get("effects_enabled",true))
 	daily_builds = int(d.get("daily_builds",0))
 	daily_reward_day = str(d.get("daily_reward_day",""))
 	check_day()
