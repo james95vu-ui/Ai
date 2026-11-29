@@ -84,6 +84,8 @@ var preview_stage = 0
 var critical_level = 0
 var critical_hits = 0
 var profile_hud: Label
+var profile_detail_hud: Label
+var power_upgrade: Button
 var rank_filter = 0
 var nav_shell: PanelContainer
 var screen_fade: Tween
@@ -153,16 +155,37 @@ func _ready():
 	avatar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	header_row.add_child(avatar)
-	profile_hud = label("",21)
+	var profile_column = VBoxContainer.new()
+	profile_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	profile_column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	profile_column.add_theme_constant_override("separation",1)
+	header_row.add_child(profile_column)
+	profile_hud = label("",22)
 	profile_hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	profile_hud.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	profile_hud.autowrap_mode = TextServer.AUTOWRAP_OFF
 	profile_hud.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	header_row.add_child(profile_hud)
-	hud = label("",25,GOLD)
+	profile_hud.clip_text = true
+	profile_column.add_child(profile_hud)
+	profile_detail_hud = label("",16,GOLD)
+	profile_detail_hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	profile_detail_hud.autowrap_mode = TextServer.AUTOWRAP_OFF
+	profile_detail_hud.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	profile_detail_hud.clip_text = true
+	profile_column.add_child(profile_detail_hud)
+	var wallet = PanelContainer.new()
+	wallet.add_theme_stylebox_override("panel",ChatArt.surface("dark"))
+	wallet.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header_row.add_child(wallet)
+	var wallet_row = HBoxContainer.new()
+	wallet.add_child(wallet_row)
+	wallet_row.add_child(texture_view("res://ui/icons/coin.svg",Vector2(30,30)))
+	hud = label("0",24,GOLD)
 	hud.autowrap_mode = TextServer.AUTOWRAP_OFF
-	header_row.add_child(hud)
+	wallet_row.add_child(hud)
 	var bell = icon_button("","calendar",notifications_page,56,20)
 	bell.custom_minimum_size.x = 56
+	if theme_index == 0:
+		ChatArt.decorate(bell,"dark")
 	bell.size_flags_horizontal = Control.SIZE_SHRINK_END
 	header_row.add_child(bell)
 	var scroll = ScrollContainer.new()
@@ -368,6 +391,7 @@ func clear():
 	tap_btn = null
 	glow_layer = null
 	tap_amount = null
+	power_upgrade = null
 
 func onboard():
 	clear()
@@ -396,7 +420,7 @@ func select_city(n: String):
 func show_screen(i: int):
 	if not game_unlocked:
 		return
-	nav_shell.add_theme_stylebox_override("panel",style(Color("#061b20f5"),22,1))
+	nav_shell.add_theme_stylebox_override("panel",ChatArt.surface("frame") if theme_index == 0 else style(Color("#061b20f5"),22,1))
 	header_panel.add_theme_stylebox_override("panel",ornate_style())
 	current = i
 	clear()
@@ -404,7 +428,7 @@ func show_screen(i: int):
 		nav.remove_child(c)
 		c.queue_free()
 	for k in range(7):
-		var b = button(TABS[k] if k != 3 else "",show_screen.bind(k),78,14)
+		var b = button(TABS[k] if k != 3 else "",show_screen.bind(k),74,14)
 		b.clip_text = true
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.size_flags_vertical = Control.SIZE_SHRINK_END
@@ -413,19 +437,28 @@ func show_screen(i: int):
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		b.add_theme_constant_override("icon_max_width",38)
-		if k == 3:
-			b.custom_minimum_size = Vector2(76,92)
-			b.size_flags_stretch_ratio = 1.15
-			b.add_theme_stylebox_override("normal",style(PALETTES[theme_index],48,3))
 		b.custom_minimum_size.x = 0
-		if k == i:
-			b.add_theme_stylebox_override("normal",style(Color("#715321"),48 if k == 3 else 22,3))
-		if k != i and k != 3:
+		if k == 3:
+			b.custom_minimum_size = Vector2(76,88)
+			b.size_flags_stretch_ratio = 1.22
+			b.icon = load("res://ui/tap_medallion.svg")
+			b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+			b.add_theme_constant_override("icon_max_width",80)
+			for state in ["normal","pressed","hover","focus"]:
+				b.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+			b.tooltip_text = "Тапалка"
+			b.modulate = Color.WHITE if k == i else Color(0.85,0.87,0.82)
+		elif theme_index == 0:
+			ChatArt.decorate(b,"gold" if k == i else "dark")
+		elif k == i:
+			b.add_theme_stylebox_override("normal",style(PALETTES[theme_index].lightened(0.15),18,2))
+		else:
 			b.add_theme_stylebox_override("normal",style(Color("#071b20"),12,0))
 		nav.add_child(b)
 	if i == 1:
 		preview_stage = stage
-	shade_layer.color.a = 0.30 if i == 3 else 0.88
+	city_art.texture = stage_texture(stage) if i == 3 else ChatArt.panorama()
+	shade_layer.color.a = 0.52 if i == 3 else 0.88
 	background_pattern.modulate.a = 0.07 if i == 3 else 0.22
 	if is_instance_valid(screen_fade):
 		screen_fade.kill()
@@ -449,13 +482,28 @@ func show_screen(i: int):
 		6: more_page()
 	refresh()
 
+func game_button(title: String, icon_name: String, action: Callable, height: int, font_size: int, featured: bool = false) -> Button:
+	var b = icon_button(title,icon_name,action,height,font_size)
+	b.clip_text = true
+	b.custom_minimum_size.x = 0
+	if theme_index == 0:
+		ChatArt.decorate(b,"gold" if featured else "dark")
+	else:
+		b.add_theme_stylebox_override("normal",style(PALETTES[theme_index].lightened(0.12 if featured else 0.0),18,2))
+	return b
+
 func tap_page():
 	var stage_shell = PanelContainer.new()
 	stage_shell.add_theme_stylebox_override("panel",ornate_style())
 	body.add_child(stage_shell)
 	var stage_row = HBoxContainer.new()
 	stage_shell.add_child(stage_row)
-	stage_row.add_child(texture_view("res://ui/icons/city.svg",Vector2(82,82)))
+	var stage_preview = TextureRect.new()
+	stage_preview.texture = stage_texture(stage)
+	stage_preview.custom_minimum_size = Vector2(116,76)
+	stage_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	stage_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	stage_row.add_child(stage_preview)
 	var v = VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stage_row.add_child(v)
@@ -467,10 +515,14 @@ func tap_page():
 	stage_meter.add_theme_stylebox_override("fill",style(Color("#36bd72"),12,0))
 	stage_meter.add_theme_stylebox_override("background",style(Color("#09191c"),12,1))
 	v.add_child(stage_meter)
-	var scenic_space = Control.new()
-	scenic_space.custom_minimum_size.y = clampf(size.y*0.095,48,150)
-	body.add_child(scenic_space)
-	var diameter = clampf(size.x*0.41,220,294)
+	var scenic = TextureRect.new()
+	scenic.texture = stage_texture(stage)
+	scenic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	scenic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	scenic.custom_minimum_size.y = clampf(size.y*0.13,110.0,170.0)
+	scenic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(scenic)
+	var diameter = clampf(size.x*0.47,240.0,340.0)
 	var arena = HBoxContainer.new()
 	arena.alignment = BoxContainer.ALIGNMENT_CENTER
 	arena.add_theme_constant_override("separation",6)
@@ -478,19 +530,20 @@ func tap_page():
 	var left = VBoxContainer.new()
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	arena.add_child(left)
-	left.add_child(icon_button("Задания","gift",open_quests.bind(0),int(diameter/3),16))
-	left.add_child(icon_button("Достижения","trophy",open_quests.bind(2),int(diameter/3),16))
-	left.add_child(icon_button("События","calendar",events_page,int(diameter/3),16))
+	left.add_child(game_button("Задания","gift",open_quests.bind(0),int(diameter/3),16))
+	left.add_child(game_button("Достижения","trophy",open_quests.bind(2),int(diameter/3),16))
+	left.add_child(game_button("События","calendar",events_page,int(diameter/3),16))
 	var center = CenterContainer.new()
 	arena.add_child(center)
 	tap_btn = button("",tap,int(diameter),34)
 	tap_btn.tooltip_text = "Доход за нажатие"
 	tap_btn.custom_minimum_size.x = diameter
-	tap_btn.add_theme_stylebox_override("normal",style(Color("#0c2930"),int(diameter/2),4))
-	tap_btn.add_theme_stylebox_override("pressed",style(Color("#6d4c20"),int(diameter/2),5))
+	for state in ["normal","pressed","hover","focus"]:
+		tap_btn.add_theme_stylebox_override(state,StyleBoxEmpty.new())
 	center.add_child(tap_btn)
 	var ring = TextureRect.new()
-	ring.texture = load("res://tap_ring.svg")
+	ring.texture = load("res://ui/tap_medallion.svg")
+	ring.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	ring.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tap_btn.add_child(ring)
@@ -501,17 +554,9 @@ func tap_page():
 	glow_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tap_btn.add_child(glow_layer)
 	glow_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var emblem = TextureRect.new()
-	emblem.texture = load("res://ui/icons/city.svg")
-	emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tap_btn.add_child(emblem)
-	emblem.set_anchor_and_offset(SIDE_LEFT,0.22,0)
-	emblem.set_anchor_and_offset(SIDE_RIGHT,0.78,0)
-	emblem.set_anchor_and_offset(SIDE_TOP,0.19,0)
-	emblem.set_anchor_and_offset(SIDE_BOTTOM,0.57,0)
-	tap_amount = label("+%d" % power,40,GOLD)
+	tap_amount = label("+%d" % power,50,Color("#ffe6a1"))
+	tap_amount.add_theme_constant_override("outline_size",5)
+	tap_amount.add_theme_color_override("font_outline_color",Color("#483018"))
 	tap_amount.autowrap_mode = TextServer.AUTOWRAP_OFF
 	tap_amount.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tap_amount.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -520,7 +565,7 @@ func tap_page():
 	tap_btn.add_child(tap_amount)
 	tap_amount.set_anchor_and_offset(SIDE_LEFT,0.13,0)
 	tap_amount.set_anchor_and_offset(SIDE_RIGHT,0.87,0)
-	tap_amount.set_anchor_and_offset(SIDE_TOP,0.58,0)
+	tap_amount.set_anchor_and_offset(SIDE_TOP,0.59,0)
 	tap_amount.set_anchor_and_offset(SIDE_BOTTOM,0.83,0)
 	tap_feedback = label("",29,Color("#fff0ad"))
 	tap_feedback.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -535,34 +580,43 @@ func tap_page():
 	var right = VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	arena.add_child(right)
-	right.add_child(icon_button("Энергия","energy",energy_page,int(diameter/3),16))
-	right.add_child(icon_button("Улучшения","coin",critical_page,int(diameter/3),16))
-	right.add_child(icon_button("Менеджеры","person",manager_page,int(diameter/3),16))
-	energy_label = label("",22,GOLD)
-	body.add_child(energy_label)
+	right.add_child(game_button("Энергия","energy",energy_page,int(diameter/3),16,true))
+	right.add_child(game_button("Улучшения","coin",critical_page,int(diameter/3),16))
+	right.add_child(game_button("Менеджеры","person",manager_page,int(diameter/3),16))
+	var energy_frame = PanelContainer.new()
+	energy_frame.add_theme_stylebox_override("panel",ChatArt.surface("frame") if theme_index == 0 else ornate_style())
+	body.add_child(energy_frame)
+	var energy_stack = VBoxContainer.new()
+	energy_stack.add_theme_constant_override("separation",3)
+	energy_frame.add_child(energy_stack)
+	energy_label = label("",19,GOLD)
+	energy_stack.add_child(energy_label)
 	meter = ProgressBar.new()
 	meter.max_value = capacity
 	meter.custom_minimum_size.y = 18
 	meter.show_percentage = false
 	meter.add_theme_stylebox_override("fill",style(Color("#35b56b"),9,0))
 	meter.add_theme_stylebox_override("background",style(Color("#102720"),9,1))
-	body.add_child(meter)
-	combo_label = label("",20,GOLD)
-	body.add_child(combo_label)
-	income_label = label("",25,GOLD)
-	body.add_child(income_label)
-	var upgrade = icon_button("Улучшить нажатие • "+format_number(power*100),"coin",buy.bind("power"),72,22)
-	upgrade.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	upgrade.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
-	upgrade.add_theme_stylebox_override("normal",style(Color("#17623b"),16,2))
-	body.add_child(upgrade)
+	energy_stack.add_child(meter)
+	var stats = HBoxContainer.new()
+	energy_stack.add_child(stats)
+	combo_label = label("",16,GOLD)
+	combo_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stats.add_child(combo_label)
+	income_label = label("",18,GOLD)
+	income_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stats.add_child(income_label)
+	power_upgrade = game_button("Улучшить нажатие • "+format_number(power*100),"coin",buy.bind("power"),76,22,true)
+	power_upgrade.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	power_upgrade.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+	body.add_child(power_upgrade)
 	var row = HBoxContainer.new()
 	row.add_theme_constant_override("separation",6)
 	body.add_child(row)
-	row.add_child(icon_button("Энергия","energy",energy_page,88,18))
-	row.add_child(icon_button("Доход","coin",critical_page,88,18))
-	row.add_child(icon_button("Менеджеры","person",manager_page,88,18))
-	row.add_child(icon_button("Бусты","boost",boost_page,88,18))
+	row.add_child(game_button("Энергия","energy",energy_page,80,16))
+	row.add_child(game_button("Доход","coin",critical_page,80,16))
+	row.add_child(game_button("Менеджеры","person",manager_page,80,16))
+	row.add_child(game_button("Бусты","boost",boost_page,80,16))
 	boost_label = label("",20,GOLD)
 	body.add_child(boost_label)
 	tap_count_label = label("",18)
@@ -1383,9 +1437,13 @@ func notify(t: String):
 func refresh():
 	if not is_instance_valid(hud):
 		return
-	hud.text = "◉ "+format_number(coins)
+	hud.text = format_number(coins)
 	if is_instance_valid(profile_hud):
-		profile_hud.text = "%s\n%s • Ур. %d" % [nickname if nickname != "" else "Игрок",city if city != "" else "Выбор города",player_level()]
+		profile_hud.text = nickname if nickname != "" else "Игрок"
+	if is_instance_valid(profile_detail_hud):
+		profile_detail_hud.text = "%s • Ур. %d" % [city if city != "" else "Выбор города",player_level()]
+	if is_instance_valid(power_upgrade):
+		power_upgrade.text = "Улучшить нажатие • "+format_number(power*100)
 	if is_instance_valid(stage_label):
 		stage_label.text = "Этап %d / 20 • %s" % [stage,STAGES[stage-1]]
 	if is_instance_valid(stage_meter):
@@ -1395,9 +1453,9 @@ func refresh():
 	if Time.get_ticks_msec()-last_tap_ms >= 700:
 		combo = 0
 	if is_instance_valid(combo_label):
-		combo_label.text = "Комбо: %d / 50 • бонус до 50%%" % combo
+		combo_label.text = "Комбо ×%d / 50" % combo
 	if is_instance_valid(income_label):
-		income_label.text = "Доход в секунду: +%d" % passive_income()
+		income_label.text = "Доход +%s/с" % format_number(passive_income())
 	if is_instance_valid(tap_amount):
 		var displayed = power+int(power*combo/100.0)
 		if int(Time.get_unix_time_from_system()) < boost_until:
