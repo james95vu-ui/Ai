@@ -27,6 +27,8 @@ var voice_bridge: Object
 var voice_joined = false
 var voice_pending = false
 var voice_mic = false
+var voice_permission_asked = false
+var voice_permission_label: Label
 var voice_status: Label
 var voice_mic_button: Button
 
@@ -587,15 +589,29 @@ func voice_screen():
 	voice_bridge = Engine.get_singleton("CityVoice")
 	voice_status = host.label("Не подключён",20)
 	results.add_child(voice_status)
+	voice_permission_label = host.label("Для разговора разрешите доступ к микрофону. Слушать можно без разрешения.",17)
+	results.add_child(voice_permission_label)
 	add_button("Войти в голосовую комнату",join_voice)
+	add_button("Разрешить доступ к микрофону",request_voice_permission)
 	voice_mic_button = host.button("Включить микрофон",toggle_voice_mic,60,21)
 	voice_mic_button.disabled = true
 	results.add_child(voice_mic_button)
 	add_button("Выйти из комнаты",leave_voice)
 	add_button("Текстовые комнаты",open_room_list)
 
+func request_voice_permission():
+	if is_instance_valid(voice_bridge):
+		voice_permission_asked = true
+		voice_bridge.requestMicPermission()
+
 func join_voice():
-	if voice_joined or voice_pending or not is_instance_valid(voice_bridge) or not begin():
+	if voice_joined or voice_pending or busy or not is_instance_valid(voice_bridge):
+		return
+	if not voice_permission_asked and not bool(voice_bridge.hasMicPermission()):
+		request_voice_permission()
+		status.text = "После выбора разрешения нажмите «Войти» ещё раз."
+		return
+	if not begin():
 		return
 	voice_pending = true
 	var voice_room_id = int(ROOM_IDS.get(str(membership.city_id),0)) + 10
@@ -622,10 +638,12 @@ func _process(_delta):
 	if mode != "voice" or not is_instance_valid(voice_bridge) or not is_instance_valid(voice_status):
 		return
 	var state = str(voice_bridge.getVoiceState())
-	voice_pending = state == "connecting"
+	voice_pending = busy or state == "connecting"
 	voice_joined = state == "connected"
 	voice_mic = voice_joined and bool(voice_bridge.isMicEnabled())
 	voice_status.text = "Подключено • участников "+str(voice_bridge.getParticipantCount()) if voice_joined else ("Подключение…" if voice_pending else ("Ошибка подключения" if state == "error" else "Не подключён"))
+	if is_instance_valid(voice_permission_label):
+		voice_permission_label.text = "Доступ к микрофону разрешён. Микрофон включается отдельно." if bool(voice_bridge.hasMicPermission()) else "Микрофон не разрешён. Можно слушать других участников."
 	if is_instance_valid(voice_mic_button):
 		voice_mic_button.disabled = not voice_joined
 		voice_mic_button.text = "Выключить микрофон" if voice_mic else "Включить микрофон"
