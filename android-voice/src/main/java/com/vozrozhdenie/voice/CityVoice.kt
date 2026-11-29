@@ -76,7 +76,12 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
             val serial = ++generation
             state = "connecting"
             operation = scope.launch {
-                val created = LiveKit.create(context)
+                val created = try {
+                    LiveKit.create(context)
+                } catch (_: Exception) {
+                    if (serial == generation) state = "error"
+                    return@launch
+                }
                 room = created
                 try {
                     created.connect(url, token)
