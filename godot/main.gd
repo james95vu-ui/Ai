@@ -6,10 +6,11 @@ const OnlinePanel = preload("res://online/panel.gd")
 const VoiceSession = preload("res://online/voice_session.gd")
 const VoiceControls = preload("res://ui/city_voice_controls.gd")
 var voice_session: Node
+var medallion_texture: Texture2D
 var quick_voice: PanelContainer
 var quick_voice_city = ""
 var quick_voice_theme = -1
-var tap_voice_page = false
+var chat_shortcut: Button
 var dedicated_voice_page = false
 const ChatArt = preload("res://ui/chat_art.gd")
 const START_ART = preload("res://ui/start_landscape.svg")
@@ -244,6 +245,11 @@ func _ready():
 	hud.autowrap_mode = TextServer.AUTOWRAP_OFF
 	apply_display_font(hud)
 	wallet_row.add_child(hud)
+	chat_shortcut = icon_button("","chat",online_page.bind("chat"),56,20)
+	chat_shortcut.tooltip_text = "Чат города"
+	chat_shortcut.custom_minimum_size.x = 56
+	chat_shortcut.size_flags_horizontal = Control.SIZE_SHRINK_END
+	header_row.add_child(chat_shortcut)
 	var bell = icon_button("","calendar",notifications_page,56,20)
 	bell.custom_minimum_size.x = 56
 	if theme_index == 0:
@@ -261,6 +267,7 @@ func _ready():
 	scroll.add_child(body)
 	toast = label("",22,GOLD)
 	root.add_child(toast)
+	toast.hide()
 	nav = HBoxContainer.new()
 	nav.add_theme_constant_override("separation",3)
 	nav_shell = PanelContainer.new()
@@ -283,6 +290,8 @@ func _ready():
 	if VisualPreview.active():
 		city = "Урус-Мартан"
 		nickname = "Предпросмотр"
+		avatar_id = "m_22_25_1"
+		profile_avatar.texture = Characters.texture(avatar_id)
 		coins = 10000
 		game_unlocked = true
 		show_screen(3)
@@ -550,7 +559,6 @@ func card(t: String, detail: String) -> VBoxContainer:
 
 func clear():
 	server_progress_label = null
-	tap_voice_page = false
 	dedicated_voice_page = false
 	if is_instance_valid(tap_motion):
 		tap_motion.kill()
@@ -970,7 +978,7 @@ func show_screen(i: int):
 			b.tooltip_text = "Тапалка"
 			b.modulate = Color.WHITE if k == i else Color(0.85,0.87,0.82)
 		elif theme_index == 0:
-			b.add_theme_stylebox_override("normal",style(Color("#164b36") if k == i else Color("#092b22"),12,1))
+			b.add_theme_stylebox_override("normal",ChatArt.surface("gold") if k == i else StyleBoxEmpty.new())
 		elif k == i:
 			b.add_theme_stylebox_override("normal",style(PALETTES[theme_index].lightened(0.15),18,2))
 		else:
@@ -978,7 +986,7 @@ func show_screen(i: int):
 		nav.add_child(b)
 	if i == 1:
 		preview_stage = stage
-	city_art.texture = stage_texture(stage) if i == 3 else load("res://assets/ui/city_panorama.png")
+	city_art.texture = load("res://assets/ui/green_texture.png") if theme_index == 0 else load("res://assets/ui/city_panorama.png")
 	var shade_color: Color = PALETTES[theme_index]*0.25
 	shade_layer.color = Color(shade_color.r,shade_color.g,shade_color.b,0.16 if i == 3 else 0.90)
 	background_pattern.modulate.a = 0.0 if i == 3 else 0.12
@@ -1005,6 +1013,8 @@ func show_screen(i: int):
 	refresh()
 
 func circular_medallion() -> Texture2D:
+	if medallion_texture != null:
+		return medallion_texture
 	var source = load("res://assets/ui/tap_medallion.png") as Texture2D
 	var img = source.get_image()
 	img.convert(Image.FORMAT_RGBA8)
@@ -1015,7 +1025,8 @@ func circular_medallion() -> Texture2D:
 			var c = img.get_pixel(x,y)
 			c.a *= clampf((radius - Vector2(x,y).distance_to(center)) / 2.0,0.0,1.0)
 			img.set_pixel(x,y,c)
-	return ImageTexture.create_from_image(img)
+	medallion_texture = ImageTexture.create_from_image(img)
+	return medallion_texture
 
 func uploaded_button_style(kind: String) -> StyleBoxTexture:
 	var box = StyleBoxTexture.new()
@@ -1030,8 +1041,8 @@ func game_button(title: String, icon_name: String, action: Callable, height: int
 	b.clip_text = true
 	b.custom_minimum_size.x = 0
 	if theme_index == 0:
-		b.add_theme_stylebox_override("normal",style(Color("#164b36") if featured else Color("#092b22"),14,2))
-		b.add_theme_stylebox_override("hover",style(Color("#286747"),14,2))
+		b.add_theme_stylebox_override("normal",ChatArt.surface("gold" if featured else "dark"))
+		b.add_theme_stylebox_override("hover",ChatArt.surface("gold"))
 	else:
 		b.add_theme_stylebox_override("normal",style(PALETTES[theme_index].lightened(0.12 if featured else 0.0),18,2))
 	return b
@@ -1039,7 +1050,6 @@ func game_button(title: String, icon_name: String, action: Callable, height: int
 func tap_page():
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation",10)
-	tap_voice_page = true
 	update_quick_voice()
 	var stage_shell = PanelContainer.new()
 	stage_shell.add_theme_stylebox_override("panel",ornate_style())
@@ -1049,7 +1059,7 @@ func tap_page():
 	var stage_preview = TextureRect.new()
 	tap_stage_preview = stage_preview
 	stage_preview.texture = stage_texture(stage)
-	stage_preview.custom_minimum_size = Vector2(116,76)
+	stage_preview.custom_minimum_size = Vector2(124,96)
 	stage_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	stage_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	stage_row.add_child(stage_preview)
@@ -1067,9 +1077,10 @@ func tap_page():
 	stage_meter.add_theme_stylebox_override("fill",style(Color("#36bd72"),12,0))
 	stage_meter.add_theme_stylebox_override("background",style(Color("#09191c"),12,1))
 	v.add_child(stage_meter)
-	var scenic = Control.new()
+	var scenic = texture_view("res://assets/ui/city_panorama.png",Vector2.ZERO)
+	scenic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	scenic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	scenic.custom_minimum_size.y = 96
+	scenic.custom_minimum_size.y = clampf(size.y*0.145,150,285)
 	scenic.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(scenic)
 	var diameter = clampf(size.x*0.49,230.0,360.0)
@@ -1106,7 +1117,7 @@ func tap_page():
 	glow_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tap_btn.add_child(glow_layer)
 	glow_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	tap_amount = label("+%d" % power,38,Color("#ffe6a1"))
+	tap_amount = label("+%d" % power,51,Color("#ffe6a1"))
 	tap_amount.add_theme_constant_override("outline_size",5)
 	tap_amount.add_theme_color_override("font_outline_color",Color("#483018"))
 	tap_amount.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -1114,11 +1125,11 @@ func tap_page():
 	tap_amount.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	tap_amount.add_theme_color_override("font_shadow_color",Color("#62441b"))
 	tap_amount.add_theme_constant_override("shadow_offset_y",2)
-	tap_btn.add_child(tap_amount)
-	tap_amount.set_anchor_and_offset(SIDE_LEFT,0.13,0)
-	tap_amount.set_anchor_and_offset(SIDE_RIGHT,0.87,0)
-	tap_amount.set_anchor_and_offset(SIDE_TOP,0.70,0)
-	tap_amount.set_anchor_and_offset(SIDE_BOTTOM,0.87,0)
+	ring.add_child(tap_amount)
+	tap_amount.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tap_amount.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	tap_amount.offset_bottom = -diameter*0.13
+	tap_amount.z_index = 1
 	tap_feedback = label("",29,Color("#fff0ad"))
 	tap_feedback.autowrap_mode = TextServer.AUTOWRAP_OFF
 	tap_feedback.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1168,7 +1179,9 @@ func tap_page():
 	var row = HBoxContainer.new()
 	row.add_theme_constant_override("separation",6)
 	body.add_child(row)
-	row.add_child(game_button("Строительство","city",building_page,76,17))
+	row.add_child(game_button("Запас","energy",energy_page,82,17))
+	row.add_child(game_button("Стройка","city",building_page,82,17))
+	row.add_child(game_button("Менеджеры","person",manager_page,82,17))
 	row.add_child(game_button("Бусты","boost",boost_page,76,17))
 	boost_label = label("",20,GOLD)
 	body.add_child(boost_label)
@@ -1306,8 +1319,8 @@ func city_page():
 	var title_column = VBoxContainer.new()
 	title_column.add_theme_constant_override("separation",1)
 	title_panel.add_child(title_column)
-	title_column.add_child(display_label(city,32,GOLD))
-	title_column.add_child(label("Развитие города",18))
+	title_column.add_child(display_label("Город",32,GOLD))
+	title_column.add_child(label(city,23))
 	server_progress_label = label("Проверяем общий уровень города…",18,GOLD)
 	title_column.add_child(server_progress_label)
 	update_server_progress_label()
@@ -1322,7 +1335,7 @@ func city_page():
 	art.texture = stage_texture(preview_stage)
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	art.custom_minimum_size.y = clampf(size.y*0.25,220.0,330.0)
+	art.custom_minimum_size.y = clampf(size.y*0.31,250.0,470.0)
 	scene.add_child(art)
 	var stage_name = label("Этап %d / 20 • %s" % [preview_stage,STAGES[preview_stage-1]],23,GOLD)
 	scene.add_child(stage_name)
@@ -1359,6 +1372,10 @@ func city_page():
 	if theme_index == 0:
 		ChatArt.decorate(next)
 	stage_row.add_child(next)
+	var invest_btn = game_button("Развитие города • 500 монет","coin",invest,76,23,true)
+	invest_btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	invest_btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+	body.add_child(invest_btn)
 	var progress_card = card("Текущий вклад",format_number(contribution)+" монет")
 	stage_label = label("",20,GOLD)
 	progress_card.add_child(stage_label)
@@ -1367,10 +1384,6 @@ func city_page():
 	stage_meter.custom_minimum_size.y = 20
 	stage_meter.add_theme_stylebox_override("fill",style(Color("#36bd72"),8,0))
 	progress_card.add_child(stage_meter)
-	var invest_btn = game_button("Развитие города • 500 монет","coin",invest,76,23,true)
-	invest_btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	invest_btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
-	body.add_child(invest_btn)
 	var actions = HBoxContainer.new()
 	actions.add_theme_constant_override("separation",8)
 	body.add_child(actions)
@@ -1754,10 +1767,13 @@ func task_card(title: String, value: int, goal: int, reward: int, done: bool, ac
 	progress.max_value = goal
 	progress.value = mini(value,goal)
 	progress.show_percentage = false
-	progress.custom_minimum_size.y = 14
+	progress.custom_minimum_size.y = 20
+	progress.add_theme_stylebox_override("background",style(Color("#051c15"),8,1))
 	progress.add_theme_stylebox_override("fill",style(Color("#36bd72"),5,0))
 	v.add_child(progress)
-	var b = button("Получено" if done else "◉ "+format_number(reward),action,70,20)
+	var b = button("Получено" if done else "+"+format_number(reward),action,70,20)
+	b.icon = load("res://ui/icons/coin.svg")
+	b.add_theme_constant_override("icon_max_width",26)
 	b.custom_minimum_size.x = 130
 	b.size_flags_horizontal = Control.SIZE_SHRINK_END
 	b.disabled = done or value < goal
@@ -2347,6 +2363,7 @@ func toggle_sound():
 
 func notify(t: String):
 	toast.text = t
+	toast.show()
 	notice_until = Time.get_ticks_msec()+3000
 
 func refresh():
@@ -2392,7 +2409,7 @@ func refresh():
 func update_quick_voice():
 	if not is_instance_valid(voice_session) or not is_instance_valid(root):
 		return
-	var show_panel = game_unlocked and not city.is_empty() and not dedicated_voice_page and (tap_voice_page or voice_session.active())
+	var show_panel = game_unlocked and not city.is_empty() and not dedicated_voice_page and voice_session.active()
 	if not show_panel:
 		if is_instance_valid(quick_voice):
 			quick_voice.hide()
@@ -2443,6 +2460,7 @@ func _process(delta):
 		save_game()
 	if is_instance_valid(toast) and Time.get_ticks_msec() >= notice_until:
 		toast.text = ""
+		toast.hide()
 	refresh_clock += delta
 	if refresh_clock >= 0.1 and is_instance_valid(hud):
 		refresh_clock = 0.0

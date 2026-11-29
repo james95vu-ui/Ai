@@ -40,6 +40,8 @@ func snapshot(_args: Array) -> void:
 		"taps": game.taps,
 		"coins": game.coins,
 		"capacity": game.capacity,
+		"chatButton": bounds(game.chat_shortcut),
+		"chatOpen": game.dedicated_voice_page and not game.body.find_children("*", "LineEdit", true, false).is_empty(),
 		"navigation": navigation,
 		"tap": bounds(game.tap_btn),
 		"energyButton": bounds(energy_button),

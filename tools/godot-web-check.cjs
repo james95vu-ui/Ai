@@ -109,6 +109,10 @@ async function check(browser, viewport) {
       beforePurchase.capacity, { timeout: 8000 });
     const energyPath = join(output, prefix + '-energy.png');
     result.screens.push({ tab: 'energy', path: energyPath, sampledColors: await capture(page, energyPath) });
+    await click(page, (await snapshot(page)).chatButton, 'Чат города');
+    await waitFor(page, state => state.chatOpen);
+    const chatPath = join(output, prefix + '-chat.png');
+    result.screens.push({ tab: 'chat', path: chatPath, sampledColors: await capture(page, chatPath) });
     assert.deepEqual(requests, [], 'Preview attempted external requests');
     assert.deepEqual(errors, [], 'Browser or Godot reported errors');
     result.passed = true;

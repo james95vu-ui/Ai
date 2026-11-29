@@ -33,6 +33,10 @@ var message_scroll: ScrollContainer
 var rendered_room = -1
 var rendered_mode = ""
 var message_signature = ""
+var preview_messages: Array = [
+	{"author":"demo-2","author_name":"Мадина","avatar_id":"f_22_25_1","body":"Уже собрали монеты на следующий этап?","created_at":"2000-01-01T14:37"},
+	{"author":"demo-1","author_name":"Аслан","avatar_id":"m_22_25_2","body":"Сегодня вкладываемся в городской парк.","created_at":"2000-01-01T14:31"},
+]
 
 func configure(client: Node, owner: Control, screen: String):
 	api = client
@@ -109,6 +113,15 @@ func auto_refresh():
 		refresh_page()
 
 func refresh_page():
+	if VisualPreview.web() and mode in ["chat","voice"]:
+		membership = {"city_name":host.city,"city_id":host.city_server_id(host.city)}
+		status.text = "Предпросмотр • локальная переписка"
+		if mode == "voice":
+			reset_results()
+			voice_screen()
+		else:
+			render_chat(preview_messages)
+		return
 	if not begin():
 		return
 	if mode == "cities":
@@ -327,6 +340,12 @@ func send_message():
 	if message == "":
 		finish(api.failure("Введите сообщение"))
 		return
+	if VisualPreview.web():
+		preview_messages.push_front({"author":api.user_id,"author_name":host.nickname,"avatar_id":host.avatar_id,"body":message,"created_at":Time.get_datetime_string_from_system(true)})
+		input.clear()
+		busy = false
+		refresh_page()
+		return
 	var result = await api.call_rpc("game_public_send_message",{"p_room_id":room_id,"p_body":message})
 	if not alive():
 		return
@@ -402,14 +421,6 @@ func open_project_chat(id: int):
 	refresh_page()
 
 func chat_heading():
-	var city_view = TextureRect.new()
-	city_view.texture = ChatArt.panorama()
-	city_view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	city_view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	city_view.custom_minimum_size.y = 105
-	city_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	city_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	results.add_child(city_view)
 	var banner = PanelContainer.new()
 	banner.add_theme_stylebox_override("panel",host.ornate_style())
 	results.add_child(banner)
@@ -455,7 +466,8 @@ func render_chat(messages: Array):
 		rendered_mode = mode
 		chat_heading()
 		chat_tabs(mode == "voice")
-		voice_card(false)
+		if host.voice_session.active():
+			voice_card(false)
 		var bar = HBoxContainer.new()
 		bar.add_theme_constant_override("separation",8)
 		results.add_child(bar)
