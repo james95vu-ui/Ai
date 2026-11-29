@@ -1523,7 +1523,7 @@ func map_page():
 			map_area.custom_minimum_size = Vector2(base_width,base_width * ratio) * float(zoom[0])
 		)
 	# Approximate west/east and north/south ordering, not a survey map.
-	var coords = {"Грозный":Vector2(0.48,0.39),"Урус-Мартан":Vector2(0.38,0.65),"Аргун":Vector2(0.73,0.48),"Гудермес":Vector2(0.76,0.26),"Шали":Vector2(0.63,0.72),"Ачхой-Мартан":Vector2(0.23,0.56),"Курчалой":Vector2(0.79,0.60),"Серноводское":Vector2(0.18,0.33),"Шатой":Vector2(0.45,0.83),"Ойсхара":Vector2(0.83,0.39)}
+	var coords = {"Грозный":Vector2(0.48,0.39),"Урус-Мартан":Vector2(0.38,0.65),"Аргун":Vector2(0.61,0.48),"Гудермес":Vector2(0.70,0.24),"Шали":Vector2(0.64,0.73),"Ачхой-Мартан":Vector2(0.23,0.56),"Курчалой":Vector2(0.81,0.59),"Серноводское":Vector2(0.18,0.33),"Шатой":Vector2(0.45,0.83),"Ойсхара":Vector2(0.83,0.40)}
 	var markers: Dictionary = {}
 	for i in range(CITIES.size()):
 		var n: String = CITIES[i]
@@ -1533,8 +1533,8 @@ func map_page():
 		map_area.add_child(marker)
 		var place = func():
 			var w = map_area.size.x
-			marker.size = Vector2(w * 0.21,w * 0.20)
-			marker.position = map_area.size * point - marker.size * Vector2(0.5,0.75)
+			marker.size = Vector2(w * 0.19,w * 0.145)
+			marker.position = map_area.size * point - marker.size * Vector2(0.5,0.85)
 		map_area.resized.connect(place)
 		place.call()
 		var art = TextureRect.new()
@@ -1543,13 +1543,13 @@ func map_page():
 		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		marker.add_child(art)
 		art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		art.anchor_bottom = 0.69
+		art.anchor_bottom = 0.68
 		var cached: Dictionary = map_city_rows.get(n,{})
 		art.texture = map_city_texture(n,clampi(int(cached.get("city_level",1)),1,20))
 		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		art.texture = trim_map_texture(art.texture)
 		var plaque = Button.new()
-		plaque.text = n+"\nУр. "+str(cached.get("city_level",1))
+		plaque.text = n+" · "+str(cached.get("city_level",1))
 		plaque.add_theme_font_size_override("font_size",11)
 		plaque.add_theme_color_override("font_color",Color("#fff2ce"))
 		plaque.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
@@ -1558,13 +1558,14 @@ func map_page():
 		plaque.pressed.connect(map_detail.bind(n))
 		marker.add_child(plaque)
 		plaque.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		plaque.anchor_top = 0.69
+		plaque.anchor_top = 0.68
+		plaque.z_index = 2
 		var hit = Button.new()
 		hit.flat = true
 		hit.pressed.connect(map_detail.bind(n))
 		marker.add_child(hit)
 		hit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		hit.anchor_bottom = 0.69
+		hit.anchor_bottom = 0.68
 		markers[n] = {"art":art,"plaque":plaque}
 	var status = label("Предпросмотр • тестовые уровни" if OS.has_feature("editor") else "Загрузка общего прогресса…",18,GOLD)
 	body.add_child(status)
@@ -1590,7 +1591,7 @@ func map_page():
 			for n in markers:
 				var entry: Dictionary = map_city_rows.get(n,{})
 				var level = clampi(int(entry.get("city_level",1)),1,20)
-				markers[n]["plaque"].text = n+"\nУр. "+(str(level) if not entry.is_empty() else "—")
+				markers[n]["plaque"].text = n+" · "+(str(level) if not entry.is_empty() else "—")
 				markers[n]["art"].texture = trim_map_texture(map_city_texture(n,level))
 			status.text = "Общий прогресс • обновляется автоматически"
 		else:
