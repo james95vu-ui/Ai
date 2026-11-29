@@ -1090,16 +1090,6 @@ func tap_page():
 	tap_amount.set_anchor_and_offset(SIDE_RIGHT,0.87,0)
 	tap_amount.set_anchor_and_offset(SIDE_TOP,0.70,0)
 	tap_amount.set_anchor_and_offset(SIDE_BOTTOM,0.87,0)
-	var tap_title = label("ТАПАЙ",32,Color("#fff0b5"))
-	tap_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tap_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	tap_title.add_theme_constant_override("outline_size",4)
-	tap_title.add_theme_color_override("font_outline_color",Color("#27190c"))
-	tap_btn.add_child(tap_title)
-	tap_title.set_anchor_and_offset(SIDE_LEFT,0.14,0)
-	tap_title.set_anchor_and_offset(SIDE_RIGHT,0.86,0)
-	tap_title.set_anchor_and_offset(SIDE_TOP,0.55,0)
-	tap_title.set_anchor_and_offset(SIDE_BOTTOM,0.70,0)
 	tap_feedback = label("",29,Color("#fff0ad"))
 	tap_feedback.autowrap_mode = TextServer.AUTOWRAP_OFF
 	tap_feedback.mouse_filter = Control.MOUSE_FILTER_IGNORE
