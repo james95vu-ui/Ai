@@ -62,8 +62,13 @@ jobs:
           export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
           export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
           export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
-          godot --headless --verbose --path godot --export-debug Android build/vozrozhdenie-godot.apk
+          test -s "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk"
+          test -s "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_release.apk"
+          sed -i "s|^keystore/debug=.*|keystore/debug=\"$HOME/.android/debug.keystore\"|" godot/export_presets.cfg
+          "$ANDROID_HOME/platform-tools/adb" start-server
+          godot --headless --verbose --path godot --export-debug Android "$PWD/godot/build/vozrozhdenie-godot.apk"
           test -s godot/build/vozrozhdenie-godot.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify godot/build/vozrozhdenie-godot.apk
       - uses: actions/upload-artifact@v4
         with:
           name: vozrozhdenie-godot-test
