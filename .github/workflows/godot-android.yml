@@ -1,9 +1,6 @@
 name: Godot Android prototype
 on:
   workflow_dispatch:
-  push:
-    branches: [godot-native-2026]
-    paths: ['godot/**', '.github/workflows/godot-android.yml']
 jobs:
   android:
     runs-on: ubuntu-latest
