@@ -29,3 +29,13 @@ body.game-shell #earn .manager-controls button:disabled,body.game-shell #earn .e
 body.game-shell[data-game-theme="night"] #earn :is(.energy-status,.passive-income,.server-managers,.earn-upgrades button,.manager-controls button){background:#15243a!important;border-color:#61738e!important;color:#f1e4c4!important}
 body.game-shell[data-game-theme="sand"] #earn :is(.energy-status,.passive-income,.server-managers,.earn-upgrades button,.manager-controls button){background:#493b28!important;border-color:#b89a6b!important;color:#f5e4bd!important}
 @media(max-width:350px){body.game-shell #earn .earn-upgrades,body.game-shell #earn .manager-controls{grid-template-columns:1fr}}
+
+body.game-shell .game-nav [data-go="earn"]{position:relative!important;overflow:visible!important;background:transparent!important;border:0!important}
+body.game-shell .game-nav [data-go="earn"] span{display:grid!important;place-items:center;width:44px!important;height:44px!important;margin:-12px auto 3px!important;border-radius:50%!important;background:linear-gradient(145deg,#ffe6a4,#a87830)!important;color:#332410!important;box-shadow:0 3px 12px #0007;border:2px solid #f7d58a}
+body.game-shell .game-nav [data-go="earn"] span svg{color:#332410!important;stroke:#332410!important}
+body.game-shell #earn{padding-top:110px!important;padding-bottom:150px!important;scroll-padding-bottom:150px!important}
+body.game-shell #earn .server-managers{margin-bottom:36px!important}
+body.game-shell[data-game-theme="night"]{--theme-panel:#15243a;--theme-edge:#61738e;--theme-text:#f1e4c4}
+body.game-shell[data-game-theme="sand"]{--theme-panel:#493b28;--theme-edge:#b89a6b;--theme-text:#f5e4bd}
+body.game-shell:is([data-game-theme="night"],[data-game-theme="sand"]) .game-screens :is(button:not(#tap):not(.city-building),.tycoon-card,.task,.achievement,.energy-status,.passive-income,.server-managers,.more-entry,.manager-controls button,.earn-upgrades button,#details,input,select){background:var(--theme-panel)!important;border-color:var(--theme-edge)!important;color:var(--theme-text)!important}
+body.game-shell:is([data-game-theme="night"],[data-game-theme="sand"]) .game-screens button:disabled{opacity:.6!important}
