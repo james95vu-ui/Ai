@@ -36,4 +36,7 @@ func capture():
 		if root.get_texture().get_image().save_png(output.path_join("map_%02d.png" % level)) != OK:
 			quit(1)
 			return
+	game.queue_free()
+	await process_frame
+	await process_frame
 	quit()
