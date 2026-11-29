@@ -20,6 +20,16 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
     private var generation = 0
     override fun getPluginName() = "CityVoice"
 
+    @UsedByGodot fun hasGoogleCallback(): Boolean =
+        activity?.getSharedPreferences("oauth_callback", 0)?.contains("result") == true
+
+    @UsedByGodot fun takeGoogleCallback(): String {
+        val prefs = activity?.getSharedPreferences("oauth_callback", 0) ?: return ""
+        val value = prefs.getString("result", "") ?: ""
+        prefs.edit().remove("result").apply()
+        return value
+    }
+
     @UsedByGodot fun joinRoom(url: String, token: String) {
         scope.launch {
             if (state == "connecting" || state == "connected") return@launch
