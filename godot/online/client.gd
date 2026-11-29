@@ -93,8 +93,8 @@ func rpc(name: String, payload: Dictionary = {}, authenticated: bool = true) -> 
 			return session
 	return await call_api("/rest/v1/rpc/"+name,payload,authenticated)
 
-func voice_token() -> Dictionary:
+func voice_token(room_id: int) -> Dictionary:
 	var session = await ensure_session()
 	if not session.ok:
 		return session
-	return await call_api("/functions/v1/voice-token",{},true)
+	return await call_api("/functions/v1/livekit-token",{"room_id":room_id},true)
