@@ -1,6 +1,7 @@
 config_version=5
 [application]
-config/name="Возрождение — Godot"
+config/name="Возрождение ЧР"
+config/icon="res://ui/launcher_icon.svg"
 run/main_scene="res://main.tscn"
 [display]
 window/size/viewport_width=720
