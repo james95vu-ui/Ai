@@ -48,3 +48,31 @@ static func decorate(button: Button, kind: String = "dark"):
 	button.add_theme_color_override("font_disabled_color",Color("#80928b"))
 	button.add_theme_constant_override("outline_size",2)
 	button.add_theme_color_override("font_outline_color",Color("#071b15"))
+
+static var icons: Dictionary = {}
+
+static func icon(kind: String) -> Texture2D:
+	if icons.has(kind):
+		return icons[kind]
+	var shapes = {
+		"headphones":'<path d="M7 25V17a17 17 0 0 1 34 0v8M7 23h7v17H8c-3 0-5-3-5-6v-5c0-3 1-6 4-6ZM41 23h-7v17h6c3 0 5-3 5-6v-5c0-3-1-6-4-6Z"/>',
+		"leave":'<path d="M26 7H8v34h18M18 24h25M33 14l10 10-10 10"/>',
+		"send":'<path fill="#f3d37e" stroke="none" d="M3 19 45 4 35 44 22 31 16 40 14 26Z"/><path d="m14 26 31-22-23 27" stroke="#89622f" stroke-width="2"/>',
+		"people":'<circle cx="18" cy="15" r="7"/><path d="M4 39v-7c0-6 6-10 14-10s14 4 14 10v7Z"/><path d="M33 9c9 0 9 13 0 13M34 25c7 0 11 5 11 10v4h-8"/>',
+		"rooms":'<path d="M5 10h38v10H5zM5 28h38v10H5zM11 15h1m-1 18h1"/>'
+	}
+	var shape = str(shapes.get(kind,shapes["rooms"]))
+	var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><g fill="none" stroke="#e9c66e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">'+shape+'</g></svg>'
+	var image = Image.new()
+	image.load_svg_from_string(svg)
+	var texture = ImageTexture.create_from_image(image)
+	icons[kind] = texture
+	return texture
+
+static func button_icon(button: Button, texture: Texture2D, width: int = 32):
+	button.icon = texture
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+	button.expand_icon = true
+	button.add_theme_constant_override("icon_max_width",width)
+	button.add_theme_constant_override("h_separation",7)
