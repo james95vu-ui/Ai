@@ -31,10 +31,14 @@ jobs:
           command -v sdkmanager
           test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
           test -x "$ANDROID_HOME/platform-tools/adb"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: godot-prototype-debug-signing-v1
       - name: Configure Android
         run: |
           mkdir -p ~/.config/godot ~/.android
-          keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          if [ ! -f ~/.android/debug.keystore ]; then keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"; fi
           printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME/.android/debug.keystore" > ~/.config/godot/editor_settings-4.4.tres
       - name: Import original city artwork
         run: |
@@ -53,6 +57,8 @@ jobs:
           else:
               raise SystemExit('No valid city artwork')
           PY
+          cp vozrozhdenie-chr-android/app/src/main/assets/chechnya-city-map.webp godot/map.webp
+          cp vozrozhdenie-chr-android/app/src/main/assets/utro-nad-gorodom.ogg godot/music.ogg
       - name: Import and export
         run: |
           mkdir -p godot/build

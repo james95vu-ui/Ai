@@ -1,92 +1,152 @@
 extends Control
 
-var coins: int = 0
-var energy: float = 400
-var capacity: int = 400
-var power: int = 1
-var city: String = ""
-var screen: VBoxContainer
+const GOLD = Color("#eac477")
+const GREEN = Color("#123e31")
+const CITIES = ["Грозный","Урус-Мартан","Аргун","Гудермес","Шали","Ачхой-Мартан","Курчалой","Наурская","Шатой","Ведено"]
+const TABS = ["Карта","Город","Задания","Тапалка","Рейтинг","Настройки","Ещё"]
+const ICONS = ["◆","▥","☷","✦","★","⚙","•••"]
+const STAGES = ["Руины","Расчистка","Фундамент","Первые дома","Новые улицы","Инфраструктура","Школы","Парки","Больницы","Жилые кварталы","Деловой центр","Транспорт","Промышленность","Культура","Высотки","Умный город","Чистая энергия","Наука","Мегаполис","Город будущего"]
+var city = ""
+var coins = 0
+var taps = 0
+var contribution = 0
+var power = 1
+var capacity = 400
+var energy = 400.0
+var managers = 0
+var regen = 3
+var stage = 1
+var claimed: Array = []
+var day = ""
+var daily_taps = 0
+var daily_spent = 0
+var music_on = true
+var sound_on = true
+var current = 3
+var root: VBoxContainer
+var body: VBoxContainer
 var hud: Label
 var meter: ProgressBar
+var energy_label: Label
 var nav: HBoxContainer
-var current: int = 3
-var tap_button: Button
-var names = ["Карта", "Город", "Задания", "Тапалка", "Рейтинг", "Настройки", "Ещё"]
+var tap_btn: Button
+var elapsed = 0.0
+var passive = 0.0
+var toast: Label
+var audio: AudioStreamPlayer
 
 func _ready():
 	load_game()
-	var bg = ColorRect.new()
-	bg.color = Color("#071d19")
+	var bg = TextureRect.new()
+	bg.texture = load("res://city.jpg")
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
-	var root = VBoxContainer.new()
+	var shade = ColorRect.new()
+	shade.color = Color(0.01,0.07,0.06,0.56)
+	add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root = VBoxContainer.new()
 	add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.offset_left = 18
-	root.offset_right = -18
+	root.offset_left = 20
+	root.offset_right = -20
 	root.offset_top = 30
-	root.offset_bottom = -22
-	root.add_theme_constant_override("separation", 16)
-	hud = Label.new()
-	hud.add_theme_font_size_override("font_size", 28)
-	hud.modulate = Color("#f6d58a")
+	root.offset_bottom = -18
+	root.add_theme_constant_override("separation",12)
+	hud = label("",29,GOLD)
 	root.add_child(hud)
-	screen = VBoxContainer.new()
-	screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	screen.add_theme_constant_override("separation", 18)
-	root.add_child(screen)
+	var scroll = ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(scroll)
+	body = VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation",12)
+	scroll.add_child(body)
+	toast = label("",22,GOLD)
+	root.add_child(toast)
 	nav = HBoxContainer.new()
+	nav.add_theme_constant_override("separation",5)
 	root.add_child(nav)
-	for i in range(names.size()):
-		var b = make_button("◎" if i == 3 else names[i], 76)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 17)
-		b.pressed.connect(show_screen.bind(i))
-		nav.add_child(b)
-	if city.is_empty():
+	audio = AudioStreamPlayer.new()
+	add_child(audio)
+	if ResourceLoader.exists("res://music.ogg"):
+		audio.stream = load("res://music.ogg")
+		audio.volume_db = -22
+		audio.finished.connect(audio.play)
+		if music_on:
+			audio.play()
+	if city == "":
 		onboard()
 	else:
 		show_screen(3)
-	update_hud()
 
-func make_button(title: String, height: int = 60) -> Button:
+func label(t: String, sz: int = 26, color: Color = Color.WHITE) -> Label:
+	var l = Label.new()
+	l.text = t
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_font_size_override("font_size",sz)
+	l.add_theme_color_override("font_color",color)
+	return l
+
+func style(color: Color, radius: int = 18, border: int = 2) -> StyleBoxFlat:
+	var s = StyleBoxFlat.new()
+	s.bg_color = color
+	s.border_color = GOLD
+	s.set_border_width_all(border)
+	s.set_corner_radius_all(radius)
+	s.shadow_color = Color(0,0,0,0.55)
+	s.shadow_size = 5
+	s.content_margin_left = 12
+	s.content_margin_right = 12
+	s.content_margin_top = 8
+	s.content_margin_bottom = 8
+	return s
+
+func button(t: String, action: Callable, h: int = 70, sz: int = 25) -> Button:
 	var b = Button.new()
-	b.text = title
-	b.custom_minimum_size.y = height
-	b.add_theme_font_size_override("font_size", 25)
-	for state in ["normal", "hover", "pressed"]:
-		var style = StyleBoxFlat.new()
-		style.bg_color = Color("#184936") if state != "pressed" else Color("#92672d")
-		style.border_color = Color("#d6af60")
-		style.set_border_width_all(2)
-		style.set_corner_radius_all(18)
-		b.add_theme_stylebox_override(state, style)
+	b.text = t
+	b.custom_minimum_size.y = h
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_font_size_override("font_size",sz)
+	b.add_theme_color_override("font_color",GOLD)
+	b.add_theme_stylebox_override("normal",style(GREEN))
+	b.add_theme_stylebox_override("hover",style(Color("#205b40")))
+	b.add_theme_stylebox_override("pressed",style(Color("#715321")))
+	b.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
+	b.pressed.connect(action)
 	return b
 
-func clear_screen():
-	for child in screen.get_children():
-		screen.remove_child(child)
-		child.queue_free()
-	meter = null
-	tap_button = null
+func card(t: String, detail: String) -> VBoxContainer:
+	var p = PanelContainer.new()
+	p.add_theme_stylebox_override("panel",style(Color(0.025,0.10,0.09,0.94)))
+	body.add_child(p)
+	var v = VBoxContainer.new()
+	p.add_child(v)
+	v.add_child(label(t,28,GOLD))
+	v.add_child(label(detail,23))
+	return v
 
-func title(text: String):
-	var l = Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", 38)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	screen.add_child(l)
+func clear():
+	for c in body.get_children():
+		body.remove_child(c)
+		c.queue_free()
+	meter = null
+	energy_label = null
+	tap_btn = null
 
 func onboard():
-	clear_screen()
+	clear()
 	nav.hide()
-	title("Возрождение")
-	title("Выбери свой город")
-	for n in ["Грозный", "Урус-Мартан", "Аргун"]:
-		var b = make_button(n)
-		b.pressed.connect(select_city.bind(n))
-		screen.add_child(b)
+	body.add_child(label("ВОЗРОЖДЕНИЕ",44,GOLD))
+	body.add_child(label("Выберите город • выбор постоянный",25))
+	for n in CITIES:
+		body.add_child(button(n,select_city.bind(n)))
 
 func select_city(n: String):
 	city = n
@@ -96,97 +156,274 @@ func select_city(n: String):
 
 func show_screen(i: int):
 	current = i
-	clear_screen()
-	title(names[i])
-	if i == 3:
-		meter = ProgressBar.new()
-		meter.max_value = capacity
-		meter.custom_minimum_size.y = 42
-		screen.add_child(meter)
-		var center = CenterContainer.new()
-		center.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		screen.add_child(center)
-		tap_button = make_button("+" + str(power) + " монет", 260)
-		tap_button.custom_minimum_size.x = 260
-		for state in ["normal", "hover", "pressed"]:
-			var style = StyleBoxFlat.new()
-			style.bg_color = Color("#d5a74d") if state != "pressed" else Color("#a97a32")
-			style.border_color = Color("#fff0b0")
-			style.set_border_width_all(6)
-			style.set_corner_radius_all(130)
-			tap_button.add_theme_stylebox_override(state, style)
-		tap_button.add_theme_color_override("font_color", Color("#30220e"))
-		center.add_child(tap_button)
-		tap_button.pressed.connect(tap)
-		var upgrade = make_button("Улучшить нажатие")
-		upgrade.pressed.connect(upgrade_power)
-		screen.add_child(upgrade)
-		var reserve = make_button("Запас энергии +20")
-		reserve.pressed.connect(upgrade_energy)
-		screen.add_child(reserve)
-	elif i == 1:
-		var texture = load("res://city.jpg")
-		if texture:
-			var art = TextureRect.new()
-			art.texture = texture
-			art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			art.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			screen.add_child(art)
-	else:
-		title("Раздел в разработке")
-	update_hud()
+	clear()
+	for c in nav.get_children():
+		nav.remove_child(c)
+		c.queue_free()
+	for k in range(7):
+		var b = button(ICONS[k] + ("\n"+TABS[k] if k != 3 else ""),show_screen.bind(k),88,18)
+		b.custom_minimum_size.x = 0
+		if k == i:
+			b.add_theme_stylebox_override("normal",style(Color("#715321"),22,3))
+		nav.add_child(b)
+	body.add_child(label(TABS[i],36,GOLD))
+	match i:
+		0: map_page()
+		1: city_page()
+		2: quests_page()
+		3: tap_page()
+		4: ranking_page()
+		5: settings_page()
+		6: more_page()
+	refresh()
+
+func tap_page():
+	var v = card("Этап %d из 20 • %s" % [stage,STAGES[stage-1]],"Вклад в развитие: %d" % contribution)
+	var p = ProgressBar.new()
+	p.max_value = 100
+	p.value = minf(100,100.0*contribution/stage_goal())
+	p.custom_minimum_size.y = 25
+	v.add_child(p)
+	energy_label = label("",24,GOLD)
+	body.add_child(energy_label)
+	meter = ProgressBar.new()
+	meter.max_value = capacity
+	meter.custom_minimum_size.y = 30
+	meter.show_percentage = false
+	meter.add_theme_stylebox_override("fill",style(Color("#35b56b"),12,0))
+	meter.add_theme_stylebox_override("background",style(Color("#102720"),12,1))
+	body.add_child(meter)
+	var center = CenterContainer.new()
+	body.add_child(center)
+	tap_btn = button("✦\nТАПАЙ\n+%d" % power,tap,300,42)
+	tap_btn.custom_minimum_size.x = 300
+	tap_btn.add_theme_stylebox_override("normal",style(Color("#102e28"),150,8))
+	tap_btn.add_theme_stylebox_override("pressed",style(Color("#6d4c20"),150,8))
+	center.add_child(tap_btn)
+	body.add_child(label("Доход в секунду: +%d" % (managers*5),26,GOLD))
+	body.add_child(button("Улучшить нажатие • %d монет" % (power*100),buy.bind("power")))
+	var row = HBoxContainer.new()
+	body.add_child(row)
+	row.add_child(button("Энергия\n%d" % capacity,buy.bind("energy"),90,23))
+	row.add_child(button("Регенерация\n%d/с" % regen,buy.bind("regen"),90,23))
+	row.add_child(button("Менеджеры\n%d" % managers,manager_page,90,23))
+
+func stage_goal() -> int:
+	return stage*stage*2500
+
+func city_page():
+	var art = TextureRect.new()
+	art.texture = load("res://city.jpg")
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.custom_minimum_size.y = 330
+	body.add_child(art)
+	card(city,"Этап %d / 20 • %s" % [stage,STAGES[stage-1]])
+	body.add_child(button("Вложить 500 монет в город",invest))
+	for k in range(20):
+		card("%02d • %s" % [k+1,STAGES[k]],"Завершено" if k+1 < stage else ("Текущий этап" if k+1 == stage else "Закрыто"))
+
+func map_page():
+	if ResourceLoader.exists("res://map.webp"):
+		var art = TextureRect.new()
+		art.texture = load("res://map.webp")
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art.custom_minimum_size.y = 430
+		body.add_child(art)
+	for n in CITIES:
+		card(n,"Ваш город" if n == city else "Город региона")
+
+func quests_page():
+	check_day()
+	for q in [[0,"100 нажатий",daily_taps,100,250],[1,"500 нажатий",daily_taps,500,1000],[2,"2000 нажатий",daily_taps,2000,5000],[3,"Потратить 1000 монет",daily_spent,1000,400],[4,"Потратить 10000 монет",daily_spent,10000,3000]]:
+		var v = card(q[1],"%d / %d • награда %d" % [q[2],q[3],q[4]])
+		var b = button("Получено" if q[0] in claimed else "Забрать",claim.bind(q[0],q[4]))
+		b.disabled = q[0] in claimed or q[2] < q[3]
+		v.add_child(b)
+	card("Достижения","Всего нажатий: %d • вклад: %d" % [taps,contribution])
+
+func ranking_page():
+	card("Ваш вклад",city+" • "+str(contribution))
+	card("Онлайн-рейтинг","Сервер пока не подключён. Другие результаты не подменяются вымышленными данными.")
+
+func settings_page():
+	body.add_child(button("Музыка: "+("ВКЛ" if music_on else "ВЫКЛ"),toggle_music))
+	body.add_child(button("Звуки: "+("ВКЛ" if sound_on else "ВЫКЛ"),toggle_sound))
+	card("Версия","Godot • нативный Android • тестовая сборка")
+
+func more_page():
+	card("Профиль",city+" • "+str(taps)+" нажатий")
+	body.add_child(button("Менеджеры",manager_page))
+	body.add_child(button("Достижения и задания",show_screen.bind(2)))
+	card("Сообщество","Чат, мэр и администрация требуют серверного подключения.")
+
+func manager_page():
+	clear()
+	body.add_child(label("Менеджеры",36,GOLD))
+	var cost = 0 if managers == 0 else managers*managers*10000
+	card("Автоматический доход","%d менеджеров • +%d монет/с" % [managers,managers*5])
+	body.add_child(button("Нанять • %d монет" % cost,buy.bind("manager")))
+	body.add_child(button("Назад",show_screen.bind(3)))
 
 func tap():
 	if energy < 1:
+		notify("Недостаточно энергии")
 		return
+	check_day()
 	energy -= 1
 	coins += power
-	if is_instance_valid(tap_button):
-		tap_button.pivot_offset = tap_button.size / 2
-		tap_button.scale = Vector2(0.94, 0.94)
-		create_tween().tween_property(tap_button, "scale", Vector2.ONE, 0.13)
+	taps += 1
+	daily_taps += 1
+	contribution += power
+	advance()
+	if is_instance_valid(tap_btn):
+		tap_btn.pivot_offset = tap_btn.size/2
+		tap_btn.scale = Vector2(0.95,0.95)
+		create_tween().tween_property(tap_btn,"scale",Vector2.ONE,0.12)
+		var fx = label("+%d" % power,38,GOLD)
+		add_child(fx)
+		fx.position = get_global_mouse_position()-Vector2(35,50)
+		fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var tw = create_tween().set_parallel(true)
+		tw.tween_property(fx,"position:y",fx.position.y-100,0.55)
+		tw.tween_property(fx,"modulate:a",0.0,0.55)
+		tw.chain().tween_callback(fx.queue_free)
+	refresh()
+
+func advance():
+	while stage < 20 and contribution >= stage_goal():
+		stage += 1
+		notify("Новый этап города: "+STAGES[stage-1])
+
+func invest():
+	if coins < 500:
+		notify("Недостаточно монет")
+		return
+	coins -= 500
+	daily_spent += 500
+	contribution += 500
+	advance()
 	save_game()
-	update_hud()
+	show_screen(1)
 
-func upgrade_power():
-	var cost = power * 100
-	if coins >= cost:
-		coins -= cost
-		power += 1
-		save_game()
+func buy(kind: String):
+	check_day()
+	var cost = 0
+	match kind:
+		"power": cost = power*100
+		"energy": cost = capacity
+		"regen": cost = regen*500
+		"manager":
+			if taps < 1000:
+				notify("Менеджеры открываются после 1000 нажатий")
+				return
+			cost = 0 if managers == 0 else managers*managers*10000
+	if coins < cost:
+		notify("Нужно %d монет" % cost)
+		return
+	coins -= cost
+	daily_spent += cost
+	match kind:
+		"power": power += 1
+		"energy": capacity += 50
+		"regen": regen += 1
+		"manager": managers += 1
+	save_game()
+	if kind == "manager":
+		manager_page()
+	else:
 		show_screen(3)
+	refresh()
 
-func upgrade_energy():
-	if coins >= capacity:
-		coins -= capacity
-		capacity += 20
-		save_game()
-		show_screen(3)
+func claim(id: int, reward: int):
+	if id in claimed:
+		return
+	claimed.append(id)
+	coins += reward
+	save_game()
+	show_screen(2)
+
+func check_day():
+	var today = Time.get_date_string_from_system()
+	if today != day:
+		day = today
+		daily_taps = 0
+		daily_spent = 0
+		claimed.clear()
+
+func toggle_music():
+	music_on = not music_on
+	if music_on and audio.stream:
+		audio.play()
+	else:
+		audio.stop()
+	save_game()
+	show_screen(5)
+
+func toggle_sound():
+	sound_on = not sound_on
+	save_game()
+	show_screen(5)
+
+func notify(t: String):
+	toast.text = t
+
+func refresh():
+	hud.text = "%s   •   ◉ %d" % [city,coins]
+	if is_instance_valid(meter):
+		meter.value = energy
+	if is_instance_valid(energy_label):
+		energy_label.text = "Энергия  %d / %d" % [int(energy),capacity]
 
 func _process(delta):
-	energy = minf(capacity, energy + delta * 2.5)
-	if is_instance_valid(meter):
-		meter.value = energy
+	energy = minf(capacity,energy+delta*regen)
+	passive += delta
+	if passive >= 1:
+		var seconds = int(passive)
+		passive -= seconds
+		coins += managers*5*seconds
+	elapsed += delta
+	if elapsed >= 5:
+		elapsed = 0
+		save_game()
+		if is_instance_valid(toast):
+			toast.text = ""
+	if is_instance_valid(hud):
+		refresh()
 
-func update_hud():
-	hud.text = city + "    |    " + str(coins) + " монет"
-	if is_instance_valid(meter):
-		meter.value = energy
+func _notification(what):
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		save_game()
 
 func save_game():
-	var f = FileAccess.open("user://prototype.json", FileAccess.WRITE)
+	if city == "":
+		return
+	var f = FileAccess.open("user://native_v2.json",FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"city":city,"coins":coins,"power":power,"capacity":capacity,"energy":energy}))
+		f.store_string(JSON.stringify({"city":city,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on}))
 
 func load_game():
-	if not FileAccess.file_exists("user://prototype.json"):
+	if not FileAccess.file_exists("user://native_v2.json"):
 		return
-	var f = FileAccess.open("user://prototype.json", FileAccess.READ)
+	var f = FileAccess.open("user://native_v2.json",FileAccess.READ)
 	var d = JSON.parse_string(f.get_as_text())
-	if d is Dictionary:
-		city = str(d.get("city",""))
-		coins = int(d.get("coins",0))
-		power = int(d.get("power",1))
-		capacity = int(d.get("capacity",400))
-		energy = float(d.get("energy",capacity))
+	if not d is Dictionary:
+		return
+	city = str(d.get("city",""))
+	coins = int(d.get("coins",0))
+	taps = int(d.get("taps",0))
+	contribution = int(d.get("contribution",0))
+	power = int(d.get("power",1))
+	capacity = int(d.get("capacity",400))
+	energy = float(d.get("energy",capacity))
+	regen = int(d.get("regen",3))
+	managers = int(d.get("managers",0))
+	stage = clampi(int(d.get("stage",1)),1,20)
+	day = str(d.get("day",""))
+	daily_taps = int(d.get("daily_taps",0))
+	daily_spent = int(d.get("daily_spent",0))
+	claimed = d.get("claimed",[])
+	music_on = bool(d.get("music",true))
+	sound_on = bool(d.get("sound",true))
+	check_day()
