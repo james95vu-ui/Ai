@@ -1,6 +1,9 @@
 extends Control
 
 const Visual = preload("res://ui/royal_visual.gd")
+const OnlineClient = preload("res://online/client.gd")
+const OnlinePanel = preload("res://online/panel.gd")
+var online_client: Node
 
 const GOLD = Color("#eac477")
 const GREEN = Color("#123e31")
@@ -97,6 +100,8 @@ const PALETTES = [Color("#123e31"),Color("#243e63"),Color("#53302e")]
 const ACCENTS = [Color("#eac477"),Color("#a8d7ff"),Color("#f4bd9b")]
 
 func _ready():
+	online_client = OnlineClient.new()
+	add_child(online_client)
 	load_game()
 	var offline_seconds = clampi(int(Time.get_unix_time_from_system())-last_saved,0,3600) if last_saved > 0 else 0
 	var offline_reward = offline_seconds*passive_income()
@@ -832,7 +837,17 @@ func change_rank_filter(index: int):
 	rank_filter = index
 	show_screen(4)
 
+func online_page(mode: String):
+	clear()
+	body.add_child(label("Онлайн • тестовый режим",30,GOLD))
+	var p = OnlinePanel.new()
+	body.add_child(p)
+	p.configure(online_client,self,mode)
+	body.add_child(button("Назад",show_screen.bind(current)))
+
 func ranking_page():
+	body.add_child(button("Рейтинг городов онлайн",online_page.bind("cities")))
+	body.add_child(button("Рейтинг игроков онлайн",online_page.bind("players")))
 	var tabs = HBoxContainer.new()
 	body.add_child(tabs)
 	for i in range(2):
@@ -857,7 +872,7 @@ func ranking_page():
 		column.add_child(shell)
 		shell.add_child(label("Место %d\n—" % place,23,podium_colors[place-1]))
 	card("Ваш вклад",("%s" % city if rank_filter == 0 else nickname)+" • "+format_number(contribution))
-	card("Онлайн-рейтинг","Ожидает подключения сервера")
+	card("Онлайн-рейтинг","Откройте онлайн-рейтинг для получения реальных данных")
 
 
 func setting_toggle(title: String, enabled: bool, action: Callable):
@@ -910,17 +925,19 @@ func change_theme(i: int):
 	show_screen(5)
 
 func more_page():
+	body.add_child(button("Онлайн-профиль",online_page.bind("account")))
+	body.add_child(button("Подключение к серверу",online_page.bind("connect")))
 	var grid = GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation",10)
 	grid.add_theme_constant_override("v_separation",10)
 	body.add_child(grid)
 	grid.add_child(icon_button("Профиль","person",profile_page,146,26))
-	grid.add_child(icon_button("Чат города","chat",community_page.bind("Чат города"),146,26))
+	grid.add_child(icon_button("Чат города","chat",online_page.bind("chat"),146,26))
 	grid.add_child(icon_button("Голосовой чат","mic",community_page.bind("Голосовой чат"),146,26))
-	grid.add_child(icon_button("Мэр города","crown",community_page.bind("Мэр города"),146,26))
+	grid.add_child(icon_button("Мэр города","crown",online_page.bind("mayor"),146,26))
 	grid.add_child(icon_button("Сервисы","more",services_page,146,26))
-	grid.add_child(icon_button("Админ-панель","shield",community_page.bind("Админ-панель"),146,26))
+	grid.add_child(icon_button("Админ-панель","shield",online_page.bind("admin"),146,26))
 
 func profile_page():
 	clear()
