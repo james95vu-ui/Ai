@@ -70,6 +70,18 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
     @UsedByGodot fun isMicEnabled() = mic
     @UsedByGodot fun getParticipantCount() = participants
 
+    @UsedByGodot fun hasMicPermission(): Boolean =
+        activity?.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    @UsedByGodot fun requestMicPermission() {
+        val host = activity ?: return
+        host.runOnUiThread {
+            if (host.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                host.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 4107)
+            }
+        }
+    }
+
     @UsedByGodot fun setMicEnabled(enabled: Boolean) {
         scope.launch {
             if (state != "connected") return@launch
