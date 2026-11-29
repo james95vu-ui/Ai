@@ -83,6 +83,13 @@ jobs:
           keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           sed -i "s|^keystore/debug=.*|keystore/debug=\"$HOME/.android/debug.keystore\"|" export_presets.cfg
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME/.android/debug.keystore" > "$HOME/.config/godot/editor_settings-4.4.tres"
+      - name: Generate original game display font
+        run: |
+          set -euo pipefail
+          python3 -m venv /tmp/voz-font-env
+          /tmp/voz-font-env/bin/pip install --disable-pip-version-check fonttools==4.55.3
+          /tmp/voz-font-env/bin/python godot/tools/generate_display_font.py godot/ui/fonts/vozrozhdenie_display.ttf
+          test -s godot/ui/fonts/vozrozhdenie_display.ttf
       - name: Prepare background soundtrack
         run: |
           set -euo pipefail
