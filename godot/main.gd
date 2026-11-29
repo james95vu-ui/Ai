@@ -322,7 +322,10 @@ func activate_boost():
 	notify("Двойной доход активирован")
 
 func stage_texture() -> Texture2D:
-	return load("res://stages/stage_%02d.svg" % stage)
+	var path = "res://stages/stage_%02d.svg" % stage
+	if ResourceLoader.exists(path):
+		return load(path)
+	return load("res://city.jpg")
 
 func city_page():
 	var art = TextureRect.new()
@@ -687,7 +690,7 @@ func _process(delta):
 	if elapsed >= 5:
 		elapsed = 0
 		save_game()
-		if is_instance_valid(toast) and Time.get_ticks_msec() >= notice_until:
+	if is_instance_valid(toast) and Time.get_ticks_msec() >= notice_until:
 		toast.text = ""
 	refresh_clock += delta
 	if refresh_clock >= 0.1 and is_instance_valid(hud):
