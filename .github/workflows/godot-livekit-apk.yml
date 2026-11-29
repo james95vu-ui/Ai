@@ -94,6 +94,7 @@ jobs:
           /tmp/voz-font-env/bin/python godot/tools/generate_display_font.py godot/ui/fonts/vozrozhdenie_display.ttf
           test -s godot/ui/fonts/vozrozhdenie_display.ttf
           /tmp/voz-font-env/bin/python godot/tools/prepare_portraits.py
+          /tmp/voz-font-env/bin/python godot/tools/prepare_stage_art.py
       - name: Prepare background soundtrack
         run: |
           set -euo pipefail
