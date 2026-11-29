@@ -5,14 +5,15 @@ extends RefCounted
 static var cache: Dictionary = {}
 
 static func portrait(identity: String, variant: int = -1) -> Texture2D:
-	var index = posmod(identity.hash(),8) if variant < 0 else posmod(variant,8)
+	var index = posmod(identity.hash(),8) if variant < 0 else posmod(variant,10)
 	if cache.has(index):
 		return cache[index]
 	var palettes = [
 		["#285c46","#0b2920","#d5a85b"],["#395775","#101f35","#b7d4ee"],
 		["#744c36","#291b18","#e8ba81"],["#53653c","#1a2e20","#e0ce8b"],
 		["#66485b","#241c2a","#e0b2a1"],["#3f6767","#133134","#9bd9cf"],
-		["#5b5140","#25261e","#e8c773"],["#35434b","#0e232b","#a9c2c8"]
+		["#5b5140","#25261e","#e8c773"],["#35434b","#0e232b","#a9c2c8"],
+		["#365a4e","#142b25","#c5e1b4"],["#5a3c48","#251a26","#e7c68b"]
 	]
 	var p: Array = palettes[index]
 	var motifs = [
@@ -23,7 +24,9 @@ static func portrait(identity: String, variant: int = -1) -> Texture2D:
 		'<path d="M60 24 72 44 95 48 80 66 83 89 60 78 37 89 40 66 25 48 48 44Z"/><circle cx="60" cy="60" r="13" fill="#284237"/>',
 		'<path d="M26 76q34-18 68 0V43Q60 25 26 43Z"/><path d="M60 38v40M35 49l16 7m18 0 16-7M35 61l16 7m18 0 16-7" fill="none" stroke="#1b332d" stroke-width="3"/>',
 		'<path d="M60 25q-23 23-25 43 0 18 25 24 25-6 25-24-2-20-25-43Z"/><path d="M60 48v36m0-16-13-10m13 19 14-13" fill="none" stroke="#263b26" stroke-width="4"/>',
-		'<path d="M23 77 42 48 60 61 78 34 98 77Z"/><circle cx="34" cy="33" r="9" fill="#fff1bc"/><path d="M31 83h58" fill="none" stroke="#ebcc90" stroke-width="3"/>'
+		'<path d="M23 77 42 48 60 61 78 34 98 77Z"/><circle cx="34" cy="33" r="9" fill="#fff1bc"/><path d="M31 83h58" fill="none" stroke="#ebcc90" stroke-width="3"/>',
+		'<path d="M22 76h76L60 23Z"/><path d="M60 45v26M39 61h42M29 79q31 18 62 0" fill="none" stroke="#1b4331" stroke-width="4"/>',
+		'<path d="M23 70h74v12H23zM32 70V43l28-18 28 18v27"/><path d="M52 70V50q8-11 16 0v20M39 48h5v12h-5zM76 48h5v12h-5z" fill="#2c2530" stroke="none"/>'
 	]
 	var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120"><defs><radialGradient id="a" cx=".35" cy=".2" r=".85"><stop stop-color="%s"/><stop offset="1" stop-color="%s"/></radialGradient><linearGradient id="g" x2=".8" y2="1"><stop stop-color="#fff0bd"/><stop offset=".45" stop-color="%s"/><stop offset="1" stop-color="#88602d"/></linearGradient></defs><circle cx="60" cy="63" r="56" fill="#020c09" opacity=".8"/><circle cx="60" cy="60" r="55" fill="url(#a)" stroke="url(#g)" stroke-width="4"/><circle cx="60" cy="60" r="47" fill="none" stroke="#f3e3b2" stroke-opacity=".35"/><g fill="url(#g)" stroke="#fff1bd" stroke-width=".8" stroke-linejoin="round">%s</g><path d="M23 91q37 28 74 0" fill="none" stroke="url(#g)" stroke-width="1.5"/><path d="m55 104 5-5 5 5-5 5Z" fill="#eac477"/></svg>' % [p[0],p[1],p[2],motifs[index]]
 	var image = Image.new()
