@@ -1,0 +1,58 @@
+name: Build Godot LiveKit test APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [godot-native-2026]
+    paths:
+      - 'godot/**'
+      - 'android-voice/**'
+      - '.github/workflows/godot-livekit-apk.yml'
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK components
+        run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "platform-tools" "cmdline-tools;latest"
+      - name: Build LiveKit Android library
+        uses: gradle/actions/setup-gradle@v4
+      - name: Compile CityVoice AAR
+        working-directory: android-voice
+        run: gradle assembleRelease --no-daemon
+      - name: Copy voice plugin into Godot
+        run: |
+          mkdir -p godot/addons/city_voice/bin
+          cp android-voice/build/outputs/aar/*.aar godot/addons/city_voice/bin/cityvoice-release.aar
+      - name: Install Godot 4.4.1 and Android export templates
+        run: |
+          curl -fL -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          sudo mv /tmp/Godot_v4.4.1-stable_linux.x86_64 /usr/local/bin/godot
+          chmod +x /usr/local/bin/godot
+          curl -fL -o /tmp/templates.tpz https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.4.1.stable"
+          unzip -q /tmp/templates.tpz -d /tmp/godot-templates
+          cp /tmp/godot-templates/templates/* "$HOME/.local/share/godot/export_templates/4.4.1.stable/"
+      - name: Install Android Gradle build template
+        working-directory: godot
+        run: godot --headless --path . --install-android-build-template --quit
+      - name: Export Android test APK
+        working-directory: godot
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+        run: |
+          mkdir -p build
+          godot --headless --path . --editor --quit
+          godot --headless --path . --export-debug Android build/vozrozhdenie-livekit-test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vozrozhdenie-livekit-test-apk
+          path: godot/build/vozrozhdenie-livekit-test.apk
+          if-no-files-found: error
+          retention-days: 7
