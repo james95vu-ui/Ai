@@ -5,6 +5,8 @@ const OnlineClient = preload("res://online/client.gd")
 const OnlinePanel = preload("res://online/panel.gd")
 const ChatArt = preload("res://ui/chat_art.gd")
 const START_ART = preload("res://ui/start_landscape.svg")
+const Emblems = preload("res://ui/player_emblems.gd")
+const TapSparks = preload("res://ui/tap_sparks.gd")
 var display_font: Font
 var online_client: Node
 
@@ -86,6 +88,8 @@ var preview_stage = 0
 var critical_level = 0
 var critical_hits = 0
 var profile_hud: Label
+var profile_avatar: TextureRect
+var tap_sparks: Control
 var profile_detail_hud: Label
 var power_upgrade: Button
 var tap_stage_preview: TextureRect
@@ -155,12 +159,8 @@ func _ready():
 	var header_row = HBoxContainer.new()
 	header_row.add_theme_constant_override("separation",10)
 	header.add_child(header_row)
-	var avatar = TextureRect.new()
-	avatar.texture = load("res://ui/avatar.svg")
-	avatar.custom_minimum_size = Vector2(70,70)
-	avatar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	header_row.add_child(avatar)
+	profile_avatar = Emblems.view("",70)
+	header_row.add_child(profile_avatar)
 	var profile_column = VBoxContainer.new()
 	profile_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	profile_column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -322,6 +322,7 @@ func restore_login():
 	SAVE_BACKUP = "user://player_"+account_id+".backup.json"
 	SAVE_TEMP = "user://player_"+account_id+".tmp.json"
 	load_game()
+	profile_avatar.texture = Emblems.portrait(account_id)
 	game_unlocked = true
 	login_timer.stop()
 	paused_at = 0
@@ -441,6 +442,7 @@ func clear():
 		tap_motion.kill()
 	tap_motion = null
 	tap_feedback = null
+	tap_sparks = null
 	tap_feedback_until = 0
 	body.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	for c in body.get_children():
@@ -669,6 +671,9 @@ func tap_page():
 	tap_feedback.set_anchor_and_offset(SIDE_TOP,0.03,0)
 	tap_feedback.set_anchor_and_offset(SIDE_BOTTOM,0.22,0)
 	tap_feedback.hide()
+	tap_sparks = TapSparks.new()
+	tap_btn.add_child(tap_sparks)
+	tap_sparks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var right = VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	arena.add_child(right)
@@ -1234,8 +1239,11 @@ func change_theme(i: int):
 	show_screen(5)
 
 func more_page():
-	body.add_child(button("Онлайн-профиль",online_page.bind("account")))
-	body.add_child(button("Подключение к серверу",online_page.bind("connect")))
+	var account_card = card("Аккаунт",city+" • "+nickname)
+	var actions = HBoxContainer.new()
+	account_card.add_child(actions)
+	actions.add_child(game_button("Онлайн-профиль","person",online_page.bind("account"),75,18,true))
+	actions.add_child(game_button("Подключение","shield",online_page.bind("connect"),75,18))
 	var grid = GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation",10)
@@ -1250,12 +1258,53 @@ func more_page():
 
 func profile_page():
 	clear()
-	card(nickname,city+" • уровень "+str(player_level()))
+	var shell = PanelContainer.new()
+	shell.add_theme_stylebox_override("panel",ornate_style())
+	body.add_child(shell)
+	var stack = VBoxContainer.new()
+	stack.add_theme_constant_override("separation",7)
+	shell.add_child(stack)
+	stack.add_child(Emblems.view(str(online_client.user_id),132))
+	stack.add_child(label(nickname if nickname != "" else "Игрок",29,GOLD))
+	stack.add_child(label(city+" • Уровень "+str(player_level()),21))
+	var progress = ProgressBar.new()
+	var level = player_level()
+	var previous_goal = 15*(level-1)*(level-1)
+	var next_goal = 15*level*level
+	progress.max_value = next_goal-previous_goal
+	progress.value = clampi(taps-previous_goal,0,next_goal-previous_goal)
+	progress.show_percentage = false
+	progress.custom_minimum_size.y = 18
+	progress.add_theme_stylebox_override("fill",style(Color("#36bd72"),9,0))
+	progress.add_theme_stylebox_override("background",style(Color("#09191c"),9,1))
+	stack.add_child(progress)
+	stack.add_child(label("До следующего уровня: "+format_number(maxi(0,next_goal-taps))+" нажатий",17))
 	if old_nickname != "" and int(Time.get_unix_time_from_system())-renamed_at < 259200:
 		card("Старое имя",old_nickname)
-	body.add_child(button("Изменить имя",rename_page))
-	body.add_child(button("Подробная статистика",statistics_page))
+	var stats = GridContainer.new()
+	stats.columns = 2
+	stats.add_theme_constant_override("h_separation",8)
+	stats.add_theme_constant_override("v_separation",8)
+	body.add_child(stats)
+	profile_stat(stats,"Вклад",format_number(contribution),"city")
+	profile_stat(stats,"Нажатия",format_number(taps),"energy")
+	profile_stat(stats,"Баланс",format_number(coins),"coin")
+	profile_stat(stats,"Менеджеры",str(managers),"person")
+	body.add_child(game_button("Изменить имя","person",rename_page,76,21))
+	body.add_child(game_button("Подробная статистика","trophy",statistics_page,76,21))
 	body.add_child(button("Назад",show_screen.bind(6)))
+
+func profile_stat(parent: Control, title: String, value: String, icon_name: String):
+	var shell = PanelContainer.new()
+	shell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shell.add_theme_stylebox_override("panel",ChatArt.surface("bubble") if theme_index == 0 else ornate_style())
+	parent.add_child(shell)
+	var column = VBoxContainer.new()
+	column.add_theme_constant_override("separation",3)
+	shell.add_child(column)
+	column.add_child(texture_view("res://ui/icons/%s.svg" % icon_name,Vector2(0,48)))
+	column.add_child(display_label(value,29,GOLD))
+	column.add_child(label(title,18))
 
 func services_page():
 	clear()
@@ -1368,7 +1417,9 @@ func tap():
 		tap_feedback.modulate.a = 1.0
 		tap_feedback.show()
 		tap_feedback_until = now_ms+350
-		# Reuse one label and update its opacity in _process. No per-tap nodes or tweens.
+		if is_instance_valid(tap_sparks):
+			tap_sparks.burst(critical)
+		# Reuse the label and fixed particle pool. No per-tap scene nodes.
 
 	refresh()
 
