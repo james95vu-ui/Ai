@@ -18,15 +18,15 @@ static func surface(kind: String) -> StyleBoxTexture:
 		return styles[kind]
 	var palette = {
 		"gold":["#487b50","#0a422b","#031a13","#f7df8b","#9b692a"],
-		"dark":["#21433e","#102b27","#071916","#9d9871","#474f42"],
+		"dark":["#23302e","#101c1d","#060e12","#d7b56c","#745125"],
 		"red":["#503b31","#2b2422","#141917","#e5ac65","#794639"],
-		"frame":["#183c32","#0a2922","#061813","#dfc077","#85612f"],
+		"frame":["#192c2c","#0b191c","#050e12","#f2d18a","#85612f"],
 		"bubble":["#1b3932","#112e29","#0b251f","#668c79","#2f5145"],
 		"own":["#255640","#123c2a","#0b281d","#82a98a","#42654b"],
 		"disabled":["#1b302c","#132622","#0e1e1b","#56645d","#35443e"]
 	}
 	var p: Array = palette.get(kind,palette["dark"])
-	var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="96" viewBox="0 0 160 96"><defs><linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop stop-color="%s"/><stop offset=".44" stop-color="%s"/><stop offset="1" stop-color="%s"/></linearGradient><linearGradient id="b" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="%s"/><stop offset=".52" stop-color="%s"/><stop offset="1" stop-color="%s"/></linearGradient></defs><rect x="3" y="6" width="154" height="88" rx="19" fill="#020c09" opacity=".8"/><rect x="3" y="2" width="154" height="88" rx="19" fill="url(#a)" stroke="url(#b)" stroke-width="2.5"/><rect x="7" y="6" width="146" height="80" rx="15" fill="none" stroke="%s" opacity=".23"/><path d="M22 8H138" stroke="#fff1ba" opacity=".24" stroke-linecap="round"/><path d="M23 85H137" stroke="%s" opacity=".5" stroke-linecap="round"/></svg>' % [p[0],p[1],p[2],p[3],p[4],p[3],p[3],p[4]]
+	var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="96" viewBox="0 0 160 96"><defs><linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop stop-color="%s"/><stop offset=".44" stop-color="%s"/><stop offset="1" stop-color="%s"/></linearGradient><linearGradient id="b" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="%s"/><stop offset=".52" stop-color="%s"/><stop offset="1" stop-color="%s"/></linearGradient></defs><rect x="3" y="6" width="154" height="88" rx="12" fill="#020c09" opacity=".8"/><rect x="3" y="2" width="154" height="88" rx="19" fill="url(#a)" stroke="url(#b)" stroke-width="2.5"/><rect x="7" y="6" width="146" height="80" rx="9" fill="none" stroke="%s" opacity=".23"/><path d="M22 8H138" stroke="#fff1ba" opacity=".24" stroke-linecap="round"/><path d="M23 85H137" stroke="%s" opacity=".5" stroke-linecap="round"/></svg>' % [p[0],p[1],p[2],p[3],p[4],p[3],p[3],p[4]]
 	var image = Image.new()
 	image.load_svg_from_string(svg)
 	var box = StyleBoxTexture.new()
