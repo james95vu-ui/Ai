@@ -80,6 +80,11 @@ var profile_hud: Label
 var rank_filter = 0
 var nav_shell: PanelContainer
 var screen_fade: Tween
+var tap_motion: Tween
+var glow_layer: TextureRect
+var glow_clock = 0.0
+var map_marker_layer: Control
+var effects_count = 0
 const PALETTES = [Color("#123e31"),Color("#243e63"),Color("#53302e")]
 const ACCENTS = [Color("#eac477"),Color("#a8d7ff"),Color("#f4bd9b")]
 
@@ -131,7 +136,10 @@ func _ready():
 	header_row.add_child(profile_hud)
 	hud = label("",25,GOLD)
 	header_row.add_child(hud)
-	header_row.add_child(button("!",notifications_page,56,24))
+	var bell = icon_button("","calendar",notifications_page,56,20)
+	bell.custom_minimum_size.x = 56
+	bell.size_flags_horizontal = Control.SIZE_SHRINK_END
+	header_row.add_child(bell)
 	var scroll = ScrollContainer.new()
 	scroll_view = scroll
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -232,6 +240,7 @@ func clear():
 		scroll_view.scroll_vertical = 0
 	energy_label = null
 	tap_btn = null
+	glow_layer = null
 
 func onboard():
 	clear()
@@ -324,7 +333,7 @@ func tap_page():
 	left.add_child(icon_button("События","calendar",events_page,92,18))
 	var center = CenterContainer.new()
 	arena.add_child(center)
-	tap_btn = button("ТАПАЙ\n+%d" % power,tap,282,36)
+	tap_btn = button("\nТАПАЙ\n+%d" % power,tap,282,34)
 	tap_btn.custom_minimum_size.x = 282
 	tap_btn.add_theme_stylebox_override("normal",style(Color("#0c2930"),141,4))
 	tap_btn.add_theme_stylebox_override("pressed",style(Color("#6d4c20"),141,5))
@@ -335,6 +344,22 @@ func tap_page():
 	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tap_btn.add_child(ring)
 	ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	glow_layer = TextureRect.new()
+	glow_layer.texture = load("res://ui/tap_glow.svg")
+	glow_layer.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glow_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tap_btn.add_child(glow_layer)
+	glow_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var emblem = TextureRect.new()
+	emblem.texture = load("res://ui/icons/city.svg")
+	emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tap_btn.add_child(emblem)
+	emblem.set_anchor_and_offset(SIDE_LEFT,0.38,0)
+	emblem.set_anchor_and_offset(SIDE_RIGHT,0.62,0)
+	emblem.set_anchor_and_offset(SIDE_TOP,0.13,0)
+	emblem.set_anchor_and_offset(SIDE_BOTTOM,0.36,0)
 	var right = VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	arena.add_child(right)
@@ -542,14 +567,46 @@ func building_page():
 	tabs.add_child(button("‹",change_group.bind(-1),60,24))
 	tabs.add_child(label("Район %d / 10" % (building_group+1),24,GOLD))
 	tabs.add_child(button("›",change_group.bind(1),60,24))
+	var complete = 0
+	var levels = 0
+	for i in range(building_group*10,building_group*10+10):
+		var lv = int(buildings.get(str(i),0))
+		levels += lv
+		if lv > 0:
+			complete += 1
+	card("Развитие района","Объектов: %d / 10 • уровней: %d / 100 • +%d/с" % [complete,levels,levels])
 	for i in range(building_group*10,building_group*10+10):
 		var key = str(i)
 		var lv = int(buildings.get(key,0))
-		var v = card(types[i%10]+" №"+str(i/10+1),"Уровень %d / 10 • доход +%d/с" % [lv,lv])
-		var b = button("Строить • %d монет" % ((lv+1)*250),build_object.bind(key),60,22)
-		b.disabled = lv >= 10
-		v.add_child(b)
+		var panel = PanelContainer.new()
+		panel.add_theme_stylebox_override("panel",style(Color("#0a2528"),16,1))
+		body.add_child(panel)
+		var row = HBoxContainer.new()
+		row.add_theme_constant_override("separation",10)
+		panel.add_child(row)
+		var picture = TextureRect.new()
+		picture.texture = load("res://ui/buildings/type_%d.svg" % (i%10))
+		picture.custom_minimum_size = Vector2(112,100)
+		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		row.add_child(picture)
+		var v = VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(v)
+		v.add_child(label(types[i%10],23,GOLD))
+		v.add_child(label("Ур. %d / 10 • +%d/с" % [lv,lv],19))
+		var p = ProgressBar.new()
+		p.max_value = 10
+		p.value = lv
+		p.show_percentage = false
+		p.custom_minimum_size.y = 12
+		p.add_theme_stylebox_override("fill",style(Color("#35b56b"),5,0))
+		v.add_child(p)
+		var btn = button("Максимум" if lv >= 10 else "Улучшить • %d" % ((lv+1)*250),build_object.bind(key),54,20)
+		btn.disabled = lv >= 10
+		v.add_child(btn)
 	body.add_child(button("Назад",show_screen.bind(1)))
+
 
 func change_group(direction: int):
 	building_group = posmod(building_group+direction,10)
@@ -583,8 +640,18 @@ func map_page():
 		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		art.custom_minimum_size.y = 430
 		body.add_child(art)
+	body.add_child(label("Города региона",26,GOLD))
+	var locations = GridContainer.new()
+	locations.columns = 2
+	locations.add_theme_constant_override("h_separation",8)
+	locations.add_theme_constant_override("v_separation",8)
+	body.add_child(locations)
 	for n in CITIES:
-		body.add_child(button(n+(" • Ваш город" if n == city else ""),map_detail.bind(n)))
+		var marker = icon_button(n+("\nЭтап %d" % stage if n == city else "\nНет данных"),"map",map_detail.bind(n),110,20)
+		if n == city:
+			marker.add_theme_stylebox_override("normal",style(Color("#17623b"),16,2))
+		locations.add_child(marker)
+
 
 func map_detail(n: String):
 	clear()
@@ -817,11 +884,13 @@ func tap():
 	combo = mini(50,combo+1) if now_ms-last_tap_ms < 700 else 1
 	last_tap_ms = now_ms
 	var earned = power+int(power*combo/100.0)
+	var critical = false
 	if int(Time.get_unix_time_from_system()) < boost_until:
 		earned *= 2
 	if randf() < critical_level*0.02:
 		earned *= 2
 		critical_hits += 1
+		critical = true
 	coins += earned
 	total_earned += earned
 	taps += 1
@@ -831,9 +900,12 @@ func tap():
 	advance()
 	if is_instance_valid(tap_btn):
 		tap_btn.pivot_offset = tap_btn.size/2
+		if is_instance_valid(tap_motion):
+			tap_motion.kill()
 		tap_btn.scale = Vector2(0.95,0.95)
-		create_tween().tween_property(tap_btn,"scale",Vector2.ONE,0.12)
-		var fx = label("+%d" % earned,38,GOLD)
+		tap_motion = create_tween()
+		tap_motion.tween_property(tap_btn,"scale",Vector2.ONE,0.12)
+		var fx = label(("КРИТ! " if critical else "")+"+%d" % earned,38,Color("#fff0ad") if critical else GOLD)
 		add_child(fx)
 		fx.position = get_global_mouse_position()-Vector2(35,50)
 		fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -993,6 +1065,11 @@ func refresh():
 		combo_label.text = "Комбо: %d / 50 • бонус до 50%%" % combo
 	if is_instance_valid(income_label):
 		income_label.text = "Доход в секунду: +%d" % passive_income()
+	if is_instance_valid(tap_btn):
+		var displayed = power+int(power*combo/100.0)
+		if int(Time.get_unix_time_from_system()) < boost_until:
+			displayed *= 2
+		tap_btn.text = "\nТАПАЙ\n+%d" % displayed
 	if is_instance_valid(boost_label):
 		var remaining = maxi(0,boost_until-int(Time.get_unix_time_from_system()))
 		boost_label.text = "Двойной доход: %d сек" % remaining if remaining > 0 else "Ускоритель не активен"
@@ -1002,6 +1079,9 @@ func refresh():
 		energy_label.text = "Энергия  %d / %d" % [int(energy),capacity]
 
 func _process(delta):
+	glow_clock += delta
+	if is_instance_valid(glow_layer):
+		glow_layer.modulate.a = 0.55+0.35*sin(glow_clock*2.7)
 	energy = minf(capacity,energy+delta*regen)
 	passive += delta
 	if passive >= 1:
