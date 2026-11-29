@@ -1,7 +1,7 @@
 (()=>{'use strict';
 const screen=document.getElementById('earn');if(!screen)return;
 const panel=document.createElement('section');panel.className='server-managers';
-panel.innerHTML='<h3>👷 Онлайн-менеджеры</h3><p class="manager-status" role="status">Для найма менеджеров войди в онлайн-аккаунт.</p><div class="manager-stats"></div><div class="manager-controls"><button type="button" class="manager-hire">Нанять менеджера</button><button type="button" class="manager-claim">Забрать доход</button><button type="button" class="manager-refresh">Обновить</button></div><small>Пассивный доход начисляется сервером, максимум за 24 часа. Локальные монеты пока учитываются отдельно.</small>';
+panel.innerHTML='<h3>👷 Онлайн-менеджеры</h3><p class="manager-status" role="status">Для найма менеджеров войди в онлайн-аккаунт.</p><div class="manager-stats"></div><div class="manager-controls"><button type="button" class="manager-hire">Нанять менеджера</button><button type="button" class="manager-claim">Забрать доход</button><button type="button" class="manager-refresh">Обновить</button></div><small>Пассивный доход начисляется сервером, максимум за 24 часа. Для найма нужны онлайн-монеты: каждое подтверждённое нажатие даёт одну. Обычный баланс не расходуется.</small>';
 screen.append(panel);
 const status=panel.querySelector('.manager-status'),stats=panel.querySelector('.manager-stats'),hire=panel.querySelector('.manager-hire'),claim=panel.querySelector('.manager-claim'),refresh=panel.querySelector('.manager-refresh');
 let busy=false;let lastActionMessage='';
@@ -14,7 +14,8 @@ try{const rows=await rpc('game_my_managers'),data=rows[0];if(!data)throw Error('
 status.textContent=(lastActionMessage?lastActionMessage+' · ':'')+'Менеджеров: '+data.manager_count+' из 10';
 stats.textContent='Доход: '+number(data.hourly_coins)+' монет/час · Накоплено: '+number(data.can_claim_coins)+' · Серверный кошелёк: '+number(data.wallet_coins);
 hire.textContent=data.manager_count>=10?'Все менеджеры наняты':data.next_cost===0?'Получить первого менеджера бесплатно':'Нанять за '+number(data.next_cost)+' монет';
-hire.disabled=data.manager_count>=10||!navigator.onLine;claim.disabled=Number(data.can_claim_coins)<1||!navigator.onLine;
+if(data.manager_count<10&&Number(data.wallet_coins)<Number(data.next_cost))hire.textContent+=' · не хватает '+number(data.next_cost-data.wallet_coins);
+ hire.disabled=data.manager_count>=10||!navigator.onLine||Number(data.wallet_coins)<Number(data.next_cost);claim.disabled=Number(data.can_claim_coins)<1||!navigator.onLine;
 }catch(e){status.textContent='Не удалось загрузить менеджеров: '+e.message;hire.disabled=true;claim.disabled=true}
 finally{busy=false;refresh.disabled=false}}
 async function act(name){if(busy)return;busy=true;hire.disabled=true;claim.disabled=true;refresh.disabled=true;
@@ -23,5 +24,5 @@ catch(e){lastActionMessage='Ошибка: '+e.message;status.textContent=lastAct
 finally{busy=false;refresh.disabled=false;await load()}}
 hire.addEventListener('click',()=>act('game_hire_manager'));claim.addEventListener('click',()=>act('game_claim_manager_income'));refresh.addEventListener('click',load);
 document.querySelector('[data-go="earn"]')?.addEventListener('click',()=>setTimeout(load,0));window.addEventListener('online',load);window.addEventListener('game:server-wallet-updated',load);let tapCount=0;window.addEventListener('game:online-tap',()=>{if(++tapCount%10===0&&!screen.hidden)load()});
-if(!screen.hidden)load();
+window.addEventListener('game:auth-changed',load);setInterval(()=>{if(!screen.hidden)load()},10000);if(!screen.hidden)load();
 })();
