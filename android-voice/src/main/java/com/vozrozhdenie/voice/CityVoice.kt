@@ -23,6 +23,9 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
     @Volatile private var state = "idle"
     @Volatile private var mic = false
     @Volatile private var participants = 0
+    @Volatile private var speakerMuted = false
+    @Volatile private var micBusy = false
+    @Volatile private var speakerBusy = false
     private var generation = 0
     override fun getPluginName() = "CityVoice"
 
@@ -78,8 +81,17 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
                     created.connect(url, token)
                     if (serial != generation) return@launch
                     created.localParticipant.setMicrophoneEnabled(false)
+                    created.setSpeakerMute(false)
+                    speakerMuted = false
+                    mic = false
                     state = "connected"
                     while (isActive && serial == generation) {
+                        if (created.state == Room.State.DISCONNECTED) {
+                            state = "error"
+                            mic = false
+                            participants = 0
+                            break
+                        }
                         participants = 1 + created.remoteParticipants.size
                         delay(1000)
                     }
@@ -92,9 +104,17 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
                         participants = 0
                     }
                 } finally {
-                    created.disconnect()
-                    created.release()
                     if (room === created) room = null
+                    try { created.disconnect() } catch (_: Exception) {}
+                    try { created.release() } catch (_: Exception) {}
+                    if (serial == generation) {
+                        mic = false
+                        micBusy = false
+                        speakerMuted = false
+                        speakerBusy = false
+                        participants = 0
+                        if (state != "error") state = "idle"
+                    }
                 }
             }
         }
@@ -103,6 +123,25 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
     @UsedByGodot fun getVoiceState() = state
     @UsedByGodot fun isMicEnabled() = mic
     @UsedByGodot fun getParticipantCount() = participants
+    @UsedByGodot fun isSpeakerMuted() = speakerMuted
+    @UsedByGodot fun isMicBusy() = micBusy
+    @UsedByGodot fun isSpeakerBusy() = speakerBusy
+
+    @UsedByGodot fun setVoiceSpeakerMuted(muted: Boolean) {
+        scope.launch {
+            if (state != "connected" || speakerBusy) return@launch
+            val current = room ?: return@launch
+            speakerBusy = true
+            try {
+                current.setSpeakerMute(muted)
+                if (room === current && state == "connected") speakerMuted = muted
+            } catch (_: Exception) {
+                // Preserve last confirmed audio state if setting fails.
+            } finally {
+                speakerBusy = false
+            }
+        }
+    }
 
     @UsedByGodot fun hasMicPermission(): Boolean =
         activity?.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -118,7 +157,7 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
 
     @UsedByGodot fun setMicEnabled(enabled: Boolean) {
         scope.launch {
-            if (state != "connected") return@launch
+            if (state != "connected" || micBusy) return@launch
             val current = room ?: return@launch
             val host = activity ?: return@launch
             if (enabled && host.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -126,11 +165,15 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
                 host.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 4107)
                 return@launch
             }
+            micBusy = true
+            val serial = generation
             try {
-                current.localParticipant.setMicrophoneEnabled(enabled)
-                if (room === current && state == "connected") mic = enabled
+                val changed = current.localParticipant.setMicrophoneEnabled(enabled)
+                if (serial == generation && room === current && state == "connected" && changed) mic = enabled
             } catch (_: Exception) {
-                mic = false
+                // Do not display a changed mic state unless LiveKit confirms it.
+            } finally {
+                if (serial == generation) micBusy = false
             }
         }
     }
@@ -140,6 +183,9 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
             generation++
             state = "idle"
             mic = false
+            micBusy = false
+            speakerMuted = false
+            speakerBusy = false
             participants = 0
             operation?.cancel()
             operation = null
