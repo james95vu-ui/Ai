@@ -1,12 +1,6 @@
-name: Build Godot LiveKit test APK
+name: Build Vozrozhdenie ChR signed APK
 on:
   workflow_dispatch:
-  push:
-    branches: [godot-native-2026]
-    paths:
-      - 'godot/**'
-      - 'android-voice/**'
-      - '.github/workflows/godot-livekit-apk.yml'
 concurrency:
   group: godot-livekit-${{ github.ref }}
   cancel-in-progress: true
@@ -15,6 +9,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
+      - name: Require permanent signing credentials
+        env:
+          SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY_B64 }}
+          SIGNING_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
+          EXPECTED_CERT: ${{ secrets.ANDROID_SIGNING_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SIGNING_KEY" || -z "$SIGNING_PASSWORD" || ! "$EXPECTED_CERT" =~ ^[a-f0-9]{64}$ ]]; then
+            echo "::error::Configure the permanent Android signing secrets before building. See docs/android_signing.md."
+            exit 1
+          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
@@ -79,10 +84,8 @@ jobs:
           printf '4.4.1.stable\n' > android/.build_version
           touch android/build/.gdignore
           test -f android/build/build.gradle
-          mkdir -p "$HOME/.android" "$HOME/.config/godot"
-          keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          sed -i "s|^keystore/debug=.*|keystore/debug=\"$HOME/.android/debug.keystore\"|" export_presets.cfg
-          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME/.android/debug.keystore" > "$HOME/.config/godot/editor_settings-4.4.tres"
+          mkdir -p "$HOME/.config/godot"
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > "$HOME/.config/godot/editor_settings-4.4.tres"
       - name: Generate original game display font
         run: |
           set -euo pipefail
@@ -97,15 +100,35 @@ jobs:
             python3 godot/tools/generate_music.py godot/music.wav
           fi
           test -s godot/music.ogg || test -s godot/music.wav
-      - name: Export Android test APK
+      - name: Export and verify signed APK
         working-directory: godot
+        env:
+          SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY_B64 }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
+          EXPECTED_CERT: ${{ secrets.ANDROID_SIGNING_CERT_SHA256 }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: vozrozhdenie
         run: |
+          set -euo pipefail
+          umask 077
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/vozrozhdenie-release.p12"
+          trap 'rm -f "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"' EXIT
+          printf '%s' "$SIGNING_KEY" | base64 --decode > "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
+          unset SIGNING_KEY
+          CERT="$(keytool -exportcert -alias vozrozhdenie -keystore "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" -storepass:env GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD | sha256sum | cut -d' ' -f1)"
+          [[ "$CERT" == "$EXPECTED_CERT" ]] || { echo "::error::Signing certificate changed"; exit 1; }
+          VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          sed -i "s|^version/code=.*|version/code=$VERSION_CODE|" export_presets.cfg
+          sed -i "s|^version/name=.*|version/name=\"0.4.$GITHUB_RUN_NUMBER\"|" export_presets.cfg
           mkdir -p build
           godot --headless --path . --editor --quit
-          godot --headless --path . --export-debug Android build/vozrozhdenie-livekit-test.apk
+          godot --headless --path . --export-release Android build/vozrozhdenie-chr.apk
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          ACTUAL_CERT="$("$APKSIGNER" verify --print-certs build/vozrozhdenie-chr.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          [[ "$ACTUAL_CERT" == "$EXPECTED_CERT" ]] || { echo "::error::APK signing certificate mismatch"; exit 1; }
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/vozrozhdenie-chr.apk | grep -E '^package:|^application-label:'
       - uses: actions/upload-artifact@v4
         with:
-          name: vozrozhdenie-livekit-test-apk
-          path: godot/build/vozrozhdenie-livekit-test.apk
+          name: vozrozhdenie-chr-apk
+          path: godot/build/vozrozhdenie-chr.apk
           if-no-files-found: error
           retention-days: 7
