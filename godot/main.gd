@@ -4,6 +4,8 @@ const Visual = preload("res://ui/royal_visual.gd")
 const OnlineClient = preload("res://online/client.gd")
 const OnlinePanel = preload("res://online/panel.gd")
 const ChatArt = preload("res://ui/chat_art.gd")
+const START_ART = preload("res://ui/start_landscape.svg")
+var display_font: Font
 var online_client: Node
 
 const GOLD = Color("#eac477")
@@ -116,6 +118,8 @@ const PALETTES = [Color("#123e31"),Color("#243e63"),Color("#53302e")]
 const ACCENTS = [Color("#eac477"),Color("#a8d7ff"),Color("#f4bd9b")]
 
 func _ready():
+	if ResourceLoader.exists("res://ui/fonts/vozrozhdenie_display.ttf"):
+		display_font = load("res://ui/fonts/vozrozhdenie_display.ttf") as Font
 	online_client = OnlineClient.new()
 	add_child(online_client)
 	var bg = TextureRect.new()
@@ -183,6 +187,7 @@ func _ready():
 	wallet_row.add_child(texture_view("res://ui/icons/coin.svg",Vector2(30,30)))
 	hud = label("0",24,GOLD)
 	hud.autowrap_mode = TextServer.AUTOWRAP_OFF
+	apply_display_font(hud)
 	wallet_row.add_child(hud)
 	var bell = icon_button("","calendar",notifications_page,56,20)
 	bell.custom_minimum_size.x = 56
@@ -224,19 +229,64 @@ func _ready():
 	login_timer.start()
 	await restore_login()
 
+func start_background():
+	city_art.texture = START_ART
+	shade_layer.color = Color(0.01,0.07,0.05,0.08)
+	background_pattern.modulate.a = 0.035
+
+func start_spacer(height: float, expand: bool = false):
+	var spacer = Control.new()
+	spacer.custom_minimum_size.y = height
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if expand:
+		spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(spacer)
+
 func login_screen():
 	clear()
 	header_panel.hide()
 	nav_shell.hide()
-	body.add_child(label("ВОЗРОЖДЕНИЕ",44,GOLD))
-	body.add_child(label("Чеченская Республика",29))
-	card("Войдите в игру","Для участия в развитии города, рейтингах и чатах нужен аккаунт Google.")
-	login_button = button("Войти через Google",launch_google,82,27)
-	body.add_child(login_button)
-	body.add_child(button("Повторить подключение",restore_login,64,22))
-	body.add_child(button("Политика конфиденциальности",open_privacy,58,18))
-	login_status = label("Проверяем сохранённый аккаунт…",21)
-	body.add_child(login_status)
+	start_background()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation",10)
+	start_spacer(18)
+	var logo = texture_view("res://ui/tap_medallion.svg",Vector2(0,150))
+	body.add_child(logo)
+	var title = display_label("ВОЗРОЖДЕНИЕ",45,Color("#ffe1a0"))
+	body.add_child(title)
+	body.add_child(display_label("ЧЕЧЕНСКАЯ РЕСПУБЛИКА",22,Color("#f0d7a3")))
+	var caption = label("Вместе строим будущее",22,Color("#e4ebdf"))
+	caption.add_theme_constant_override("outline_size",3)
+	caption.add_theme_color_override("font_outline_color",Color("#103628"))
+	body.add_child(caption)
+	start_spacer(160,true)
+	var entry = PanelContainer.new()
+	entry.add_theme_stylebox_override("panel",ornate_style())
+	body.add_child(entry)
+	var column = VBoxContainer.new()
+	column.add_theme_constant_override("separation",10)
+	entry.add_child(column)
+	column.add_child(display_label("НАЧНИ СВОЙ ПУТЬ",27,GOLD))
+	column.add_child(label("Выбери город, развивай его вместе с другими игроками и поднимайся в рейтинге.",20))
+	login_button = button("Войти через Google",launch_google,76,25)
+	ChatArt.decorate(login_button,"gold")
+	login_button.icon = preload("res://ui/icons/google_signin.svg")
+	login_button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	login_button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+	login_button.expand_icon = true
+	login_button.add_theme_constant_override("icon_max_width",32)
+	column.add_child(login_button)
+	login_status = label("Проверяем сохранённый аккаунт…",18,Color("#d0dfd5"))
+	column.add_child(login_status)
+	var retry = button("Повторить подключение",restore_login,48,18)
+	ChatArt.decorate(retry,"dark")
+	column.add_child(retry)
+	var privacy = button("Политика конфиденциальности",open_privacy,45,17)
+	for state in ["normal","pressed","hover","focus"]:
+		privacy.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+	column.add_child(privacy)
+	body.add_child(label("Для входа нужен интернет",16,Color("#c1cdbf")))
+	start_spacer(18)
 
 func open_privacy():
 	OS.shell_open("https://james95vu-ui.github.io/Ai/#privacy")
@@ -294,6 +344,17 @@ func restore_login():
 			notify("Офлайн-доход: +%d монет" % offline_reward)
 	save_game()
 
+
+func apply_display_font(control: Control):
+	if display_font != null:
+		control.add_theme_font_override("font",display_font)
+
+func display_label(t: String, sz: int = 30, color: Color = GOLD) -> Label:
+	var l = label(t,sz,color)
+	apply_display_font(l)
+	l.add_theme_color_override("font_outline_color",Color("#102219"))
+	l.add_theme_constant_override("outline_size",2)
+	return l
 
 func label(t: String, sz: int = 26, color: Color = Color.WHITE) -> Label:
 	var l = Label.new()
@@ -361,11 +422,11 @@ func icon_button(t: String, icon_name: String, action: Callable, h: int = 88, sz
 
 func card(t: String, detail: String) -> VBoxContainer:
 	var p = PanelContainer.new()
-	p.add_theme_stylebox_override("panel",style(Color(PALETTES[theme_index].r*0.35,PALETTES[theme_index].g*0.35,PALETTES[theme_index].b*0.35,0.94)))
+	p.add_theme_stylebox_override("panel",ChatArt.surface("frame") if theme_index == 0 else style(Color(PALETTES[theme_index].r*0.35,PALETTES[theme_index].g*0.35,PALETTES[theme_index].b*0.35,0.94)))
 	body.add_child(p)
 	var v = VBoxContainer.new()
 	p.add_child(v)
-	v.add_child(label(t,28,GOLD))
+	v.add_child(display_label(t,25,GOLD))
 	if detail != "":
 		v.add_child(label(detail,23))
 	return v
@@ -399,18 +460,35 @@ func clear():
 
 func onboard():
 	clear()
+	start_background()
+	header_panel.hide()
 	nav_shell.hide()
-	body.add_child(label("ВОЗРОЖДЕНИЕ",44,GOLD))
-	body.add_child(label("Выберите город • выбор постоянный",25))
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation",10)
+	body.add_child(texture_view("res://ui/tap_medallion.svg",Vector2(0,100)))
+	body.add_child(display_label("ТВОЙ ПУТЬ",36,GOLD))
+	body.add_child(label("1. Создай имя игрока",22))
 	var name_input = LineEdit.new()
 	name_input.placeholder_text = "Имя игрока"
 	name_input.max_length = 24
 	name_input.text = nickname
 	name_input.custom_minimum_size.y = 64
+	name_input.add_theme_stylebox_override("normal",ChatArt.surface("dark"))
+	name_input.add_theme_stylebox_override("focus",ChatArt.surface("gold"))
+	name_input.add_theme_font_size_override("font_size",24)
 	name_input.text_changed.connect(func(value): nickname = value.strip_edges())
 	body.add_child(name_input)
+	body.add_child(display_label("2. ВЫБЕРИ ГОРОД",27,GOLD))
+	body.add_child(label("Выбор постоянный. Развивай свой город вместе с жителями.",19))
+	var cities_grid = GridContainer.new()
+	cities_grid.columns = 2
+	cities_grid.add_theme_constant_override("h_separation",8)
+	cities_grid.add_theme_constant_override("v_separation",8)
+	body.add_child(cities_grid)
 	for n in CITIES:
-		body.add_child(button(n,select_city.bind(n)))
+		var city_button = game_button(n,"city",select_city.bind(n),80,20)
+		city_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cities_grid.add_child(city_button)
 
 func select_city(n: String):
 	if nickname.length() < 2:
@@ -418,12 +496,14 @@ func select_city(n: String):
 		return
 	city = n
 	save_game()
+	header_panel.show()
 	nav_shell.show()
 	show_screen(3)
 
 func show_screen(i: int):
 	if not game_unlocked:
 		return
+	body.add_theme_constant_override("separation",8)
 	nav_shell.add_theme_stylebox_override("panel",ChatArt.surface("frame") if theme_index == 0 else style(Color("#061b20f5"),22,1))
 	header_panel.add_theme_stylebox_override("panel",ornate_style())
 	current = i
@@ -462,7 +542,8 @@ func show_screen(i: int):
 	if i == 1:
 		preview_stage = stage
 	city_art.texture = stage_texture(stage) if i == 3 else ChatArt.panorama()
-	shade_layer.color.a = 0.52 if i == 3 else 0.88
+	var shade_color: Color = PALETTES[theme_index]*0.25
+	shade_layer.color = Color(shade_color.r,shade_color.g,shade_color.b,0.52 if i == 3 else 0.88)
 	background_pattern.modulate.a = 0.07 if i == 3 else 0.22
 	if is_instance_valid(screen_fade):
 		screen_fade.kill()
@@ -474,7 +555,7 @@ func show_screen(i: int):
 	if i != 3:
 		var heading = PanelContainer.new()
 		heading.add_theme_stylebox_override("panel",ornate_style())
-		heading.add_child(label(TABS[i],32,GOLD))
+		heading.add_child(display_label(TABS[i],30,GOLD))
 		body.add_child(heading)
 	match i:
 		0: map_page()
@@ -560,7 +641,7 @@ func tap_page():
 	glow_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tap_btn.add_child(glow_layer)
 	glow_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	tap_amount = label("+%d" % power,50,Color("#ffe6a1"))
+	tap_amount = display_label("+%d" % power,50,Color("#ffe6a1"))
 	tap_amount.add_theme_constant_override("outline_size",5)
 	tap_amount.add_theme_color_override("font_outline_color",Color("#483018"))
 	tap_amount.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -735,7 +816,7 @@ func city_page():
 	var title_column = VBoxContainer.new()
 	title_column.add_theme_constant_override("separation",1)
 	title_panel.add_child(title_column)
-	title_column.add_child(label(city,32,GOLD))
+	title_column.add_child(display_label(city,32,GOLD))
 	title_column.add_child(label("Развитие города",18))
 	var stage_frame = PanelContainer.new()
 	stage_frame.add_theme_stylebox_override("panel",ChatArt.surface("frame") if theme_index == 0 else ornate_style())
@@ -1207,7 +1288,7 @@ func rename_player(value: String):
 
 func manager_page():
 	clear()
-	body.add_child(label("Менеджеры",36,GOLD))
+	body.add_child(display_label("Менеджеры",36,GOLD))
 	var cost = 0 if managers == 0 else managers*managers*10000
 	body.add_child(texture_view("res://ui/manager_emblem.svg",Vector2(0,160)))
 	if player_level() < 10:
