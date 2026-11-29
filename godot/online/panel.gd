@@ -216,7 +216,7 @@ func refresh_page():
 		note(str(membership.city_name),"Серверный этап %s • Личный вклад %s" % [str(membership.city_level),str(membership.personal_contribution)])
 		if profile.ok and profile.data is Array and not profile.data.is_empty():
 			note("Имя",str(profile.data[0].get("nickname","Игрок")))
-		add_button("Открыть профиль",host.profile_page)
+		add_button("Открыть профиль",host.open_profile.bind(host.current))
 		note("Онлайн-прогресс","Локальные монеты пока не синхронизируются с серверным рейтингом.")
 		return
 	if mode == "tap":

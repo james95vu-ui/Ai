@@ -101,6 +101,7 @@ var preview_stage = 0
 var critical_level = 0
 var critical_hits = 0
 var profile_hud: Label
+var profile_return_tab = 6
 var profile_avatar: TextureRect
 var tap_sparks: Control
 var profile_detail_hud: Label
@@ -205,14 +206,19 @@ func _ready():
 	var header_row = HBoxContainer.new()
 	header_row.add_theme_constant_override("separation",10)
 	header.add_child(header_row)
+	var identity = PanelContainer.new()
+	identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header_row.add_child(identity)
+	var identity_row = HBoxContainer.new()
+	identity_row.add_theme_constant_override("separation",10)
+	identity.add_child(identity_row)
 	profile_avatar = Emblems.view("",70)
-	Characters.add_gold_ring(profile_avatar)
-	header_row.add_child(profile_avatar)
+	identity_row.add_child(profile_avatar)
 	var profile_column = VBoxContainer.new()
 	profile_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	profile_column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	profile_column.add_theme_constant_override("separation",1)
-	header_row.add_child(profile_column)
+	identity_row.add_child(profile_column)
 	profile_hud = label("",22)
 	profile_hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	profile_hud.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -225,6 +231,11 @@ func _ready():
 	profile_detail_hud.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	profile_detail_hud.clip_text = true
 	profile_column.add_child(profile_detail_hud)
+	var profile_hit = button("",func(): open_profile(current),1,18)
+	profile_hit.tooltip_text = "Профиль"
+	for state in ["normal","hover","pressed","hover_pressed"]:
+		profile_hit.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+	identity.add_child(profile_hit)
 	var wallet = PanelContainer.new()
 	wallet.add_theme_stylebox_override("panel",ChatArt.surface("dark"))
 	wallet.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1840,12 +1851,16 @@ func more_page():
 	grid.add_theme_constant_override("h_separation",10)
 	grid.add_theme_constant_override("v_separation",10)
 	body.add_child(grid)
-	grid.add_child(game_button("Профиль","person",profile_page,126,22))
+	grid.add_child(game_button("Профиль","person",open_profile.bind(6),126,22))
 	grid.add_child(game_button("Чат города","chat",online_page.bind("chat"),126,22))
 	grid.add_child(game_button("Голосовой чат","mic",online_page.bind("voice"),126,22))
 	grid.add_child(game_button("Мэр города","crown",online_page.bind("mayor"),126,22))
 	grid.add_child(game_button("Сервисы","more",services_page,126,22))
 	grid.add_child(game_button("Админ-панель","shield",online_page.bind("admin"),126,22))
+
+func open_profile(return_tab: int):
+	profile_return_tab = return_tab
+	profile_page()
 
 func profile_page():
 	clear()
@@ -1885,7 +1900,7 @@ func profile_page():
 	body.add_child(game_button("Изменить аватар" if Characters.valid(avatar_id) else "Выбрать аватар","person",avatar_page,76,21))
 	body.add_child(game_button("Изменить имя","person",rename_page,76,21))
 	body.add_child(game_button("Подробная статистика","trophy",statistics_page,76,21))
-	body.add_child(button("Назад",show_screen.bind(6)))
+	body.add_child(button("Назад",show_screen.bind(profile_return_tab)))
 
 func profile_stat(parent: Control, title: String, value: String, icon_name: String):
 	var shell = PanelContainer.new()

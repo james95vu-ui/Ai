@@ -31,9 +31,12 @@ func snapshot(_args: Array) -> void:
 		).x + padding <= button.size.x
 		navigation.append(rect)
 	var capacity_button: Button
+	var back_button: Button
 	for button in game.body.find_children("*", "Button", true, false):
 		if button.text.begins_with("Ёмкость +50"):
 			capacity_button = button
+		elif button.text == "Назад":
+			back_button = button
 	var shortcuts: Dictionary = {}
 	if is_instance_valid(reference):
 		for button in reference.find_children("*","Button",true,false):
@@ -71,6 +74,7 @@ func snapshot(_args: Array) -> void:
 		"contribute": bounds(reference.contribute_button) if is_instance_valid(reference) else {},
 		"cityContribution": game.contribution,
 		"capacityButton": bounds(capacity_button),
+		"backButton": bounds(back_button),
 	})
 
 func bounds(control: Control) -> Dictionary:

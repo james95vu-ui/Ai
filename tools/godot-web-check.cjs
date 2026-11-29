@@ -43,6 +43,23 @@ async function expectHeading(page, heading) {
 }
 
 async function checkTapperShortcuts(page) {
+  for (const [part, offset, width] of [['аватар', 0, 0.34], ['имя', 0.34, 0.66]]) {
+    await openTapper(page);
+    const profile = (await snapshot(page)).shortcuts['Профиль'][0];
+    await click(page, { ...profile, x: profile.x + profile.width * offset, width: profile.width * width }, part);
+    await expectHeading(page, 'Баланс');
+    const back = (await snapshot(page)).backButton;
+    if (back.y + back.height > 0.91) {
+      await page.mouse.move(120, 460);
+      await page.mouse.wheel(0, 1800);
+      await page.waitForFunction(() => {
+        const rect = window.vozPreviewSnapshot().backButton;
+        return rect.y + rect.height < 0.91;
+      }, null, { timeout: 8000 });
+    }
+    await click(page, (await snapshot(page)).backButton, 'Назад из профиля');
+    await waitFor(page, state => state.tab === 3 && state.tap.width > 0);
+  }
   const routes = [
     ['Личный кошелёк', 0, 'Личные монеты'],
     ['Статистика нажатий', 0, 'Всего нажатий'],
