@@ -2067,16 +2067,45 @@ func tap():
 	contribution += earned
 	credit_online_tap()
 	advance()
-	if effects_enabled and is_instance_valid(tap_feedback):
-		tap_feedback.text = ("КРИТ +%d" if critical else "+%d") % earned
-		tap_feedback.modulate.a = 1.0
-		tap_feedback.show()
-		tap_feedback_until = now_ms+350
+	if effects_enabled:
+		spawn_tap_reward(earned, critical)
 		if is_instance_valid(tap_sparks):
 			tap_sparks.burst(critical)
-		# Reuse the label and fixed particle pool. No per-tap scene nodes.
 
 	refresh()
+
+func spawn_tap_reward(earned: int, critical: bool):
+	if not is_instance_valid(tap_btn):
+		return
+	var floating = label(("+%d" % earned), 44 if critical else 36, Color("#fff1a0") if critical else Color("#ffdb62"))
+	floating.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	floating.autowrap_mode = TextServer.AUTOWRAP_OFF
+	floating.add_theme_constant_override("outline_size", 7)
+	floating.add_theme_color_override("font_outline_color", Color("#40250d"))
+	floating.z_index = 30
+	var active_rewards = 0
+	for child in tap_btn.get_children():
+		if child.is_in_group("floating_tap_reward"):
+			active_rewards += 1
+			if active_rewards > 40:
+				child.queue_free()
+	if active_rewards > 40:
+		floating.free()
+		return
+	tap_btn.add_child(floating)
+	floating.add_to_group("floating_tap_reward")
+	floating.size = Vector2(180, 62)
+	floating.position = Vector2(tap_btn.size.x * 0.5 - 90 + randf_range(-65, 65), tap_btn.size.y * 0.25 + randf_range(-22, 22))
+	var motion = floating.create_tween().set_parallel(true)
+	motion.tween_property(floating, "position", floating.position + Vector2(randf_range(-42, 42), -190), 0.95).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	motion.tween_property(floating, "modulate:a", 0.0, 0.40).set_delay(0.55)
+	motion.chain().tween_callback(floating.queue_free)
+	if not tap_btn.has_meta("reward_pulse") or not is_instance_valid(tap_btn.get_meta("reward_pulse")) or not tap_btn.get_meta("reward_pulse").is_running():
+		tap_btn.pivot_offset = tap_btn.size * 0.5
+		var pulse = tap_btn.create_tween()
+		tap_btn.set_meta("reward_pulse", pulse)
+		pulse.tween_property(tap_btn, "scale", Vector2(0.95, 0.95), 0.045)
+		pulse.tween_property(tap_btn, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func advance():
 	while stage < 20 and contribution >= stage_goal():
