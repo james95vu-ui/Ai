@@ -94,7 +94,7 @@ func refresh_page():
 	if not begin():
 		return
 	if mode == "cities":
-		var response = await api.rpc("city_leaderboard",{},false)
+		var response = await api.call_rpc("city_leaderboard",{},false)
 		if not alive():
 			return
 		finish(response)
@@ -135,7 +135,7 @@ func refresh_page():
 	if mode in ["admin","admin_reports","admin_rooms"]:
 		await owner_page()
 		return
-	var progress = await api.rpc("city_my_progress")
+	var progress = await api.call_rpc("city_my_progress")
 	if not alive():
 		return
 	if not progress.ok:
@@ -148,7 +148,7 @@ func refresh_page():
 		finish(progress)
 		reset_results()
 		note("Выберите серверный город","Выбор постоянный. Локальный город не меняется.")
-		var cities = await api.rpc("city_leaderboard",{},false)
+		var cities = await api.call_rpc("city_leaderboard",{},false)
 		if not alive():
 			return
 		if cities.ok and cities.data is Array:
@@ -158,7 +158,7 @@ func refresh_page():
 			status.text = str(cities.get("error","Ошибка"))
 		return
 	if mode == "account":
-		var profile = await api.rpc("game_my_nickname")
+		var profile = await api.call_rpc("game_my_nickname")
 		if not alive():
 			return
 		finish(profile)
@@ -171,7 +171,7 @@ func refresh_page():
 		input.max_length = 30
 		input.custom_minimum_size.y = 58
 		results.add_child(input)
-		add_button("Сохранить имя",set_name)
+		add_button("Сохранить имя",save_nickname)
 		add_button("Серверная тапалка",host.online_page.bind("tap"))
 		add_button("Текстовые комнаты",host.online_page.bind("chat_rooms"))
 		add_button("Голосовая комната",host.online_page.bind("voice"))
@@ -200,7 +200,7 @@ func refresh_page():
 		if room_id == 0:
 			finish(api.failure("Чат не найден"))
 			return
-		var response = await api.rpc("game_chat_messages",{"p_room_id":room_id,"p_limit":30})
+		var response = await api.call_rpc("game_chat_messages",{"p_room_id":room_id,"p_limit":30})
 		if not alive():
 			return
 		finish(response)
@@ -226,7 +226,7 @@ func refresh_page():
 		add_refresh()
 		return
 	if mode == "mayor":
-		var response = await api.rpc("city_mayor_overview",{"p_city_id":str(membership.city_id)})
+		var response = await api.call_rpc("city_mayor_overview",{"p_city_id":str(membership.city_id)})
 		if not alive():
 			return
 		finish(response)
@@ -240,7 +240,7 @@ func refresh_page():
 		add_refresh()
 		return
 	if mode == "players":
-		var response = await api.rpc("tycoon_tap_ranking",{"p_limit":50})
+		var response = await api.call_rpc("tycoon_tap_ranking",{"p_limit":50})
 		if not alive():
 			return
 		finish(response)
@@ -298,17 +298,17 @@ func confirm_code():
 func join_city(id: String):
 	if not begin():
 		return
-	var result = await api.rpc("city_join",{"p_city_id":id})
+	var result = await api.call_rpc("city_join",{"p_city_id":id})
 	if not alive():
 		return
 	finish(result)
 	if result.ok:
 		refresh_page()
 
-func set_name():
+func save_nickname():
 	if not is_instance_valid(input) or not begin():
 		return
-	var result = await api.rpc("game_set_nickname",{"p_nickname":input.text.strip_edges()})
+	var result = await api.call_rpc("game_set_nickname",{"p_nickname":input.text.strip_edges()})
 	if not alive():
 		return
 	finish(result)
@@ -319,7 +319,7 @@ func record_tap():
 	if Time.get_ticks_msec()-last_tap < 250 or not begin():
 		return
 	last_tap = Time.get_ticks_msec()
-	var result = await api.rpc("tycoon_record_tap")
+	var result = await api.call_rpc("tycoon_record_tap")
 	if not alive():
 		return
 	finish(result)
@@ -335,7 +335,7 @@ func send_message():
 	if message == "":
 		finish(api.failure("Введите сообщение"))
 		return
-	var result = await api.rpc("game_public_send_message",{"p_room_id":room_id,"p_body":message})
+	var result = await api.call_rpc("game_public_send_message",{"p_room_id":room_id,"p_body":message})
 	if not alive():
 		return
 	finish(result)
@@ -353,7 +353,7 @@ func open_room_list():
 	refresh_page()
 
 func load_projects():
-	var response = await api.rpc("city_project_list",{"p_city_id":str(membership.city_id)})
+	var response = await api.call_rpc("city_project_list",{"p_city_id":str(membership.city_id)})
 	if not alive():
 		return
 	finish(response)
@@ -394,7 +394,7 @@ func open_city_chat():
 func open_project_chat(id: int):
 	if not begin():
 		return
-	var response = await api.rpc("game_project_chat_room",{"p_project_id":id})
+	var response = await api.call_rpc("game_project_chat_room",{"p_project_id":id})
 	if not alive():
 		return
 	finish(response)
@@ -474,7 +474,7 @@ func submit_report(id: int):
 	if reason.length() < 15:
 		finish(api.failure("Укажите причину подробнее"))
 		return
-	var response = await api.rpc("game_report_public_message",{"p_message_id":id,"p_reason":reason})
+	var response = await api.call_rpc("game_report_public_message",{"p_message_id":id,"p_reason":reason})
 	if not alive():
 		return
 	finish(response)
@@ -483,7 +483,7 @@ func submit_report(id: int):
 		refresh_page()
 
 func owner_page():
-	var rights = await api.rpc("game_is_owner")
+	var rights = await api.call_rpc("game_is_owner")
 	if not alive():
 		return
 	if not rights.ok or rights.data != true:
@@ -493,7 +493,7 @@ func owner_page():
 		return
 	match mode:
 		"admin":
-			var response = await api.rpc("game_owner_dashboard")
+			var response = await api.call_rpc("game_owner_dashboard")
 			if not alive():
 				return
 			finish(response)
@@ -504,7 +504,7 @@ func owner_page():
 			add_button("Жалобы на сообщения",open_admin.bind("admin_reports"))
 			add_button("Управление комнатами",open_admin.bind("admin_rooms"))
 		"admin_reports":
-			var response = await api.rpc("game_owner_chat_reports")
+			var response = await api.call_rpc("game_owner_chat_reports")
 			if not alive():
 				return
 			finish(response)
@@ -518,7 +518,7 @@ func owner_page():
 					add_button("Рассмотреть №"+str(report.report_id),review_report.bind(report))
 			add_button("Назад",open_admin.bind("admin"))
 		"admin_rooms":
-			var response = await api.rpc("game_owner_rooms")
+			var response = await api.call_rpc("game_owner_rooms")
 			if not alive():
 				return
 			finish(response)
@@ -586,7 +586,7 @@ func submit_review(id: int, hide: bool):
 	if reason.length() < 10:
 		finish(api.failure("Укажите причину решения"))
 		return
-	var response = await api.rpc("game_owner_review_chat_report",{"p_report_id":id,"p_hide":hide,"p_reason":reason})
+	var response = await api.call_rpc("game_owner_review_chat_report",{"p_report_id":id,"p_hide":hide,"p_reason":reason})
 	if not alive():
 		return
 	finish(response)
@@ -611,7 +611,7 @@ func submit_room_action(id: int, action: String):
 	if reason.length() < 10:
 		finish(api.failure("Укажите причину решения"))
 		return
-	var response = await api.rpc("game_owner_room_action",{"p_action":action,"p_room_id":id,"p_subject":"","p_reason":reason})
+	var response = await api.call_rpc("game_owner_room_action",{"p_action":action,"p_room_id":id,"p_subject":"","p_reason":reason})
 	if not alive():
 		return
 	finish(response)
