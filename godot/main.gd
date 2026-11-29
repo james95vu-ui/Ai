@@ -1057,6 +1057,8 @@ func tap_page():
 	var center = CenterContainer.new()
 	arena.add_child(center)
 	tap_btn = button("",tap,int(diameter),34)
+	tap_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	tap_btn.gui_input.connect(remember_tap_position)
 	tap_btn.tooltip_text = "Доход за нажатие"
 	tap_btn.custom_minimum_size.x = diameter
 	for state in ["normal","pressed","hover","focus"]:
@@ -2074,6 +2076,12 @@ func tap():
 
 	refresh()
 
+func remember_tap_position(event: InputEvent):
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		tap_btn.set_meta("reward_origin", event.position)
+	elif event is InputEventScreenTouch and event.pressed:
+		tap_btn.set_meta("reward_origin", event.position)
+
 func spawn_tap_reward(earned: int, critical: bool):
 	if not is_instance_valid(tap_btn):
 		return
@@ -2095,7 +2103,12 @@ func spawn_tap_reward(earned: int, critical: bool):
 	tap_btn.add_child(floating)
 	floating.add_to_group("floating_tap_reward")
 	floating.size = Vector2(180, 62)
-	floating.position = Vector2(tap_btn.size.x * 0.5 - 90 + randf_range(-65, 65), tap_btn.size.y * 0.25 + randf_range(-22, 22))
+	var origin: Vector2 = tap_btn.get_meta("reward_origin", tap_btn.get_local_mouse_position())
+	if tap_btn.has_meta("reward_origin"):
+		tap_btn.remove_meta("reward_origin")
+	if not Rect2(Vector2.ZERO, tap_btn.size).has_point(origin):
+		origin = tap_btn.size * 0.5
+	floating.position = origin - floating.size * 0.5
 	var motion = floating.create_tween().set_parallel(true)
 	motion.tween_property(floating, "position", floating.position + Vector2(randf_range(-42, 42), -190), 0.95).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	motion.tween_property(floating, "modulate:a", 0.0, 0.40).set_delay(0.55)
