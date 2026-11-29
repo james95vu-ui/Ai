@@ -405,7 +405,7 @@ func chat_heading():
 	var v = VBoxContainer.new()
 	v.add_theme_constant_override("separation",0)
 	banner.add_child(v)
-	var title: Label = host.label("Чат города",34,Color("#f4d184"))
+	var title: Label = host.display_label("Чат города",32,Color("#f4d184"))
 	title.add_theme_color_override("font_shadow_color",Color("#020e09"))
 	title.add_theme_constant_override("shadow_offset_y",2)
 	v.add_child(title)
