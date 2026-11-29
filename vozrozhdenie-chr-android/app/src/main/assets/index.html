@@ -95,7 +95,7 @@
 <header class="game-header"><div><small>ВОЗРОЖДЕНИЕ</small><h1 id="city">Твой город</h1></div></header>
 <section class="stats"><div class="balance">Баланс<strong id="coins"></strong></div><div>Доход / час<strong id="income"></strong></div><div>Уровень<strong id="level"></strong></div><div>Вклад<strong id="contribution"></strong></div></section>
 <div class="game-screens">
-<section id="regional-map" data-screen hidden><h2>Карта региона</h2><p class="regional-map-intro">Нажми на город, чтобы посмотреть его развитие.</p><div id="regional-map-board"><img src="chechnya-city-map.webp" alt="Игровая карта Чеченской Республики"><div id="regional-map-pins"></div></div><div id="regional-map-detail" aria-live="polite">Загрузка городов…</div></section><section id="town" data-screen><div class="city-hero">
+<section id="regional-map" data-screen hidden><h2>Карта региона</h2><p class="regional-map-intro">Нажми на город, чтобы посмотреть его развитие.</p><div id="regional-map-board"><img src="chechnya-city-map.webp" alt="Игровая карта Чеченской Республики"><div id="regional-map-pins"></div></div><div id="regional-map-detail" aria-live="polite">Загрузка городов…</div></section><section id="town" data-screen hidden><div class="city-hero">
   <div class="city-picker"><select id="cities" aria-label="Город"></select><button id="join" type="button">Перейти</button></div>
 </div><div class="development">
   <div class="development-heading"><p id="development-text"></p><span id="development-stage"></span></div>
@@ -103,7 +103,7 @@
   <button id="walk" type="button" hidden disabled aria-hidden="true">Прогулка 3D</button>
   <button id="next-city" type="button" hidden></button>
 </div><div class="landscape"><div id="map"></div></div><div id="details"></div></section>
-<section id="earn" data-screen hidden><h2>Заработок</h2><div class="energy-status">Энергия <strong id="energy"></strong></div><progress id="energy-bar" aria-label="Энергия" value="0"></progress><div class="tapwrap"><button id="tap"><span class="tap-emblem" aria-hidden="true"></span><strong>ЗАРАБОТАТЬ</strong><small id="power"></small></button><div id="pop" aria-hidden="true"></div></div><div id="combo"></div><progress id="bar" aria-label="Прогресс комбо" max="10" value="0"></progress><div class="earn-upgrades"><button id="upgrade"></button><button id="energy-upgrade" type="button">⚡ Улучшить запас энергии</button><button id="regenLevel" type="button"></button><button id="comboLevel" type="button"></button></div><div class="passive-income">
+<section id="earn" data-screen><h2>Заработок</h2><div class="energy-status">Энергия <strong id="energy"></strong></div><progress id="energy-bar" aria-label="Энергия" value="0"></progress><div class="tapwrap"><button id="tap"><span class="tap-emblem" aria-hidden="true"></span><strong>ЗАРАБОТАТЬ</strong><small id="power"></small></button><div id="pop" aria-hidden="true"></div></div><div id="combo"></div><progress id="bar" aria-label="Прогресс комбо" max="10" value="0"></progress><div class="earn-upgrades"><button id="upgrade"></button><button id="energy-upgrade" type="button">⚡ Улучшить запас энергии</button><button id="regenLevel" type="button"></button><button id="comboLevel" type="button"></button></div><div class="passive-income">
   <div><strong>Пассивный доход</strong><span id="income-next"></span></div>
   <progress id="income-progress" aria-label="Прогресс до следующей монеты" max="1" value="0"></progress>
   <p id="offline"></p>
@@ -193,8 +193,8 @@
 </main>
 <nav class="game-nav" aria-label="Разделы игры">
   <button type="button" data-go="regional-map" aria-controls="regional-map"><span aria-hidden="true">🗺️</span>Карта</button>
-  <button type="button" data-go="town" aria-controls="town" aria-current="page"><span aria-hidden="true">⌂</span>Город</button>
-  <button type="button" data-go="earn" aria-controls="earn"><span aria-hidden="true">◉</span>Развитие</button>
+  <button type="button" data-go="town" aria-controls="town"><span aria-hidden="true">⌂</span>Город</button>
+  <button type="button" data-go="earn" aria-controls="earn" aria-current="page"><span aria-hidden="true">◉</span>Тапалка</button>
   <button type="button" data-go="quests" aria-controls="quests"><span aria-hidden="true">✓</span>Задания</button>
   <button type="button" data-go="team" aria-controls="team"><span aria-hidden="true">🏆</span>Рейтинг</button>
 </nav>
