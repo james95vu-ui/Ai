@@ -38,9 +38,16 @@ var click_audio: AudioStreamPlayer
 var stage_meter: ProgressBar
 var stage_label: Label
 var tap_count_label: Label
+var boost_until = 0
+var achievements: Array = []
+var buildings: Dictionary = {}
+var last_saved = 0
 
 func _ready():
 	load_game()
+	var offline_seconds = clampi(int(Time.get_unix_time_from_system())-last_saved,0,3600) if last_saved > 0 else 0
+	var offline_reward = offline_seconds*managers*5
+	coins += offline_reward
 	var bg = TextureRect.new()
 	bg.texture = load("res://city.jpg")
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -92,6 +99,8 @@ func _ready():
 		onboard()
 	else:
 		show_screen(3)
+		if offline_reward > 0:
+			notify("Офлайн-доход: +%d монет" % offline_reward)
 
 func label(t: String, sz: int = 26, color: Color = Color.WHITE) -> Label:
 	var l = Label.new()
@@ -172,7 +181,14 @@ func show_screen(i: int):
 		nav.remove_child(c)
 		c.queue_free()
 	for k in range(7):
-		var b = button(ICONS[k] + ("\n"+TABS[k] if k != 3 else ""),show_screen.bind(k),88,18)
+		var b = button(TABS[k] if k != 3 else "",show_screen.bind(k),88,15)
+		b.icon = load("res://nav_%d.svg" % k)
+		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.add_theme_constant_override("icon_max_width",38)
+		if k == 3:
+			b.custom_minimum_size.y = 100
 		b.custom_minimum_size.x = 0
 		if k == i:
 			b.add_theme_stylebox_override("normal",style(Color("#715321"),22,3))
@@ -230,6 +246,7 @@ func tap_page():
 	row.add_child(button("Энергия\n%d" % capacity,buy.bind("energy"),90,23))
 	row.add_child(button("Регенерация\n%d/с" % regen,buy.bind("regen"),90,23))
 	row.add_child(button("Менеджеры\n%d" % managers,manager_page,90,23))
+	body.add_child(button("Ускорение ×2 на 60 сек • 500 монет",activate_boost,64,23))
 
 func player_level() -> int:
 	return 1 + int(sqrt(float(taps)/15.0))
@@ -250,6 +267,18 @@ func make_click() -> AudioStreamWAV:
 func stage_goal() -> int:
 	return stage*stage*2500
 
+func activate_boost():
+	if int(Time.get_unix_time_from_system()) < boost_until:
+		notify("Ускорение уже активно")
+		return
+	if coins < 500:
+		notify("Нужно 500 монет")
+		return
+	coins -= 500
+	boost_until = int(Time.get_unix_time_from_system())+60
+	save_game()
+	notify("Двойной доход активирован")
+
 func city_page():
 	var art = TextureRect.new()
 	art.texture = load("res://city.jpg")
@@ -259,8 +288,35 @@ func city_page():
 	body.add_child(art)
 	card(city,"Этап %d / 20 • %s" % [stage,STAGES[stage-1]])
 	body.add_child(button("Вложить 500 монет в город",invest))
+	body.add_child(button("Объекты строительства",building_page))
 	for k in range(20):
 		card("%02d • %s" % [k+1,STAGES[k]],"Завершено" if k+1 < stage else ("Текущий этап" if k+1 == stage else "Закрыто"))
+
+func building_page():
+	clear()
+	body.add_child(label("Объекты строительства",34,GOLD))
+	var types = ["Жилой дом","Школа","Парк","Больница","Дорога","Мечеть","Магазин","Стадион","Мост","Деловой центр"]
+	for i in range(100):
+		var key = str(i)
+		var lv = int(buildings.get(key,0))
+		var v = card(types[i%10]+" №"+str(i/10+1),"Уровень %d / 10" % lv)
+		var b = button("Строить • %d монет" % ((lv+1)*250),build_object.bind(key),60,22)
+		b.disabled = lv >= 10
+		v.add_child(b)
+	body.add_child(button("Назад",show_screen.bind(1)))
+
+func build_object(key: String):
+	var lv = int(buildings.get(key,0))
+	var cost = (lv+1)*250
+	if lv >= 10 or coins < cost:
+		notify("Недостаточно монет или достигнут максимум")
+		return
+	coins -= cost
+	buildings[key] = lv+1
+	contribution += cost
+	advance()
+	save_game()
+	building_page()
 
 func map_page():
 	if ResourceLoader.exists("res://map.webp"):
@@ -281,6 +337,19 @@ func quests_page():
 		b.disabled = q[0] in claimed or q[2] < q[3]
 		v.add_child(b)
 	card("Достижения","Всего нажатий: %d • вклад: %d" % [taps,contribution])
+	for goal in [100,1000,10000,50000,100000]:
+		var v = card("Мастер нажатий • %d" % goal,"%d / %d" % [taps,goal])
+		var b = button("Получено" if goal in achievements else "Награда: %d" % (goal*2),claim_achievement.bind(goal))
+		b.disabled = goal in achievements or taps < goal
+		v.add_child(b)
+
+func claim_achievement(goal: int):
+	if goal in achievements or taps < goal:
+		return
+	achievements.append(goal)
+	coins += goal*2
+	save_game()
+	show_screen(2)
 
 func ranking_page():
 	card("Ваш вклад",city+" • "+str(contribution))
@@ -313,16 +382,17 @@ func tap():
 	energy -= 1
 	if sound_on:
 		click_audio.play()
-	coins += power
+	var earned = power*2 if int(Time.get_unix_time_from_system()) < boost_until else power
+	coins += earned
 	taps += 1
 	daily_taps += 1
-	contribution += power
+	contribution += earned
 	advance()
 	if is_instance_valid(tap_btn):
 		tap_btn.pivot_offset = tap_btn.size/2
 		tap_btn.scale = Vector2(0.95,0.95)
 		create_tween().tween_property(tap_btn,"scale",Vector2.ONE,0.12)
-		var fx = label("+%d" % power,38,GOLD)
+		var fx = label("+%d" % earned,38,GOLD)
 		add_child(fx)
 		fx.position = get_global_mouse_position()-Vector2(35,50)
 		fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -448,7 +518,7 @@ func save_game():
 		return
 	var f = FileAccess.open("user://native_v2.json",FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"city":city,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on}))
+		f.store_string(JSON.stringify({"city":city,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"achievements":achievements,"boost_until":boost_until,"last_saved":int(Time.get_unix_time_from_system())}))
 
 func load_game():
 	if not FileAccess.file_exists("user://native_v2.json"):
@@ -473,4 +543,8 @@ func load_game():
 	claimed = d.get("claimed",[])
 	music_on = bool(d.get("music",true))
 	sound_on = bool(d.get("sound",true))
+	buildings = d.get("buildings",{})
+	achievements = d.get("achievements",[])
+	boost_until = int(d.get("boost_until",0))
+	last_saved = int(d.get("last_saved",0))
 	check_day()
