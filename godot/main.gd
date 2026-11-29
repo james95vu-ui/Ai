@@ -486,7 +486,7 @@ func texture_view(path: String, minimum: Vector2) -> TextureRect:
 
 func ornate_style() -> StyleBoxTexture:
 	var frame = StyleBoxTexture.new()
-	frame.texture = load("res://assets/ui/green_panel.png") if theme_index == 0 else load("res://ui/frame_%d.svg" % theme_index)
+	frame.texture = load("res://ui/frame_%d.svg" % theme_index)
 	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]:
 		frame.set_texture_margin(side,28)
 		frame.set_content_margin(side,15)
@@ -955,7 +955,7 @@ func show_screen(i: int):
 		if k == 3:
 			b.custom_minimum_size = Vector2(82,96)
 			b.size_flags_stretch_ratio = 1.22
-			b.icon = load("res://assets/ui/tap_medallion.png")
+			b.icon = circular_medallion()
 			b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 			b.add_theme_constant_override("icon_max_width",90)
 			for state in ["normal","pressed","hover","focus"]:
@@ -963,7 +963,7 @@ func show_screen(i: int):
 			b.tooltip_text = "Тапалка"
 			b.modulate = Color.WHITE if k == i else Color(0.85,0.87,0.82)
 		elif theme_index == 0:
-			b.add_theme_stylebox_override("normal",uploaded_button_style("green" if k == i else "dark"))
+			b.add_theme_stylebox_override("normal",style(Color("#164b36") if k == i else Color("#092b22"),12,1))
 		elif k == i:
 			b.add_theme_stylebox_override("normal",style(PALETTES[theme_index].lightened(0.15),18,2))
 		else:
@@ -997,6 +997,19 @@ func show_screen(i: int):
 		6: more_page()
 	refresh()
 
+func circular_medallion() -> Texture2D:
+	var source = load("res://assets/ui/tap_medallion.png") as Texture2D
+	var img = source.get_image()
+	img.convert(Image.FORMAT_RGBA8)
+	var center = Vector2(img.get_width(),img.get_height()) * 0.5
+	var radius = minf(center.x,center.y) * 0.96
+	for y in range(img.get_height()):
+		for x in range(img.get_width()):
+			var c = img.get_pixel(x,y)
+			c.a *= clampf((radius - Vector2(x,y).distance_to(center)) / 2.0,0.0,1.0)
+			img.set_pixel(x,y,c)
+	return ImageTexture.create_from_image(img)
+
 func uploaded_button_style(kind: String) -> StyleBoxTexture:
 	var box = StyleBoxTexture.new()
 	box.texture = load("res://assets/ui/button_%s_reference.png" % kind)
@@ -1010,8 +1023,8 @@ func game_button(title: String, icon_name: String, action: Callable, height: int
 	b.clip_text = true
 	b.custom_minimum_size.x = 0
 	if theme_index == 0:
-		b.add_theme_stylebox_override("normal",uploaded_button_style("green" if featured else "dark"))
-		b.add_theme_stylebox_override("hover",uploaded_button_style("gold"))
+		b.add_theme_stylebox_override("normal",style(Color("#164b36") if featured else Color("#092b22"),14,2))
+		b.add_theme_stylebox_override("hover",style(Color("#286747"),14,2))
 	else:
 		b.add_theme_stylebox_override("normal",style(PALETTES[theme_index].lightened(0.12 if featured else 0.0),18,2))
 	return b
@@ -1074,7 +1087,7 @@ func tap_page():
 		tap_btn.add_theme_stylebox_override(state,StyleBoxEmpty.new())
 	center.add_child(tap_btn)
 	var ring = TextureRect.new()
-	ring.texture = load("res://assets/ui/tap_medallion.png")
+	ring.texture = circular_medallion()
 	ring.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	ring.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
