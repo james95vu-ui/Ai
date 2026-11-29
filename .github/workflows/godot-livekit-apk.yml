@@ -73,7 +73,16 @@ jobs:
           cp /tmp/godot-templates/templates/* "$HOME/.local/share/godot/export_templates/4.4.1.stable/"
       - name: Install Android Gradle build template
         working-directory: godot
-        run: godot --headless --path . --install-android-build-template --quit
+        run: |
+          mkdir -p android/build
+          unzip -oq "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_source.zip" -d android/build
+          printf '4.4.1.stable\n' > android/.build_version
+          touch android/build/.gdignore
+          test -f android/build/build.gradle
+          mkdir -p "$HOME/.android" "$HOME/.config/godot"
+          keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          sed -i "s|^keystore/debug=.*|keystore/debug=\"$HOME/.android/debug.keystore\"|" export_presets.cfg
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME/.android/debug.keystore" > "$HOME/.config/godot/editor_settings-4.4.tres"
       - name: Export Android test APK
         working-directory: godot
         run: |
