@@ -34,6 +34,10 @@ var elapsed = 0.0
 var passive = 0.0
 var toast: Label
 var audio: AudioStreamPlayer
+var click_audio: AudioStreamPlayer
+var stage_meter: ProgressBar
+var stage_label: Label
+var tap_count_label: Label
 
 func _ready():
 	load_game()
@@ -72,6 +76,10 @@ func _ready():
 	nav = HBoxContainer.new()
 	nav.add_theme_constant_override("separation",5)
 	root.add_child(nav)
+	click_audio = AudioStreamPlayer.new()
+	add_child(click_audio)
+	click_audio.stream = make_click()
+	click_audio.volume_db = -15
 	audio = AudioStreamPlayer.new()
 	add_child(audio)
 	if ResourceLoader.exists("res://music.ogg"):
@@ -137,6 +145,9 @@ func clear():
 		body.remove_child(c)
 		c.queue_free()
 	meter = null
+	stage_meter = null
+	stage_label = null
+	tap_count_label = null
 	energy_label = null
 	tap_btn = null
 
@@ -178,11 +189,15 @@ func show_screen(i: int):
 	refresh()
 
 func tap_page():
-	var v = card("Этап %d из 20 • %s" % [stage,STAGES[stage-1]],"Вклад в развитие: %d" % contribution)
+	var v = card("РАЗВИТИЕ ГОРОДА","")
+	stage_label = label("",26,GOLD)
+	v.add_child(stage_label)
 	var p = ProgressBar.new()
+	stage_meter = p
 	p.max_value = 100
 	p.value = minf(100,100.0*contribution/stage_goal())
 	p.custom_minimum_size.y = 25
+	p.add_theme_stylebox_override("fill",style(Color("#36bd72"),12,0))
 	v.add_child(p)
 	energy_label = label("",24,GOLD)
 	body.add_child(energy_label)
@@ -200,6 +215,14 @@ func tap_page():
 	tap_btn.add_theme_stylebox_override("normal",style(Color("#102e28"),150,8))
 	tap_btn.add_theme_stylebox_override("pressed",style(Color("#6d4c20"),150,8))
 	center.add_child(tap_btn)
+	var ring = TextureRect.new()
+	ring.texture = load("res://tap_ring.svg")
+	ring.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tap_btn.add_child(ring)
+	ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tap_count_label = label("",22,GOLD)
+	body.add_child(tap_count_label)
 	body.add_child(label("Доход в секунду: +%d" % (managers*5),26,GOLD))
 	body.add_child(button("Улучшить нажатие • %d монет" % (power*100),buy.bind("power")))
 	var row = HBoxContainer.new()
@@ -207,6 +230,22 @@ func tap_page():
 	row.add_child(button("Энергия\n%d" % capacity,buy.bind("energy"),90,23))
 	row.add_child(button("Регенерация\n%d/с" % regen,buy.bind("regen"),90,23))
 	row.add_child(button("Менеджеры\n%d" % managers,manager_page,90,23))
+
+func player_level() -> int:
+	return 1 + int(sqrt(float(taps)/15.0))
+
+func make_click() -> AudioStreamWAV:
+	var stream = AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = 22050
+	var bytes = PackedByteArray()
+	bytes.resize(2200)
+	for i in range(1100):
+		var t = float(i)/22050.0
+		var sample = int(sin(TAU*180.0*t)*exp(-t*85.0)*10000.0)
+		bytes.encode_s16(i*2,sample)
+	stream.data = bytes
+	return stream
 
 func stage_goal() -> int:
 	return stage*stage*2500
@@ -272,6 +311,8 @@ func tap():
 		return
 	check_day()
 	energy -= 1
+	if sound_on:
+		click_audio.play()
 	coins += power
 	taps += 1
 	daily_taps += 1
@@ -315,8 +356,8 @@ func buy(kind: String):
 		"energy": cost = capacity
 		"regen": cost = regen*500
 		"manager":
-			if taps < 1000:
-				notify("Менеджеры открываются после 1000 нажатий")
+			if player_level() < 10:
+				notify("Менеджеры открываются на 10 уровне")
 				return
 			cost = 0 if managers == 0 else managers*managers*10000
 	if coins < cost:
@@ -370,7 +411,13 @@ func notify(t: String):
 	toast.text = t
 
 func refresh():
-	hud.text = "%s   •   ◉ %d" % [city,coins]
+	hud.text = "%s  •  Ур. %d  •  ◉ %d" % [city,player_level(),coins]
+	if is_instance_valid(stage_label):
+		stage_label.text = "Этап %d / 20 • %s" % [stage,STAGES[stage-1]]
+	if is_instance_valid(stage_meter):
+		stage_meter.value = minf(100,100.0*contribution/stage_goal())
+	if is_instance_valid(tap_count_label):
+		tap_count_label.text = "Нажатий: %d • Вклад: %d" % [taps,contribution]
 	if is_instance_valid(meter):
 		meter.value = energy
 	if is_instance_valid(energy_label):
