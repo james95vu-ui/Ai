@@ -9,9 +9,6 @@ on:
       tab:
         description: 'Screen index 0–6'
         default: '3'
-  push:
-    branches: [ui-start-font-20261129]
-    paths: ['godot/**', '.github/workflows/visual-preview.yml']
 permissions:
   contents: write
 concurrency:

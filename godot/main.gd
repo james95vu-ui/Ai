@@ -273,15 +273,21 @@ func _ready():
 	click_audio.volume_db = -15
 	audio = AudioStreamPlayer.new()
 	add_child(audio)
-	load_audio_settings()
-	setup_music()
-	sync_music()
-	if (OS.has_feature("editor") or (OS.is_debug_build() and "--visual-preview" in OS.get_cmdline_user_args())):
+	if VisualPreview.web():
+		music_on = false
+		sound_on = false
+	else:
+		load_audio_settings()
+		setup_music()
+		sync_music()
+	if VisualPreview.active():
 		city = "Урус-Мартан"
 		nickname = "Предпросмотр"
 		coins = 10000
 		game_unlocked = true
 		show_screen(3)
+		if VisualPreview.web():
+			add_child(VisualPreview.new())
 		return
 	login_screen()
 	login_timer = Timer.new()
@@ -518,7 +524,8 @@ func button(t: String, action: Callable, h: int = 70, sz: int = 25) -> Button:
 	b.add_theme_stylebox_override("disabled",style(Color("#142329"),12,1))
 	b.add_theme_color_override("font_disabled_color",Color("#8b9b93"))
 	b.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
-	b.pressed.connect(action)
+	# A screen change can remove the pressed button from the tree.
+	b.pressed.connect(action, CONNECT_DEFERRED)
 	return b
 
 func icon_button(t: String, icon_name: String, action: Callable, h: int = 88, sz: int = 18) -> Button:
@@ -942,7 +949,7 @@ func show_screen(i: int):
 		nav.remove_child(c)
 		c.queue_free()
 	for k in range(7):
-		var b = button(TABS[k] if k != 3 else "",show_screen.bind(k),82,16)
+		var b = button(TABS[k] if k != 3 else "",show_screen.bind(k),82,13 if k == 5 else 16)
 		b.clip_text = true
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.size_flags_vertical = Control.SIZE_SHRINK_END
@@ -1591,9 +1598,9 @@ func map_page():
 		hit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		hit.anchor_bottom = 0.68
 		markers[n] = {"art":art,"plaque":plaque}
-	var status = label("Предпросмотр • тестовые уровни" if (OS.has_feature("editor") or (OS.is_debug_build() and "--visual-preview" in OS.get_cmdline_user_args())) else "Загрузка общего прогресса…",18,GOLD)
+	var status = label("Предпросмотр • тестовые уровни" if VisualPreview.active() else "Загрузка общего прогресса…",18,GOLD)
 	body.add_child(status)
-	if (OS.has_feature("editor") or (OS.is_debug_build() and "--visual-preview" in OS.get_cmdline_user_args())):
+	if VisualPreview.active():
 		var levels = HSlider.new()
 		levels.min_value = 1
 		levels.max_value = 20
@@ -2282,6 +2289,8 @@ func load_audio_settings():
 		volume = clampi(int(settings.get("volume",volume)),0,100)
 
 func save_audio_settings():
+	if VisualPreview.web():
+		return
 	var f = FileAccess.open(AUDIO_SETTINGS,FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify({"music":music_on,"volume":volume}))

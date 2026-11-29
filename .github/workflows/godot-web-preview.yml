@@ -1,0 +1,98 @@
+name: Godot Web Preview
+on:
+  push:
+    branches: [ui-start-font-20261129]
+    paths:
+      - godot/**
+      - tools/godot-web-*
+      - .github/workflows/godot-web-preview.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: godot-web-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GODOT_VERSION: 4.4.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/voz-godot
+            ~/.local/share/godot/export_templates
+          key: godot-web-${{ runner.os }}-${{ env.GODOT_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: godot/.godot/imported
+          key: godot-web-import-${{ env.GODOT_VERSION }}-${{ hashFiles('godot/**/*.png', 'godot/**/*.svg', 'godot/**/*.webp', 'godot/**/*.jpg', 'godot/tools/*.py', 'godot/tools/*_packs/**') }}
+          restore-keys: godot-web-import-${{ env.GODOT_VERSION }}-
+      - name: Install Godot and the single-threaded Web template
+        shell: bash
+        run: |
+          release="${GODOT_VERSION}-stable"
+          base="https://github.com/godotengine/godot-builds/releases/download/${release}/Godot_v${release}"
+          engine="$HOME/.cache/voz-godot"
+          templates="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$engine" "$templates"
+          if [[ ! -x "$engine/godot" ]]; then
+            curl -fsSL --retry 3 "${base}_linux.x86_64.zip" -o /tmp/godot.zip
+            unzip -p /tmp/godot.zip "Godot_v${release}_linux.x86_64" > "$engine/godot"
+            chmod +x "$engine/godot"
+          fi
+          if [[ ! -s "$templates/web_nothreads_release.zip" ]]; then
+            curl -fsSL --retry 3 "${base}_export_templates.tpz" -o /tmp/godot-templates.zip
+            unzip -jo /tmp/godot-templates.zip templates/web_nothreads_release.zip -d "$templates"
+          fi
+          echo "$engine" >> "$GITHUB_PATH"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-1.58.2
+      - name: Install preview dependencies
+        run: |
+          python3 -m venv /tmp/voz-web-python
+          /tmp/voz-web-python/bin/pip install fonttools==4.55.3 Pillow==11.3.0
+          echo 'PREVIEW_PYTHON=/tmp/voz-web-python/bin/python' >> "$GITHUB_ENV"
+          npm install --prefix /tmp/voz-web-node --no-save --no-package-lock playwright@1.58.2
+          echo 'NODE_PATH=/tmp/voz-web-node/node_modules' >> "$GITHUB_ENV"
+          /tmp/voz-web-node/node_modules/.bin/playwright install --with-deps --only-shell chromium
+      - name: Export browser preview
+        run: |
+          mkdir -p .preview/report
+          tools/godot-web-preview.sh 2>&1 | tee .preview/report/export.log
+      - name: Test touch navigation and capture frames
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory .preview/web >.preview/report/server.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          for attempt in {1..20}; do
+            curl -fs -o /dev/null http://127.0.0.1:8765/ && break
+            sleep 0.2
+          done
+          node tools/godot-web-check.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: godot-web-report
+          path: .preview/report/
+          include-hidden-files: true
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: godot-web-preview
+          path: .preview/web/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7

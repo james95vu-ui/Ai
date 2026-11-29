@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob:">
+  <title>Возрождение ЧР — предпросмотр</title>
+  <style>
+    body { margin: 0; background: #071b20; color: white; font: 16px system-ui; }
+    canvas { position: fixed; inset: 0; margin: auto; width: min(100vw, 62.5dvh); height: 100dvh; touch-action: none; outline: none; }
+    #status { position: fixed; inset: 50% auto auto 50%; transform: translate(-50%, -50%); text-align: center; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" tabindex="0"></canvas>
+  <p id="status" role="status">Загрузка игры…</p>
+  <script src="$GODOT_URL"></script>
+  <script>
+    const canvas = document.getElementById('canvas');
+    const status = document.getElementById('status');
+
+    function resizeCanvas() {
+      const scale = Math.min(window.devicePixelRatio, 2);
+      const width = Math.round(canvas.clientWidth * scale);
+      const height = Math.round(canvas.clientHeight * scale);
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
+    }
+
+    resizeCanvas();
+    new ResizeObserver(resizeCanvas).observe(canvas);
+
+    window.vozPreviewSnapshot = () => {
+      window.vozReadPreview();
+      return JSON.parse(window.vozPreviewState);
+    };
+
+    const engine = new Engine($GODOT_CONFIG);
+    engine.startGame({
+      canvas,
+      onProgress(current, total) {
+        if (total > 0) status.textContent = 'Загрузка игры… ' + Math.round(100 * current / total) + '%';
+      },
+    }).then(() => status.remove(), error => {
+      status.textContent = 'Ошибка запуска: ' + error;
+      console.error(error);
+    });
+  </script>
+</body>
+</html>
