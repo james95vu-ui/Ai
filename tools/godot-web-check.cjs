@@ -32,6 +32,55 @@ async function click(page, rect, name) {
     canvas.y + (y + height / 2) * canvas.height);
 }
 
+async function openTapper(page) {
+  await click(page, (await snapshot(page)).navigation[3], 'Тапалка');
+  await waitFor(page, state => state.tab === 3 && state.tap.width > 0);
+}
+
+async function expectHeading(page, heading) {
+  await page.waitForFunction(text => window.vozPreviewSnapshot().labels.includes(text),
+    heading, { timeout: 8000 });
+}
+
+async function checkTapperShortcuts(page) {
+  const routes = [
+    ['Личный кошелёк', 0, 'Личные монеты'],
+    ['Статистика нажатий', 0, 'Всего нажатий'],
+    ['Уведомления', 0, 'Уведомления'],
+    ['Ежедневные задания', 0, 'Ежедневный подарок', 0],
+    ['Достижения', 0, 'Мастер нажатий', 2],
+    ['События', 0, 'События'],
+    ['Запас энергии', 0, 'Запас энергии'],
+    ['Улучшения', 0, 'Критический удар'],
+    ['Менеджеры', 0, 'Менеджеры закрыты'],
+    ['Доход в секунду', 0, 'Доход города'],
+    ['Энергия', 0, 'Запас энергии'],
+    ['Доход', 0, 'Доход города'],
+    ['Менеджеры', 1, 'Менеджеры закрыты'],
+    ['Бусты', 0, 'Ускорители'],
+  ];
+  for (const [name, index, heading, filter] of routes) {
+    await openTapper(page);
+    const state = await snapshot(page);
+    const rect = state.shortcuts[name]?.[index];
+    assert.ok(rect, name + ' is missing');
+    await click(page, rect, name);
+    await expectHeading(page, heading);
+    if (filter !== undefined) assert.equal((await snapshot(page)).questFilter, filter);
+  }
+  const boost = await snapshot(page);
+  await click(page, boost.activateBoost, 'Активировать ×2');
+  await waitFor(page, state => state.boostUntil > 0);
+  assert.equal((await snapshot(page)).coins, boost.coins - 500);
+  await openTapper(page);
+  const before = await snapshot(page);
+  await click(page, before.shortcuts['Улучшить нажатие'][0], 'Улучшить нажатие');
+  await page.waitForFunction(power => window.vozPreviewSnapshot().power === power + 1,
+    before.power, { timeout: 8000 });
+  assert.equal((await snapshot(page)).coins, before.coins - before.power * 100);
+  return routes.length + 1;
+}
+
 async function capture(page, path) {
   // Let Godot finish layout and the existing screen fade before capturing.
   await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 230)));
@@ -86,6 +135,7 @@ async function check(browser, viewport) {
     assert.deepEqual(canvas, { x: 0, y: 0, ...viewport }, 'Canvas must fill the portrait viewport');
     assert.equal((await snapshot(page)).navigation.length, 7);
     for (const [tab, name] of screens.entries()) {
+      await openTapper(page);
       const before = await snapshot(page);
       assert.ok(before.navigation[tab].textFits, name + " label is clipped");
       await click(page, before.navigation[tab], name);
@@ -94,6 +144,7 @@ async function check(browser, viewport) {
       const path = join(output, prefix + '-' + name + '.png');
       result.screens.push({ tab: name, path, sampledColors: await capture(page, path) });
     }
+    result.tapperShortcuts = await checkTapperShortcuts(page);
     await click(page, (await snapshot(page)).navigation[1], 'Город');
     await waitFor(page, state => state.picker.width > 0);
     await click(page, (await snapshot(page)).picker, 'Выбрать стройку');
@@ -110,7 +161,7 @@ async function check(browser, viewport) {
     await page.waitForFunction(taps => window.vozPreviewSnapshot().taps === taps + 1,
       before.taps, { timeout: 8000 });
     const afterTap = await snapshot(page);
-    assert.ok(afterTap.coins > before.coins, 'Tap did not credit coins');
+    assert.equal(afterTap.coins, before.coins + before.power * 2, 'Tap did not credit the boosted reward');
     assert.equal(afterTap.cityContribution, before.cityContribution, 'Tap changed the city contribution');
     assert.equal(afterTap.buildingPercent, before.buildingPercent, 'Tap funded construction automatically');
     await click(page, afterTap.contribute, 'Внести монеты в стройку');
@@ -124,6 +175,10 @@ async function check(browser, viewport) {
     await waitFor(page, state => state.buildingPercent === 8);
     await click(page, (await snapshot(page)).contribute, 'Завершить первый уровень');
     await waitFor(page, state => state.buildingPercent === 10);
+    await click(page, (await snapshot(page)).shortcuts['Выбрать другую стройку'][0], 'Сменить стройку');
+    await waitFor(page, state => state.tab === 1 && state.firstBuilding.width > 0);
+    await click(page, (await snapshot(page)).firstBuilding, 'Вернуться к жилому дому');
+    await waitFor(page, state => state.tab === 3 && state.buildingPercent === 10);
     await click(page, (await snapshot(page)).energyButton, 'Энергия');
     await waitFor(page, state => state.capacityButton.width > 0);
     const beforePurchase = await snapshot(page);

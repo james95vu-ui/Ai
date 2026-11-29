@@ -34,9 +34,27 @@ func snapshot(_args: Array) -> void:
 	for button in game.body.find_children("*", "Button", true, false):
 		if button.text.begins_with("Ёмкость +50"):
 			capacity_button = button
+	var shortcuts: Dictionary = {}
+	if is_instance_valid(reference):
+		for button in reference.find_children("*","Button",true,false):
+			var title: String = button.tooltip_text
+			if not title.is_empty():
+				if not shortcuts.has(title):
+					shortcuts[title] = []
+				shortcuts[title].append(bounds(button))
+	var labels: Array = []
+	if game.body.is_visible_in_tree():
+		for label in game.body.find_children("*","Label",true,false):
+			labels.append(label.text)
 	var selected: String = game.selected_building
 	JavaScriptBridge.get_interface("window").vozPreviewState = JSON.stringify({
 		"tab": game.current,
+		"labels": labels,
+		"shortcuts": shortcuts,
+		"power": game.power,
+		"boostUntil": game.boost_until,
+		"activateBoost": bounds(game.boost_buy_button),
+		"questFilter": game.quest_filter,
 		"taps": game.taps,
 		"coins": game.coins,
 		"capacity": game.capacity,
