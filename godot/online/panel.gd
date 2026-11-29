@@ -15,11 +15,24 @@ var email_field: LineEdit
 var code_field: LineEdit
 var last_tap = 0
 var timer: Timer
+var active_room = 0
+var room_title = ""
+var muted_authors: Array = []
+var report_input: LineEdit
+var project_filter: LineEdit
+var project_rows: Array = []
+var project_list: VBoxContainer
 
 func configure(client: Node, owner: Control, screen: String):
 	api = client
 	host = owner
 	mode = screen
+	if FileAccess.file_exists("user://chat_mutes.json"):
+		var f = FileAccess.open("user://chat_mutes.json",FileAccess.READ)
+		if f:
+			var stored = JSON.parse_string(f.get_as_text())
+			if stored is Array:
+				muted_authors = stored
 	status = host.label("Серверный режим • тестирование",20)
 	add_child(status)
 	results = VBoxContainer.new()
@@ -148,7 +161,8 @@ func refresh_page():
 		results.add_child(input)
 		add_button("Сохранить имя",set_name)
 		add_button("Серверная тапалка",host.online_page.bind("tap"))
-		add_button("Чат города",host.online_page.bind("chat"))
+		add_button("Текстовые комнаты",host.online_page.bind("chat_rooms"))
+		add_button("Голосовая комната",host.online_page.bind("voice"))
 		add_button("Мэр города",host.online_page.bind("mayor"))
 		add_button("Рейтинг игроков",host.online_page.bind("players"))
 		add_button("Администрирование",host.online_page.bind("admin"))
@@ -161,8 +175,17 @@ func refresh_page():
 		add_button("20",record_tap)
 		add_refresh()
 		return
+	if mode == "chat_rooms":
+		await load_projects()
+		return
+	if mode == "voice":
+		finish(progress)
+		reset_results()
+		note("Голосовая комната "+str(membership.city_name),"Голосовой сервер ещё не подключён. Микрофон не активируется, запись не ведётся.")
+		add_button("Текстовые комнаты",open_room_list)
+		return
 	if mode == "chat":
-		room_id = int(ROOM_IDS.get(str(membership.city_id),0))
+		room_id = active_room if active_room > 0 else int(ROOM_IDS.get(str(membership.city_id),0))
 		if room_id == 0:
 			finish(api.failure("Чат не найден"))
 			return
@@ -173,11 +196,15 @@ func refresh_page():
 		if response.ok and response.data is Array:
 			var draft = input.text if is_instance_valid(input) else ""
 			reset_results()
-			note("Чат "+str(membership.city_name),"Сообщения доступны участникам города и уполномоченным модераторам.")
+			note(room_title if room_title != "" else "Чат "+str(membership.city_name),"Сообщения доступны участникам города и уполномоченным модераторам.")
+			add_button("Все комнаты",open_room_list)
+			add_button("Скрытые участники",show_muted)
 			var messages: Array = response.data.duplicate()
 			messages.reverse()
 			for msg in messages:
-				note(str(msg.author_name),str(msg.body))
+				if str(msg.author) in muted_authors:
+					continue
+				message_card(msg)
 			input = LineEdit.new()
 			input.placeholder_text = "Сообщение"
 			input.max_length = 1000
@@ -322,4 +349,142 @@ func send_message():
 	finish(result)
 	if result.ok:
 		input.text = ""
+		refresh_page()
+
+func open_room_list():
+	if busy:
+		return
+	mode = "chat_rooms"
+	active_room = 0
+	room_title = ""
+	refresh_page()
+
+func load_projects():
+	var response = await api.rpc("city_project_list",{"p_city_id":str(membership.city_id)})
+	if not alive():
+		return
+	finish(response)
+	reset_results()
+	note("Текстовые комнаты",str(membership.city_name))
+	add_button("Общий чат города",open_city_chat)
+	if not response.ok or not response.data is Array:
+		add_refresh()
+		return
+	project_rows = response.data
+	project_filter = LineEdit.new()
+	project_filter.placeholder_text = "Поиск объекта строительства"
+	project_filter.custom_minimum_size.y = 58
+	results.add_child(project_filter)
+	project_list = VBoxContainer.new()
+	results.add_child(project_list)
+	project_filter.text_changed.connect(filter_projects)
+	filter_projects("")
+
+func filter_projects(query: String):
+	if not is_instance_valid(project_list):
+		return
+	for child in project_list.get_children():
+		project_list.remove_child(child)
+		child.queue_free()
+	for project in project_rows:
+		var title = str(project.get("title","Объект"))
+		if not query.is_empty() and not title.to_lower().contains(query.to_lower()):
+			continue
+		project_list.add_child(host.button(title,open_project_chat.bind(int(project.project_id)),58,20))
+
+func open_city_chat():
+	active_room = 0
+	room_title = ""
+	mode = "chat"
+	refresh_page()
+
+func open_project_chat(id: int):
+	if not begin():
+		return
+	var response = await api.rpc("game_project_chat_room",{"p_project_id":id})
+	if not alive():
+		return
+	finish(response)
+	if not response.ok or not response.data is Array or response.data.is_empty():
+		status.text = "Комната объекта недоступна"
+		return
+	active_room = int(response.data[0].room_id)
+	room_title = str(response.data[0].room_title)
+	mode = "chat"
+	refresh_page()
+
+func message_card(msg: Dictionary):
+	var card = PanelContainer.new()
+	card.add_theme_stylebox_override("panel",host.style(Color("#102a2b"),12,1))
+	results.add_child(card)
+	var v = VBoxContainer.new()
+	card.add_child(v)
+	v.add_child(host.label(str(msg.author_name),22,Color("#eac477")))
+	v.add_child(host.label(str(msg.body),22))
+	var stamp = host.label(str(msg.created_at).replace("T"," ").left(16)+" UTC",15)
+	v.add_child(stamp)
+	var actions = HBoxContainer.new()
+	v.add_child(actions)
+	actions.add_child(host.button("Скрыть",mute_author.bind(str(msg.author)),44,16))
+	actions.add_child(host.button("Жалоба",open_report.bind(int(msg.message_id)),44,16))
+
+func save_mutes():
+	var f = FileAccess.open("user://chat_mutes.json",FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(muted_authors))
+
+func mute_author(author: String):
+	if busy:
+		return
+	if author not in muted_authors:
+		muted_authors.append(author)
+		save_mutes()
+	refresh_page()
+
+func show_muted():
+	if busy:
+		return
+	mode = "muted"
+	reset_results()
+	note("Скрытые участники","Сообщения этих участников скрываются только на вашем устройстве.")
+	for author in muted_authors.duplicate():
+		add_button("Показать снова • "+str(author).left(8),unmute_author.bind(str(author)))
+	add_button("Назад в чат",return_to_chat)
+
+func unmute_author(author: String):
+	muted_authors.erase(author)
+	save_mutes()
+	show_muted()
+
+func return_to_chat():
+	mode = "chat"
+	refresh_page()
+
+func open_report(id: int):
+	if busy:
+		return
+	mode = "report"
+	reset_results()
+	note("Жалоба на сообщение","Укажите причину от 15 до 1000 символов. Жалоба поступит модераторам.")
+	report_input = LineEdit.new()
+	report_input.max_length = 1000
+	report_input.placeholder_text = "Причина жалобы"
+	report_input.custom_minimum_size.y = 60
+	results.add_child(report_input)
+	add_button("Отправить жалобу",submit_report.bind(id))
+	add_button("Отмена",return_to_chat)
+
+func submit_report(id: int):
+	if not is_instance_valid(report_input) or not begin():
+		return
+	var reason = report_input.text.strip_edges()
+	if reason.length() < 15:
+		finish(api.failure("Укажите причину подробнее"))
+		return
+	var response = await api.rpc("game_report_public_message",{"p_message_id":id,"p_reason":reason})
+	if not alive():
+		return
+	finish(response)
+	if response.ok:
+		mode = "chat"
 		refresh_page()
