@@ -276,6 +276,13 @@ func _ready():
 	load_audio_settings()
 	setup_music()
 	sync_music()
+	if OS.has_feature("editor"):
+		city = "Урус-Мартан"
+		nickname = "Предпросмотр"
+		coins = 10000
+		game_unlocked = true
+		show_screen(3)
+		return
 	login_screen()
 	login_timer = Timer.new()
 	login_timer.wait_time = 1.0
