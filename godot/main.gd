@@ -42,6 +42,13 @@ var boost_until = 0
 var achievements: Array = []
 var buildings: Dictionary = {}
 var last_saved = 0
+var theme_index = 0
+var building_group = 0
+var boost_label: Label
+var scroll_view: ScrollContainer
+var shade_layer: ColorRect
+const PALETTES = [Color("#123e31"),Color("#243e63"),Color("#53302e")]
+const ACCENTS = [Color("#eac477"),Color("#a8d7ff"),Color("#f4bd9b")]
 
 func _ready():
 	load_game()
@@ -56,7 +63,8 @@ func _ready():
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var shade = ColorRect.new()
-	shade.color = Color(0.01,0.07,0.06,0.56)
+	shade_layer = shade
+	shade.color = Color(PALETTES[theme_index].r*0.25,PALETTES[theme_index].g*0.25,PALETTES[theme_index].b*0.25,0.65)
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -71,6 +79,7 @@ func _ready():
 	hud = label("",29,GOLD)
 	root.add_child(hud)
 	var scroll = ScrollContainer.new()
+	scroll_view = scroll
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(scroll)
@@ -108,13 +117,13 @@ func label(t: String, sz: int = 26, color: Color = Color.WHITE) -> Label:
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.add_theme_font_size_override("font_size",sz)
-	l.add_theme_color_override("font_color",color)
+	l.add_theme_color_override("font_color",ACCENTS[theme_index] if color == GOLD else color)
 	return l
 
 func style(color: Color, radius: int = 18, border: int = 2) -> StyleBoxFlat:
 	var s = StyleBoxFlat.new()
 	s.bg_color = color
-	s.border_color = GOLD
+	s.border_color = ACCENTS[theme_index]
 	s.set_border_width_all(border)
 	s.set_corner_radius_all(radius)
 	s.shadow_color = Color(0,0,0,0.55)
@@ -131,9 +140,9 @@ func button(t: String, action: Callable, h: int = 70, sz: int = 25) -> Button:
 	b.custom_minimum_size.y = h
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.add_theme_font_size_override("font_size",sz)
-	b.add_theme_color_override("font_color",GOLD)
-	b.add_theme_stylebox_override("normal",style(GREEN))
-	b.add_theme_stylebox_override("hover",style(Color("#205b40")))
+	b.add_theme_color_override("font_color",ACCENTS[theme_index])
+	b.add_theme_stylebox_override("normal",style(PALETTES[theme_index]))
+	b.add_theme_stylebox_override("hover",style(PALETTES[theme_index].lightened(0.15)))
 	b.add_theme_stylebox_override("pressed",style(Color("#715321")))
 	b.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
 	b.pressed.connect(action)
@@ -157,6 +166,9 @@ func clear():
 	stage_meter = null
 	stage_label = null
 	tap_count_label = null
+	boost_label = null
+	if is_instance_valid(scroll_view):
+		scroll_view.scroll_vertical = 0
 	energy_label = null
 	tap_btn = null
 
@@ -246,6 +258,8 @@ func tap_page():
 	row.add_child(button("Энергия\n%d" % capacity,buy.bind("energy"),90,23))
 	row.add_child(button("Регенерация\n%d/с" % regen,buy.bind("regen"),90,23))
 	row.add_child(button("Менеджеры\n%d" % managers,manager_page,90,23))
+	boost_label = label("",22,GOLD)
+	body.add_child(boost_label)
 	body.add_child(button("Ускорение ×2 на 60 сек • 500 монет",activate_boost,64,23))
 
 func player_level() -> int:
@@ -274,7 +288,9 @@ func activate_boost():
 	if coins < 500:
 		notify("Нужно 500 монет")
 		return
+	check_day()
 	coins -= 500
+	daily_spent += 500
 	boost_until = int(Time.get_unix_time_from_system())+60
 	save_game()
 	notify("Двойной доход активирован")
@@ -296,7 +312,12 @@ func building_page():
 	clear()
 	body.add_child(label("Объекты строительства",34,GOLD))
 	var types = ["Жилой дом","Школа","Парк","Больница","Дорога","Мечеть","Магазин","Стадион","Мост","Деловой центр"]
-	for i in range(100):
+	var tabs = HBoxContainer.new()
+	body.add_child(tabs)
+	tabs.add_child(button("‹",change_group.bind(-1),60,24))
+	tabs.add_child(label("Район %d / 10" % (building_group+1),24,GOLD))
+	tabs.add_child(button("›",change_group.bind(1),60,24))
+	for i in range(building_group*10,building_group*10+10):
 		var key = str(i)
 		var lv = int(buildings.get(key,0))
 		var v = card(types[i%10]+" №"+str(i/10+1),"Уровень %d / 10" % lv)
@@ -305,13 +326,19 @@ func building_page():
 		v.add_child(b)
 	body.add_child(button("Назад",show_screen.bind(1)))
 
+func change_group(direction: int):
+	building_group = posmod(building_group+direction,10)
+	building_page()
+
 func build_object(key: String):
 	var lv = int(buildings.get(key,0))
 	var cost = (lv+1)*250
 	if lv >= 10 or coins < cost:
 		notify("Недостаточно монет или достигнут максимум")
 		return
+	check_day()
 	coins -= cost
+	daily_spent += cost
 	buildings[key] = lv+1
 	contribution += cost
 	advance()
@@ -356,9 +383,21 @@ func ranking_page():
 	card("Онлайн-рейтинг","Сервер пока не подключён. Другие результаты не подменяются вымышленными данными.")
 
 func settings_page():
+	card("Оформление","Выберите цветовую тему")
+	for i in range(3):
+		body.add_child(button(["Изумруд","Сапфир","Медь"][i]+(" ✓" if theme_index == i else ""),change_theme.bind(i),60,23))
 	body.add_child(button("Музыка: "+("ВКЛ" if music_on else "ВЫКЛ"),toggle_music))
 	body.add_child(button("Звуки: "+("ВКЛ" if sound_on else "ВЫКЛ"),toggle_sound))
 	card("Версия","Godot • нативный Android • тестовая сборка")
+
+func change_theme(i: int):
+	theme_index = i
+	if is_instance_valid(shade_layer):
+		shade_layer.color = Color(PALETTES[i].r*0.25,PALETTES[i].g*0.25,PALETTES[i].b*0.25,0.65)
+	hud.add_theme_color_override("font_color",ACCENTS[i])
+	toast.add_theme_color_override("font_color",ACCENTS[i])
+	save_game()
+	show_screen(5)
 
 func more_page():
 	card("Профиль",city+" • "+str(taps)+" нажатий")
@@ -408,6 +447,7 @@ func advance():
 		notify("Новый этап города: "+STAGES[stage-1])
 
 func invest():
+	check_day()
 	if coins < 500:
 		notify("Недостаточно монет")
 		return
@@ -448,6 +488,14 @@ func buy(kind: String):
 	refresh()
 
 func claim(id: int, reward: int):
+	check_day()
+	var goals = [100,500,2000,1000,10000]
+	if id < 0 or id >= goals.size():
+		return
+	if (daily_taps if id < 3 else daily_spent) < goals[id]:
+		notify("Задание ещё не выполнено")
+		show_screen(2)
+		return
 	if id in claimed:
 		return
 	claimed.append(id)
@@ -488,6 +536,9 @@ func refresh():
 		stage_meter.value = minf(100,100.0*contribution/stage_goal())
 	if is_instance_valid(tap_count_label):
 		tap_count_label.text = "Нажатий: %d • Вклад: %d" % [taps,contribution]
+	if is_instance_valid(boost_label):
+		var remaining = maxi(0,boost_until-int(Time.get_unix_time_from_system()))
+		boost_label.text = "Двойной доход: %d сек" % remaining if remaining > 0 else "Ускоритель не активен"
 	if is_instance_valid(meter):
 		meter.value = energy
 	if is_instance_valid(energy_label):
@@ -518,7 +569,7 @@ func save_game():
 		return
 	var f = FileAccess.open("user://native_v2.json",FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"city":city,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"achievements":achievements,"boost_until":boost_until,"last_saved":int(Time.get_unix_time_from_system())}))
+		f.store_string(JSON.stringify({"city":city,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"achievements":achievements,"boost_until":boost_until,"theme_index":theme_index,"last_saved":int(Time.get_unix_time_from_system())}))
 
 func load_game():
 	if not FileAccess.file_exists("user://native_v2.json"):
@@ -547,4 +598,5 @@ func load_game():
 	achievements = d.get("achievements",[])
 	boost_until = int(d.get("boost_until",0))
 	last_saved = int(d.get("last_saved",0))
+	theme_index = clampi(int(d.get("theme_index",0)),0,2)
 	check_day()
