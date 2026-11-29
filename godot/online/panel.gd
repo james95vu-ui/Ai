@@ -795,5 +795,5 @@ func voice_screen():
 func voice_card(_expanded: bool):
 	var controls = VoiceControls.new()
 	results.add_child(controls)
-	controls.configure(host,host.voice_session,str(membership.get("city_name",host.city)),str(membership.get("city_id","")))
+	controls.configure(host,host.voice_session,str(membership.get("city_name",host.city)),str(membership.get("city_id","")),false)
 
