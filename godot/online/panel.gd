@@ -1,6 +1,7 @@
 extends VBoxContainer
 
 const ChatArt = preload("res://ui/chat_art.gd")
+const Emblems = preload("res://ui/player_emblems.gd")
 
 const ROOM_IDS = {"achkhoy_martan":1,"argun":2,"grozny":3,"gudermes":4,"kurchaloy":5,"oyskhara":6,"sernovodskoye":7,"shali":8,"shatoy":9,"urus_martan":10}
 var api: Node
@@ -527,13 +528,9 @@ func message_card(msg: Dictionary):
 	var row = HBoxContainer.new()
 	row.add_theme_constant_override("separation",10)
 	message_list.add_child(row)
-	var avatar = PanelContainer.new()
-	avatar.custom_minimum_size = Vector2(56,56)
+	var avatar = Emblems.view(str(msg.get("author","")),56)
 	avatar.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	avatar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	avatar.add_theme_stylebox_override("panel",host.style(Color("#16433a"),30,2))
 	var author_name = str(msg.get("author_name","Игрок"))
-	avatar.add_child(host.label(author_name.left(1).to_upper(),25,Color("#eac477")))
 	if not own:
 		row.add_child(avatar)
 	var column = VBoxContainer.new()
