@@ -86,7 +86,7 @@ func verify_code(email: String, code: String) -> Dictionary:
 	auth_busy = false
 	return result
 
-func rpc(name: String, payload: Dictionary = {}, authenticated: bool = true) -> Dictionary:
+func call_rpc(name: String, payload: Dictionary = {}, authenticated: bool = true) -> Dictionary:
 	if authenticated:
 		var session = await ensure_session()
 		if not session.ok:
