@@ -54,13 +54,20 @@ var daily_builds = 0
 var daily_reward_day = ""
 var notice_until = 0
 var refresh_clock = 0.0
+var manager_level = 1
+var old_nickname = ""
+var renamed_at = 0
+var weekly_taps = 0
+var week_key = 0
+var weekly_claimed = false
+var selected_map_city = ""
 const PALETTES = [Color("#123e31"),Color("#243e63"),Color("#53302e")]
 const ACCENTS = [Color("#eac477"),Color("#a8d7ff"),Color("#f4bd9b")]
 
 func _ready():
 	load_game()
 	var offline_seconds = clampi(int(Time.get_unix_time_from_system())-last_saved,0,3600) if last_saved > 0 else 0
-	var offline_reward = offline_seconds*managers*5
+	var offline_reward = offline_seconds*managers*5*manager_level
 	coins += offline_reward
 	save_game()
 	var bg = TextureRect.new()
@@ -270,7 +277,7 @@ func tap_page():
 	ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	tap_count_label = label("",22,GOLD)
 	body.add_child(tap_count_label)
-	body.add_child(label("Доход в секунду: +%d" % (managers*5),26,GOLD))
+	body.add_child(label("Доход в секунду: +%d" % (managers*5*manager_level),26,GOLD))
 	body.add_child(button("Улучшить нажатие • %d монет" % (power*100),buy.bind("power")))
 	var row = HBoxContainer.new()
 	body.add_child(row)
@@ -377,10 +384,24 @@ func map_page():
 		art.custom_minimum_size.y = 430
 		body.add_child(art)
 	for n in CITIES:
-		card(n,"Ваш город" if n == city else "Город региона")
+		body.add_child(button(n+(" • Ваш город" if n == city else ""),map_detail.bind(n)))
+
+func map_detail(n: String):
+	clear()
+	card(n,"Ваш город" if n == city else "Другой город региона")
+	if n == city:
+		card("Развитие","Этап %d / 20 • вклад %d" % [stage,contribution])
+		body.add_child(button("Открыть строительство",show_screen.bind(1)))
+	else:
+		card("Статистика","Данные других городов появятся после подключения сервера")
+	body.add_child(button("Назад к карте",show_screen.bind(0)))
 
 func quests_page():
 	check_day()
+	var weekly = card("Задание недели","%d / 15000 нажатий" % weekly_taps)
+	var weekly_button = button("Получено" if weekly_claimed else "Забрать 25000",claim_weekly)
+	weekly_button.disabled = weekly_claimed or weekly_taps < 15000
+	weekly.add_child(weekly_button)
 	var login = card("Ежедневный подарок","250 монет за вход")
 	var gift = button("Получено" if daily_reward_day == day else "Забрать 250",claim_daily)
 	gift.disabled = daily_reward_day == day
@@ -433,18 +454,61 @@ func change_theme(i: int):
 
 func more_page():
 	card("Профиль",nickname+" • "+city+" • "+str(taps)+" нажатий")
+	if old_nickname != "" and int(Time.get_unix_time_from_system())-renamed_at < 259200:
+		card("Старое имя",old_nickname)
+	body.add_child(button("Изменить имя",rename_page))
 	card("Статистика","Уровень %d • построено объектов: %d • вклад %d" % [player_level(),buildings.size(),contribution])
 	body.add_child(button("Менеджеры",manager_page))
 	body.add_child(button("Достижения и задания",show_screen.bind(2)))
 	card("Сообщество","Чат, мэр и администрация требуют серверного подключения.")
 
+func rename_page():
+	clear()
+	body.add_child(label("Смена имени",34,GOLD))
+	var field = LineEdit.new()
+	field.text = nickname
+	field.max_length = 24
+	field.custom_minimum_size.y = 70
+	body.add_child(field)
+	body.add_child(button("Сохранить",func(): rename_player(field.text)))
+	body.add_child(button("Назад",show_screen.bind(6)))
+
+func rename_player(value: String):
+	var now = int(Time.get_unix_time_from_system())
+	value = value.strip_edges()
+	if value.length() < 2 or value == nickname:
+		notify("Введите новое имя от 2 символов")
+		return
+	if renamed_at > 0 and now-renamed_at < 604800:
+		notify("Имя можно менять раз в неделю")
+		return
+	old_nickname = nickname
+	nickname = value
+	renamed_at = now
+	save_game()
+	show_screen(6)
+
 func manager_page():
 	clear()
 	body.add_child(label("Менеджеры",36,GOLD))
 	var cost = 0 if managers == 0 else managers*managers*10000
-	card("Автоматический доход","%d менеджеров • +%d монет/с" % [managers,managers*5])
+	card("Автоматический доход","%d менеджеров • +%d монет/с" % [managers,managers*5*manager_level])
 	body.add_child(button("Нанять • %d монет" % cost,buy.bind("manager")))
+	card("Обучение менеджеров","Уровень %d • доход каждого %d/с" % [manager_level,manager_level*5])
+	body.add_child(button("Обучить • %d монет" % (manager_level*15000),train_manager))
 	body.add_child(button("Назад",show_screen.bind(3)))
+
+func train_manager():
+	var cost = manager_level*15000
+	if managers == 0 or coins < cost:
+		notify("Нужен менеджер и %d монет" % cost)
+		return
+	check_day()
+	coins -= cost
+	daily_spent += cost
+	manager_level += 1
+	save_game()
+	manager_page()
 
 func tap():
 	if energy < 1:
@@ -460,6 +524,7 @@ func tap():
 	coins += earned
 	taps += 1
 	daily_taps += 1
+	weekly_taps += 1
 	contribution += earned
 	advance()
 	if is_instance_valid(tap_btn):
@@ -524,6 +589,15 @@ func buy(kind: String):
 		show_screen(3)
 	refresh()
 
+func claim_weekly():
+	check_day()
+	if weekly_claimed or weekly_taps < 15000:
+		return
+	weekly_claimed = true
+	coins += 25000
+	save_game()
+	show_screen(2)
+
 func claim_daily():
 	check_day()
 	if daily_reward_day == day:
@@ -550,6 +624,11 @@ func claim(id: int, reward: int):
 	show_screen(2)
 
 func check_day():
+	var week = int(floor((Time.get_unix_time_from_system()+259200.0)/604800.0))
+	if week != week_key:
+		week_key = week
+		weekly_taps = 0
+		weekly_claimed = false
 	var today = Time.get_date_string_from_system()
 	if today != day:
 		day = today
@@ -586,7 +665,7 @@ func refresh():
 	if is_instance_valid(stage_label):
 		stage_label.text = "Этап %d / 20 • %s" % [stage,STAGES[stage-1]]
 	if is_instance_valid(stage_meter):
-		stage_meter.value = minf(100,100.0*contribution/stage_goal())
+		stage_meter.value = 100.0 if stage == 20 else clampf(100.0*(contribution-(stage-1)*(stage-1)*2500)/float(stage_goal()-(stage-1)*(stage-1)*2500),0,100)
 	if is_instance_valid(tap_count_label):
 		tap_count_label.text = "Нажатий: %d • Вклад: %d" % [taps,contribution]
 	if is_instance_valid(boost_label):
@@ -603,7 +682,7 @@ func _process(delta):
 	if passive >= 1:
 		var seconds = int(passive)
 		passive -= seconds
-		coins += managers*5*seconds
+		coins += managers*5*manager_level*seconds
 	elapsed += delta
 	if elapsed >= 5:
 		elapsed = 0
@@ -624,7 +703,7 @@ func save_game():
 		return
 	var f = FileAccess.open("user://native_v2.json",FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"city":city,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"achievements":achievements,"boost_until":boost_until,"theme_index":theme_index,"nickname":nickname,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system())}))
+		f.store_string(JSON.stringify({"city":city,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"achievements":achievements,"boost_until":boost_until,"theme_index":theme_index,"nickname":nickname,"manager_level":manager_level,"old_nickname":old_nickname,"renamed_at":renamed_at,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system())}))
 
 func load_game():
 	if not FileAccess.file_exists("user://native_v2.json"):
@@ -655,6 +734,12 @@ func load_game():
 	last_saved = int(d.get("last_saved",0))
 	theme_index = clampi(int(d.get("theme_index",0)),0,2)
 	nickname = str(d.get("nickname","Игрок"))
+	manager_level = maxi(1,int(d.get("manager_level",1)))
+	old_nickname = str(d.get("old_nickname",""))
+	renamed_at = int(d.get("renamed_at",0))
+	weekly_taps = int(d.get("weekly_taps",0))
+	week_key = int(d.get("week_key",0))
+	weekly_claimed = bool(d.get("weekly_claimed",false))
 	vibration = bool(d.get("vibration",true))
 	daily_builds = int(d.get("daily_builds",0))
 	daily_reward_day = str(d.get("daily_reward_day",""))
