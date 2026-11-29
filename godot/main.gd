@@ -966,8 +966,8 @@ func show_screen(i: int):
 		preview_stage = stage
 	city_art.texture = stage_texture(stage) if i == 3 else ChatArt.panorama()
 	var shade_color: Color = PALETTES[theme_index]*0.25
-	shade_layer.color = Color(shade_color.r,shade_color.g,shade_color.b,0.52 if i == 3 else 0.88)
-	background_pattern.modulate.a = 0.07 if i == 3 else 0.22
+	shade_layer.color = Color(shade_color.r,shade_color.g,shade_color.b,0.16 if i == 3 else 0.90)
+	background_pattern.modulate.a = 0.0 if i == 3 else 0.12
 	if is_instance_valid(screen_fade):
 		screen_fade.kill()
 	body.modulate.a = 1.0
@@ -1001,6 +1001,8 @@ func game_button(title: String, icon_name: String, action: Callable, height: int
 	return b
 
 func tap_page():
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation",10)
 	tap_voice_page = true
 	update_quick_voice()
 	var stage_shell = PanelContainer.new()
@@ -1029,15 +1031,12 @@ func tap_page():
 	stage_meter.add_theme_stylebox_override("fill",style(Color("#36bd72"),12,0))
 	stage_meter.add_theme_stylebox_override("background",style(Color("#09191c"),12,1))
 	v.add_child(stage_meter)
-	var scenic = TextureRect.new()
-	tap_scene_preview = scenic
-	scenic.texture = stage_texture(stage)
-	scenic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	scenic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	scenic.custom_minimum_size.y = clampf(size.y*0.13,110.0,170.0)
+	var scenic = Control.new()
 	scenic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scenic.custom_minimum_size.y = 96
+	scenic.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(scenic)
-	var diameter = clampf(size.x*0.47,240.0,340.0)
+	var diameter = clampf(size.x*0.49,230.0,360.0)
 	var arena = HBoxContainer.new()
 	arena.alignment = BoxContainer.ALIGNMENT_CENTER
 	arena.add_theme_constant_override("separation",6)
@@ -1069,7 +1068,7 @@ func tap_page():
 	glow_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tap_btn.add_child(glow_layer)
 	glow_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	tap_amount = display_label("+%d" % power,50,Color("#ffe6a1"))
+	tap_amount = label("+%d" % power,38,Color("#ffe6a1"))
 	tap_amount.add_theme_constant_override("outline_size",5)
 	tap_amount.add_theme_color_override("font_outline_color",Color("#483018"))
 	tap_amount.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -1080,8 +1079,18 @@ func tap_page():
 	tap_btn.add_child(tap_amount)
 	tap_amount.set_anchor_and_offset(SIDE_LEFT,0.13,0)
 	tap_amount.set_anchor_and_offset(SIDE_RIGHT,0.87,0)
-	tap_amount.set_anchor_and_offset(SIDE_TOP,0.59,0)
-	tap_amount.set_anchor_and_offset(SIDE_BOTTOM,0.83,0)
+	tap_amount.set_anchor_and_offset(SIDE_TOP,0.70,0)
+	tap_amount.set_anchor_and_offset(SIDE_BOTTOM,0.87,0)
+	var tap_title = label("ТАПАЙ",32,Color("#fff0b5"))
+	tap_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tap_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	tap_title.add_theme_constant_override("outline_size",4)
+	tap_title.add_theme_color_override("font_outline_color",Color("#27190c"))
+	tap_btn.add_child(tap_title)
+	tap_title.set_anchor_and_offset(SIDE_LEFT,0.14,0)
+	tap_title.set_anchor_and_offset(SIDE_RIGHT,0.86,0)
+	tap_title.set_anchor_and_offset(SIDE_TOP,0.55,0)
+	tap_title.set_anchor_and_offset(SIDE_BOTTOM,0.70,0)
 	tap_feedback = label("",29,Color("#fff0ad"))
 	tap_feedback.autowrap_mode = TextServer.AUTOWRAP_OFF
 	tap_feedback.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1245,7 +1254,12 @@ func activate_boost():
 	notify("Двойной доход активирован")
 
 func stage_texture(index: int = 0) -> Texture2D:
-	var path = "res://stages/stage_%02d.svg" % (stage if index == 0 else index)
+	var number = stage if index == 0 else index
+	for extension in ["webp","png","jpg"]:
+		var detailed = "res://stages/stage_%02d.%s" % [number,extension]
+		if ResourceLoader.exists(detailed):
+			return load(detailed)
+	var path = "res://stages/stage_%02d.svg" % number
 	if ResourceLoader.exists(path):
 		return load(path)
 	return ChatArt.panorama()
