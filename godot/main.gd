@@ -1253,8 +1253,13 @@ func activate_boost():
 	save_game()
 	notify("Двойной доход активирован")
 
-func stage_texture(index: int = 0) -> Texture2D:
-	var number = stage if index == 0 else index
+func stage_texture(index: int = 0, target_city: String = "") -> Texture2D:
+	var number = clampi(stage if index == 0 else index,1,20)
+	var city_name = city if target_city.is_empty() else target_city
+	if not city_name.is_empty():
+		var city_path = "res://stages/%s/stage_%02d.webp" % [city_server_id(city_name),number]
+		if ResourceLoader.exists(city_path):
+			return load(city_path)
 	for extension in ["webp","png","jpg"]:
 		var detailed = "res://stages/stage_%02d.%s" % [number,extension]
 		if ResourceLoader.exists(detailed):
@@ -1549,7 +1554,7 @@ func map_detail_texture(n: String, level: int) -> Texture2D:
 	var path = "res://stages/%s/stage_%02d.webp" % [city_server_id(n),level]
 	if ResourceLoader.exists(path):
 		return load(path)
-	return stage_texture(level)
+	return stage_texture(level,n)
 
 func map_detail(n: String):
 	map_request_serial += 1
