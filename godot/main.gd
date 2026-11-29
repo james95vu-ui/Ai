@@ -1491,6 +1491,7 @@ func map_page():
 	var viewport = ScrollContainer.new()
 	viewport.custom_minimum_size.y = maxf(480.0,body.size.x * 1.05)
 	viewport.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	viewport.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	viewport.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	viewport.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	body.add_child(viewport)
@@ -1498,7 +1499,7 @@ func map_page():
 	var ratio = 1.0
 	if terrain.texture != null:
 		ratio = float(terrain.texture.get_height()) / maxf(1.0,float(terrain.texture.get_width()))
-	var base_width = maxf(320.0,body.size.x - 24.0)
+	var base_width = maxf(320.0,body.size.x - 8.0)
 	var zoom = [1.0]
 	map_area.custom_minimum_size = Vector2(base_width,base_width * ratio)
 	viewport.add_child(map_area)
@@ -1533,7 +1534,7 @@ func map_page():
 		map_area.add_child(marker)
 		var place = func():
 			var w = map_area.size.x
-			marker.size = Vector2(w * 0.19,w * 0.145)
+			marker.size = Vector2(w * 0.19,w * 0.155)
 			marker.position = map_area.size * point - marker.size * Vector2(0.5,0.85)
 		map_area.resized.connect(place)
 		place.call()
@@ -1549,8 +1550,8 @@ func map_page():
 		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		art.texture = trim_map_texture(art.texture)
 		var plaque = Button.new()
-		plaque.text = n+" · "+str(cached.get("city_level",1))
-		plaque.add_theme_font_size_override("font_size",11)
+		plaque.text = n+" · Ур. "+str(cached.get("city_level",1))
+		plaque.add_theme_font_size_override("font_size",12)
 		plaque.add_theme_color_override("font_color",Color("#fff2ce"))
 		plaque.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
 		var plaque_style = StyleBoxFlat.new()
@@ -1591,7 +1592,7 @@ func map_page():
 			status.text = "Предпросмотр • уровень %d / 20" % level
 			for name in markers:
 				markers[name]["art"].texture = trim_map_texture(map_city_texture(name,level))
-				markers[name]["plaque"].text = name+" · "+str(level)
+				markers[name]["plaque"].text = name+" · Ур. "+str(level)
 				map_city_rows[name] = {"city_level":level}
 		)
 		return
@@ -1615,7 +1616,7 @@ func map_page():
 			for n in markers:
 				var entry: Dictionary = map_city_rows.get(n,{})
 				var level = clampi(int(entry.get("city_level",1)),1,20)
-				markers[n]["plaque"].text = n+" · "+(str(level) if not entry.is_empty() else "—")
+				markers[n]["plaque"].text = n+" · Ур. "+(str(level) if not entry.is_empty() else "—")
 				markers[n]["art"].texture = trim_map_texture(map_city_texture(n,level))
 			status.text = "Общий прогресс • обновляется автоматически"
 		else:
