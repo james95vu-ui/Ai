@@ -912,7 +912,8 @@ func change_rank_filter(index: int):
 
 func online_page(mode: String):
 	clear()
-	body.add_child(label("Онлайн • тестовый режим",30,GOLD))
+	if mode not in ["chat","chat_rooms","voice"]:
+		body.add_child(label("Онлайн",30,GOLD))
 	var p = OnlinePanel.new()
 	body.add_child(p)
 	p.configure(online_client,self,mode)
