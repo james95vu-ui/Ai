@@ -26,6 +26,8 @@ var admin_reason: LineEdit
 var voice_bridge: Object
 var voice_joined = false
 var voice_pending = false
+var voice_token_pending = false
+var voice_generation = 0
 var voice_mic = false
 var voice_permission_asked = false
 var voice_permission_label: Label
@@ -382,6 +384,9 @@ func open_project_chat(id: int):
 	refresh_page()
 
 func chat_heading():
+	var city_view = host.texture_view("res://city.jpg",Vector2(0,115))
+	city_view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	results.add_child(city_view)
 	var banner = PanelContainer.new()
 	banner.add_theme_stylebox_override("panel",host.ornate_style())
 	results.add_child(banner)
@@ -799,13 +804,21 @@ func join_voice():
 	if not begin():
 		return
 	voice_pending = true
+	voice_token_pending = true
+	voice_generation += 1
+	var generation = voice_generation
 	var voice_room_id = int(ROOM_IDS.get(str(membership.city_id),0)) + 10
 	if voice_room_id <= 10:
 		voice_pending = false
+		voice_token_pending = false
 		finish(api.failure("Голосовая комната города не найдена"))
 		return
 	var response = await api.voice_token(voice_room_id)
 	if not alive():
+		return
+	voice_token_pending = false
+	if generation != voice_generation:
+		busy = false
 		return
 	finish(response)
 	if not response.ok or not response.data is Dictionary:
@@ -827,7 +840,7 @@ func _update_voice_controls():
 	if not is_instance_valid(voice_bridge) or not is_instance_valid(voice_status):
 		return
 	var state = str(voice_bridge.getVoiceState())
-	voice_pending = busy or state == "connecting"
+	voice_pending = voice_token_pending or state == "connecting"
 	voice_joined = state == "connected"
 	voice_mic = voice_joined and bool(voice_bridge.isMicEnabled())
 	voice_status.text = "● Подключено" if voice_joined else ("Подключение…" if voice_pending else ("Ошибка подключения" if state == "error" else "○ Не подключён"))
@@ -840,7 +853,7 @@ func _update_voice_controls():
 		if is_instance_valid(voice_permission_button):
 			voice_permission_button.visible = not allowed
 	if is_instance_valid(voice_join_button):
-		voice_join_button.disabled = voice_joined or voice_pending
+		voice_join_button.disabled = voice_joined or voice_pending or busy
 	if is_instance_valid(voice_leave_button):
 		voice_leave_button.disabled = not voice_joined and not voice_pending
 	if is_instance_valid(voice_mic_button):
@@ -853,6 +866,8 @@ func toggle_voice_mic():
 		voice_bridge.setMicEnabled(not voice_mic)
 
 func leave_voice():
+	voice_generation += 1
+	voice_token_pending = false
 	if is_instance_valid(voice_bridge):
 		voice_bridge.leaveRoom()
 	voice_joined = false
