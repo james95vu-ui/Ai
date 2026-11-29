@@ -90,9 +90,10 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m venv /tmp/voz-font-env
-          /tmp/voz-font-env/bin/pip install --disable-pip-version-check fonttools==4.55.3
+          /tmp/voz-font-env/bin/pip install --disable-pip-version-check fonttools==4.55.3 Pillow==11.3.0
           /tmp/voz-font-env/bin/python godot/tools/generate_display_font.py godot/ui/fonts/vozrozhdenie_display.ttf
           test -s godot/ui/fonts/vozrozhdenie_display.ttf
+          /tmp/voz-font-env/bin/python godot/tools/prepare_portraits.py
       - name: Prepare background soundtrack
         run: |
           set -euo pipefail
