@@ -578,6 +578,14 @@ func city_page():
 			tile.add_theme_stylebox_override("normal",style(Color("#715321"),14,3))
 		stage_row.add_child(tile)
 	stage_row.add_child(button("›",preview_city.bind(1),110,26))
+	var progress_card = card("Текущий вклад",format_number(contribution)+" монет")
+	stage_label = label("",22,GOLD)
+	progress_card.add_child(stage_label)
+	stage_meter = ProgressBar.new()
+	stage_meter.max_value = 100
+	stage_meter.custom_minimum_size.y = 20
+	stage_meter.add_theme_stylebox_override("fill",style(Color("#36bd72"),8,0))
+	progress_card.add_child(stage_meter)
 	var invest_btn = button("Развитие города • 500 монет",invest,72,25)
 	invest_btn.add_theme_stylebox_override("normal",style(Color("#17623b"),16,2))
 	body.add_child(invest_btn)
@@ -598,6 +606,7 @@ func select_preview(index: int):
 	preview_stage = clampi(index,1,20)
 	clear()
 	city_page()
+	refresh()
 
 func stage_list_page():
 	clear()
@@ -610,6 +619,7 @@ func preview_city(direction: int):
 	preview_stage = clampi(preview_stage+direction,1,20)
 	clear()
 	city_page()
+	refresh()
 
 func claim_milestone(goal: int):
 	if stage < goal or goal in milestones or goal not in [5,10,15,20]:
@@ -694,24 +704,38 @@ func build_object(key: String):
 	scroll_view.set_deferred("scroll_vertical",scroll_position)
 
 func map_page():
+	body.add_child(label("Схема городов • выберите город",22,GOLD))
+	var map_area = Control.new()
+	map_area.custom_minimum_size.y = 650
+	map_area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_child(map_area)
+	var terrain = texture_view("res://ui/region_scheme.svg",Vector2.ZERO)
+	terrain.stretch_mode = TextureRect.STRETCH_SCALE
+	map_area.add_child(terrain)
+	terrain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var coords = [Vector2(0.46,0.31),Vector2(0.28,0.49),Vector2(0.70,0.39),Vector2(0.80,0.18),Vector2(0.70,0.58),Vector2(0.15,0.30),Vector2(0.85,0.76),Vector2(0.38,0.10),Vector2(0.33,0.72),Vector2(0.55,0.90)]
+	for i in range(CITIES.size()):
+		var n: String = CITIES[i]
+		var point: Vector2 = coords[i]
+		var marker = button(n+("\nЭтап %d" % stage if n == city else ""),map_detail.bind(n),62,17)
+		marker.add_theme_stylebox_override("normal",style(Color("#17623b") if n == city else Color("#092a2e"),12,2 if n == city else 1))
+		marker.icon = load("res://ui/icons/pin.svg")
+		marker.add_theme_constant_override("icon_max_width",22)
+		marker.expand_icon = true
+		map_area.add_child(marker)
+		marker.set_anchor_and_offset(SIDE_LEFT,point.x,-76)
+		marker.set_anchor_and_offset(SIDE_RIGHT,point.x,76)
+		marker.set_anchor_and_offset(SIDE_TOP,point.y,-31)
+		marker.set_anchor_and_offset(SIDE_BOTTOM,point.y,31)
+	body.add_child(label("Расположение условное. Зелёная метка — ваш город.",18))
 	if ResourceLoader.exists("res://map.webp"):
-		var art = TextureRect.new()
-		art.texture = load("res://map.webp")
-		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		art.custom_minimum_size.y = 430
-		body.add_child(art)
-	body.add_child(label("Города региона",26,GOLD))
-	var locations = GridContainer.new()
-	locations.columns = 2
-	locations.add_theme_constant_override("h_separation",8)
-	locations.add_theme_constant_override("v_separation",8)
-	body.add_child(locations)
-	for n in CITIES:
-		var marker = icon_button(n+("\nЭтап %d" % stage if n == city else "\nНет данных"),"map",map_detail.bind(n),110,20)
-		if n == city:
-			marker.add_theme_stylebox_override("normal",style(Color("#17623b"),16,2))
-		locations.add_child(marker)
+		body.add_child(button("Открыть исходную карту",original_map_page))
+
+func original_map_page():
+	clear()
+	var art = texture_view("res://map.webp",Vector2(0,680))
+	body.add_child(art)
+	body.add_child(button("Назад",show_screen.bind(0)))
 
 
 func map_detail(n: String):
