@@ -38,8 +38,9 @@ func call_api(path: String, payload: Dictionary, use_session: bool = false) -> D
 	if response[1] < 200 or response[1] >= 300:
 		var message = "Ошибка сервера "+str(response[1])
 		if data is Dictionary:
-			message = str(data.get("message",data.get("msg",data.get("error_description",message))))
-		return failure(message)
+			message = str(data.get("message",data.get("msg",data.get("error_description",data.get("error",message)))))
+		var voice_errors = {"account_required":"Для голосового чата войдите в аккаунт через email, гостевой вход не подходит.","city_membership_required":"Аккаунт не состоит в этом городе.","room_unavailable":"Голосовая комната недоступна.","restricted":"Доступ к чату ограничен.","voice_not_configured":"Голосовой сервер не настроен.","login_required":"Войдите в аккаунт повторно."}
+		return failure(str(voice_errors.get(message,message)))
 	return {"ok":true,"data":data}
 
 func store_session(data: Variant) -> Dictionary:
