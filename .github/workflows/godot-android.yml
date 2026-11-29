@@ -80,4 +80,5 @@ jobs:
         with:
           name: vozrozhdenie-godot-test
           path: godot/build/vozrozhdenie-godot.apk
+          retention-days: 7
           if-no-files-found: error
