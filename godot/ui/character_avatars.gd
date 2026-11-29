@@ -4,6 +4,7 @@ const Emblems = preload("res://ui/player_emblems.gd")
 const GROUPS = ["08_11","12_14","15_17","18_21","22_25"]
 const AGE_NAMES = ["8–11","12–14","15–17","18–21","22–25"]
 static var cache: Dictionary = {}
+static var portrait_material: ShaderMaterial
 
 static func valid(id: String) -> bool:
 	var parts = id.split("_")
@@ -46,3 +47,10 @@ static func view(id: String, identity: String, diameter: int) -> TextureRect:
 	rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return rect
+
+
+static func add_gold_ring(rect: TextureRect) -> void:
+	if portrait_material == null:
+		portrait_material = ShaderMaterial.new()
+		portrait_material.shader = preload("res://ui/portrait_ring.gdshader")
+	rect.material = portrait_material

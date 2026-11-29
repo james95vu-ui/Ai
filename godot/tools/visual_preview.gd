@@ -31,7 +31,7 @@ func snapshot(_args: Array) -> void:
 	var energy_button: Button
 	var capacity_button: Button
 	for button in game.body.find_children("*", "Button", true, false):
-		if button.text == "Энергия":
+		if button.name == &"TapEnergy":
 			energy_button = button
 		elif button.text.begins_with("Ёмкость +50"):
 			capacity_button = button
@@ -44,6 +44,7 @@ func snapshot(_args: Array) -> void:
 		"chatOpen": game.dedicated_voice_page and not game.body.find_children("*", "LineEdit", true, false).is_empty(),
 		"navigation": navigation,
 		"tap": bounds(game.tap_btn),
+		"dock": bounds(game.body.get_node_or_null("TapDock")),
 		"energyButton": bounds(energy_button),
 		"capacityButton": bounds(capacity_button),
 	})

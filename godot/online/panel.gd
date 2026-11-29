@@ -34,8 +34,9 @@ var rendered_room = -1
 var rendered_mode = ""
 var message_signature = ""
 var preview_messages: Array = [
-	{"author":"demo-2","author_name":"Мадина","avatar_id":"f_22_25_1","body":"Уже собрали монеты на следующий этап?","created_at":"2000-01-01T14:37"},
-	{"author":"demo-1","author_name":"Аслан","avatar_id":"m_22_25_2","body":"Сегодня вкладываемся в городской парк.","created_at":"2000-01-01T14:31"},
+	{"author":"demo-2","author_name":"Мадина","avatar_id":"f_22_25_1","body":"Отлично! Когда откроется следующий этап, давайте улучшим парк в центре.","created_at":"2000-01-01T14:37"},
+	{"author":"demo-1","author_name":"Аслан","avatar_id":"m_22_25_2","body":"Строительство идёт по плану. Сейчас собираем ресурсы на второй этап.","created_at":"2000-01-01T14:31"},
+	{"author":"demo-3","author_name":"Муса","avatar_id":"m_18_21_3","body":"Ассаламу алейкум, жители города! Как продвигается строительство школы?","created_at":"2000-01-01T14:24"},
 ]
 
 func configure(client: Node, owner: Control, screen: String):
@@ -422,12 +423,14 @@ func open_project_chat(id: int):
 
 func chat_heading():
 	var banner = PanelContainer.new()
-	banner.add_theme_stylebox_override("panel",host.ornate_style())
+	banner.add_theme_stylebox_override("panel",host.reference_frame("header_frame"))
+	banner.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	banner.custom_minimum_size.x = 445
 	results.add_child(banner)
 	var v = VBoxContainer.new()
 	v.add_theme_constant_override("separation",0)
 	banner.add_child(v)
-	var title: Label = host.display_label("Чат города",32,Color("#f4d184"))
+	var title: Label = host.label("Чат города",32,Color("#fff6dc"))
 	title.add_theme_color_override("font_shadow_color",Color("#020e09"))
 	title.add_theme_constant_override("shadow_offset_y",2)
 	v.add_child(title)
@@ -551,6 +554,7 @@ func message_card(msg: Dictionary):
 	row.add_theme_constant_override("separation",10)
 	message_list.add_child(row)
 	var avatar = Characters.view(str(msg.get("avatar_id","")),str(msg.get("author","")),56)
+	Characters.add_gold_ring(avatar)
 	avatar.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	var author_name = str(msg.get("author_name","Игрок"))
 	if not own:

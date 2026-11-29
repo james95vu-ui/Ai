@@ -7,6 +7,8 @@ const VoiceSession = preload("res://online/voice_session.gd")
 const VoiceControls = preload("res://ui/city_voice_controls.gd")
 var voice_session: Node
 var medallion_texture: Texture2D
+var tap_panorama: TextureRect
+var stage_caption: Label
 var quick_voice: PanelContainer
 var quick_voice_city = ""
 var quick_voice_theme = -1
@@ -190,6 +192,16 @@ func _ready():
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tap_panorama = texture_view("res://assets/ui/city_panorama.png",Vector2.ZERO)
+	tap_panorama.stretch_mode = TextureRect.STRETCH_SCALE
+	var panorama_material = ShaderMaterial.new()
+	panorama_material.shader = preload("res://ui/tap_panorama.gdshader")
+	tap_panorama.material = panorama_material
+	bg.add_child(tap_panorama)
+	tap_panorama.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tap_panorama.anchor_top = 0.095
+	tap_panorama.anchor_bottom = 0.555
+	tap_panorama.hide()
 	var shade = ColorRect.new()
 	shade_layer = shade
 	shade.color = Color(PALETTES[theme_index].r*0.25,PALETTES[theme_index].g*0.25,PALETTES[theme_index].b*0.25,0.65)
@@ -216,6 +228,7 @@ func _ready():
 	header_row.add_theme_constant_override("separation",10)
 	header.add_child(header_row)
 	profile_avatar = Emblems.view("",70)
+	Characters.add_gold_ring(profile_avatar)
 	header_row.add_child(profile_avatar)
 	var profile_column = VBoxContainer.new()
 	profile_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -307,6 +320,7 @@ func _ready():
 	await restore_login()
 
 func start_background():
+	city_art.self_modulate = Color.WHITE
 	city_art.texture = START_ART
 	shade_layer.color = Color(0.01,0.07,0.05,0.08)
 	background_pattern.modulate.a = 0.035
@@ -558,6 +572,9 @@ func card(t: String, detail: String) -> VBoxContainer:
 	return v
 
 func clear():
+	header_panel.show()
+	tap_panorama.hide()
+	stage_caption = null
 	server_progress_label = null
 	dedicated_voice_page = false
 	if is_instance_valid(tap_motion):
@@ -953,6 +970,7 @@ func show_screen(i: int):
 	header_panel.add_theme_stylebox_override("panel",ornate_style())
 	current = i
 	clear()
+	header_panel.visible = i not in [1,2]
 	for c in nav.get_children():
 		nav.remove_child(c)
 		c.queue_free()
@@ -987,6 +1005,7 @@ func show_screen(i: int):
 	if i == 1:
 		preview_stage = stage
 	city_art.texture = load("res://assets/ui/green_texture.png") if theme_index == 0 else load("res://assets/ui/city_panorama.png")
+	city_art.self_modulate = Color(0.56,0.57,0.53) if i == 3 and theme_index == 0 else Color.WHITE
 	var shade_color: Color = PALETTES[theme_index]*0.25
 	shade_layer.color = Color(shade_color.r,shade_color.g,shade_color.b,0.16 if i == 3 else 0.90)
 	background_pattern.modulate.a = 0.0 if i == 3 else 0.12
@@ -997,10 +1016,10 @@ func show_screen(i: int):
 		body.modulate.a = 0.70
 		screen_fade = create_tween()
 		screen_fade.tween_property(body,"modulate:a",1.0,0.18)
-	if i != 3 and i != 1:
+	if i not in [1,3]:
 		var heading = PanelContainer.new()
-		heading.add_theme_stylebox_override("panel",ornate_style())
-		heading.add_child(display_label(TABS[i],30,GOLD))
+		heading.add_theme_stylebox_override("panel",reference_frame("header_frame") if i == 2 else ornate_style())
+		heading.add_child(label(TABS[i],32,Color("#fff6dc")) if i == 2 else display_label(TABS[i],30,GOLD))
 		body.add_child(heading)
 	match i:
 		0: map_page()
@@ -1015,11 +1034,11 @@ func show_screen(i: int):
 func circular_medallion() -> Texture2D:
 	if medallion_texture != null:
 		return medallion_texture
-	var source = load("res://assets/ui/tap_medallion.png") as Texture2D
+	var source = load("res://assets/ui/tap_medallion_glow.png") as Texture2D
 	var img = source.get_image()
 	img.convert(Image.FORMAT_RGBA8)
 	var center = Vector2(img.get_width(),img.get_height()) * 0.5
-	var radius = minf(center.x,center.y) * 0.96
+	var radius = minf(center.x,center.y) * 0.995
 	for y in range(img.get_height()):
 		for x in range(img.get_width()):
 			var c = img.get_pixel(x,y)
@@ -1036,6 +1055,17 @@ func uploaded_button_style(kind: String) -> StyleBoxTexture:
 		box.set_content_margin(side,8)
 	return box
 
+func reference_frame(asset: String) -> StyleBoxTexture:
+	if theme_index != 0:
+		return ornate_style()
+	var frame = StyleBoxTexture.new()
+	frame.texture = load("res://assets/ui/%s.png" % asset)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]:
+		var horizontal = side in [SIDE_LEFT,SIDE_RIGHT]
+		frame.set_texture_margin(side,33 if horizontal else 23)
+		frame.set_content_margin(side,30 if horizontal else 12)
+	return frame
+
 func game_button(title: String, icon_name: String, action: Callable, height: int, font_size: int, featured: bool = false) -> Button:
 	var b = icon_button(title,icon_name,action,height,font_size)
 	b.clip_text = true
@@ -1049,51 +1079,53 @@ func game_button(title: String, icon_name: String, action: Callable, height: int
 
 func tap_page():
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation",10)
+	body.add_theme_constant_override("separation",8)
+	tap_panorama.show()
 	update_quick_voice()
 	var stage_shell = PanelContainer.new()
-	stage_shell.add_theme_stylebox_override("panel",ornate_style())
+	stage_shell.add_theme_stylebox_override("panel",reference_frame("green_panel"))
 	body.add_child(stage_shell)
 	var stage_row = HBoxContainer.new()
 	stage_shell.add_child(stage_row)
 	var stage_preview = TextureRect.new()
 	tap_stage_preview = stage_preview
 	stage_preview.texture = stage_texture(stage)
-	stage_preview.custom_minimum_size = Vector2(124,96)
+	stage_preview.custom_minimum_size = Vector2(117,90)
 	stage_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	stage_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	stage_row.add_child(stage_preview)
 	var v = VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stage_row.add_child(v)
-	stage_label = label("",24,GOLD)
+	stage_caption = label("",22,GOLD)
+	stage_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	v.add_child(stage_caption)
+	stage_label = label("",29,Color("#fff8e4"))
+	stage_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	v.add_child(stage_label)
-	server_progress_label = label("",20,GOLD)
-	v.add_child(server_progress_label)
-	update_server_progress_label()
 	stage_meter = ProgressBar.new()
 	stage_meter.max_value = 100
-	stage_meter.custom_minimum_size.y = 25
-	stage_meter.add_theme_stylebox_override("fill",style(Color("#36bd72"),12,0))
-	stage_meter.add_theme_stylebox_override("background",style(Color("#09191c"),12,1))
+	stage_meter.custom_minimum_size.y = 23
+	stage_meter.add_theme_stylebox_override("fill",style(Color("#39d167"),12,0))
+	stage_meter.add_theme_stylebox_override("background",style(Color("#081a15"),12,1))
 	v.add_child(stage_meter)
-	var scenic = texture_view("res://assets/ui/city_panorama.png",Vector2.ZERO)
-	scenic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	scenic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	scenic.custom_minimum_size.y = clampf(size.y*0.145,150,285)
-	scenic.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_child(scenic)
-	var diameter = clampf(size.x*0.49,230.0,360.0)
+	var scenic_gap = Control.new()
+	scenic_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scenic_gap.custom_minimum_size.y = 158
+	scenic_gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(scenic_gap)
+	var diameter = clampf(size.x*0.57,270,407)
 	var arena = HBoxContainer.new()
 	arena.alignment = BoxContainer.ALIGNMENT_CENTER
-	arena.add_theme_constant_override("separation",6)
+	arena.add_theme_constant_override("separation",4)
 	body.add_child(arena)
 	var left = VBoxContainer.new()
+	left.add_theme_constant_override("separation",8)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	arena.add_child(left)
-	left.add_child(game_button("Задания","gift",open_quests.bind(0),int(diameter/3),16))
-	left.add_child(game_button("Достижения","trophy",open_quests.bind(2),int(diameter/3),16))
-	left.add_child(game_button("События","calendar",events_page,int(diameter/3),16))
+	left.add_child(game_button("Ежедневные\nзадания","gift",open_quests.bind(0),108,17))
+	left.add_child(game_button("Достижения","trophy",open_quests.bind(2),108,17))
+	left.add_child(game_button("События","calendar",events_page,108,17))
 	var center = CenterContainer.new()
 	arena.add_child(center)
 	tap_btn = button("",tap,int(diameter),34)
@@ -1117,7 +1149,7 @@ func tap_page():
 	glow_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tap_btn.add_child(glow_layer)
 	glow_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	tap_amount = label("+%d" % power,51,Color("#ffe6a1"))
+	tap_amount = label("+%d" % power,63,Color("#ffe6a1"))
 	tap_amount.add_theme_constant_override("outline_size",5)
 	tap_amount.add_theme_color_override("font_outline_color",Color("#483018"))
 	tap_amount.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -1145,48 +1177,67 @@ func tap_page():
 	tap_sparks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var right = VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation",8)
 	arena.add_child(right)
-	right.add_child(game_button("Энергия","energy",energy_page,int(diameter/3),16,true))
-	right.add_child(game_button("Крит. удар","coin",critical_page,int(diameter/3),16))
-	right.add_child(game_button("Менеджеры","person",manager_page,int(diameter/3),16))
 	var energy_frame = PanelContainer.new()
-	energy_frame.add_theme_stylebox_override("panel",ChatArt.surface("frame") if theme_index == 0 else ornate_style())
-	body.add_child(energy_frame)
-	var energy_stack = VBoxContainer.new()
-	energy_stack.add_theme_constant_override("separation",3)
-	energy_frame.add_child(energy_stack)
-	energy_label = label("",23,GOLD)
-	energy_stack.add_child(energy_label)
-	meter = ProgressBar.new()
-	meter.max_value = capacity
-	meter.custom_minimum_size.y = 24
-	meter.show_percentage = false
-	meter.add_theme_stylebox_override("fill",style(Color("#35b56b"),9,0))
-	meter.add_theme_stylebox_override("background",style(Color("#102720"),9,1))
-	energy_stack.add_child(meter)
-	var stats = HBoxContainer.new()
-	energy_stack.add_child(stats)
-	combo_label = label("",19,GOLD)
-	combo_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stats.add_child(combo_label)
-	income_label = label("",21,GOLD)
-	income_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stats.add_child(income_label)
-	power_upgrade = game_button("Улучшить нажатие • "+format_number(power*100),"coin",buy.bind("power"),76,22,true)
+	energy_frame.add_theme_stylebox_override("panel",ChatArt.surface("dark") if theme_index == 0 else ornate_style())
+	right.add_child(energy_frame)
+	var reserve = VBoxContainer.new()
+	reserve.add_theme_constant_override("separation",0)
+	energy_frame.add_child(reserve)
+	var energy_title = HBoxContainer.new()
+	energy_title.alignment = BoxContainer.ALIGNMENT_CENTER
+	energy_title.add_theme_constant_override("separation",2)
+	reserve.add_child(energy_title)
+	energy_title.add_child(texture_view("res://ui/icons/energy.svg",Vector2(20,20)))
+	var energy_name = label("Энергия",18,Color("#fff6dc"))
+	energy_name.autowrap_mode = TextServer.AUTOWRAP_OFF
+	energy_title.add_child(energy_name)
+	energy_label = label("",15,Color("#fff6dc"))
+	reserve.add_child(energy_label)
+	var plus = button("+",energy_page,44,27)
+	plus.name = "TapEnergy"
+	plus.tooltip_text = "Запас энергии и улучшения"
+	plus.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	plus.custom_minimum_size.x = 70
+	if theme_index == 0:
+		ChatArt.decorate(plus,"gold")
+	reserve.add_child(plus)
+	right.add_child(game_button("Улучшения","energy",critical_page,108,17))
+	right.add_child(game_button("Менеджеры","person",manager_page,108,17))
+	var income_frame = PanelContainer.new()
+	income_frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	income_frame.add_theme_stylebox_override("panel",ChatArt.surface("dark") if theme_index == 0 else ornate_style())
+	body.add_child(income_frame)
+	var income_row = HBoxContainer.new()
+	income_row.add_theme_constant_override("separation",10)
+	income_frame.add_child(income_row)
+	income_row.add_child(texture_view("res://ui/icons/coin.svg",Vector2(29,29)))
+	income_label = label("",23,Color("#fff6dc"))
+	income_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	income_row.add_child(income_label)
+	power_upgrade = game_button("Улучшить нажатие","coin",buy.bind("power"),88,25,true)
 	power_upgrade.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	power_upgrade.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+	power_upgrade.add_theme_constant_override("icon_max_width",50)
+	power_upgrade.add_theme_color_override("font_color",Color("#fff6dc"))
+	power_upgrade.add_theme_stylebox_override("normal",reference_frame("green_panel"))
 	body.add_child(power_upgrade)
 	var row = HBoxContainer.new()
-	row.add_theme_constant_override("separation",6)
+	row.name = "TapDock"
+	row.add_theme_constant_override("separation",8)
 	body.add_child(row)
-	row.add_child(game_button("Запас","energy",energy_page,82,17))
-	row.add_child(game_button("Стройка","city",building_page,82,17))
-	row.add_child(game_button("Менеджеры","person",manager_page,82,17))
-	row.add_child(game_button("Бусты","boost",boost_page,76,17))
-	boost_label = label("",20,GOLD)
-	body.add_child(boost_label)
-	tap_count_label = label("",18)
-	body.add_child(tap_count_label)
+	row.add_child(game_button("Энергия","energy",energy_page,91,18))
+	row.add_child(game_button("Доход","coin",income_page,91,18))
+	row.add_child(game_button("Менеджеры","person",manager_page,91,18))
+	row.add_child(game_button("Бусты","boost",boost_page,91,18))
+
+func income_page():
+	clear()
+	card("Доход города","+%s монет/с" % format_number(passive_income()))
+	body.add_child(game_button("Строительство","city",building_page,82,21,true))
+	body.add_child(game_button("Менеджеры","person",manager_page,82,21))
+	body.add_child(button("Назад",show_screen.bind(3)))
 
 func boost_page():
 	clear()
@@ -1311,20 +1362,19 @@ func stage_texture(index: int = 0, target_city: String = "") -> Texture2D:
 	return ChatArt.panorama()
 
 func city_page():
+	header_panel.hide()
 	if preview_stage < 1:
 		preview_stage = stage
 	var title_panel = PanelContainer.new()
-	title_panel.add_theme_stylebox_override("panel",ornate_style())
+	title_panel.add_theme_stylebox_override("panel",reference_frame("header_frame"))
+	title_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	title_panel.custom_minimum_size.x = 445
 	body.add_child(title_panel)
 	var title_column = VBoxContainer.new()
 	title_column.add_theme_constant_override("separation",1)
 	title_panel.add_child(title_column)
-	title_column.add_child(display_label("Город",32,GOLD))
+	title_column.add_child(label("Город",32,Color("#fff6dc")))
 	title_column.add_child(label(city,23))
-	server_progress_label = label("Проверяем общий уровень города…",18,GOLD)
-	title_column.add_child(server_progress_label)
-	update_server_progress_label()
-	refresh_server_city()
 	var stage_frame = PanelContainer.new()
 	stage_frame.add_theme_stylebox_override("panel",ChatArt.surface("frame") if theme_index == 0 else ornate_style())
 	body.add_child(stage_frame)
@@ -1332,10 +1382,15 @@ func city_page():
 	scene.add_theme_constant_override("separation",4)
 	stage_frame.add_child(scene)
 	var art = TextureRect.new()
-	art.texture = stage_texture(preview_stage)
+	var stage_art = stage_texture(preview_stage)
+	var crop = AtlasTexture.new()
+	crop.atlas = stage_art
+	var art_size = stage_art.get_size()
+	crop.region = Rect2(0,art_size.y*0.105,art_size.x,art_size.y*0.895)
+	art.texture = crop
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	art.custom_minimum_size.y = clampf(size.y*0.31,250.0,470.0)
+	art.custom_minimum_size.y = clampf(size.y*0.345,305,515)
 	scene.add_child(art)
 	var stage_name = label("Этап %d / 20 • %s" % [preview_stage,STAGES[preview_stage-1]],23,GOLD)
 	scene.add_child(stage_name)
@@ -1377,6 +1432,10 @@ func city_page():
 	invest_btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 	body.add_child(invest_btn)
 	var progress_card = card("Текущий вклад",format_number(contribution)+" монет")
+	server_progress_label = label("",18,GOLD)
+	progress_card.add_child(server_progress_label)
+	update_server_progress_label()
+	refresh_server_city()
 	stage_label = label("",20,GOLD)
 	progress_card.add_child(stage_label)
 	stage_meter = ProgressBar.new()
@@ -1752,7 +1811,7 @@ func task_card(title: String, value: int, goal: int, reward: int, done: bool, ac
 	var row = HBoxContainer.new()
 	row.add_theme_constant_override("separation",10)
 	shell.add_child(row)
-	var icon_name = "gift" if goal == 1 else ("trophy" if quest_filter == 2 else ("city" if title == "Строитель дня" else "tasks"))
+	var icon_name = "gift" if goal == 1 else ("trophy" if quest_filter == 2 else ("city" if title == "Строитель дня" else ("coin" if title.begins_with("Потратить") else "tasks")))
 	var task_icon = texture_view("res://ui/icons/%s.svg" % icon_name,Vector2(62,62))
 	task_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(task_icon)
@@ -1779,6 +1838,8 @@ func task_card(title: String, value: int, goal: int, reward: int, done: bool, ac
 	b.disabled = done or value < goal
 	if theme_index == 0:
 		ChatArt.decorate(b,"gold" if not b.disabled else "dark")
+		if not done:
+			b.add_theme_color_override("font_disabled_color",Color("#e9bd69"))
 	row.add_child(b)
 
 
@@ -1787,7 +1848,7 @@ func quests_page():
 	var tabs = HBoxContainer.new()
 	body.add_child(tabs)
 	for i in range(3):
-		var b = button(["День","Неделя","Достижения"][i],open_quests.bind(i),58,20)
+		var b = button(["Ежедневные","Еженедельные","Достижения"][i],open_quests.bind(i),62,18)
 		if theme_index == 0:
 			ChatArt.decorate(b,"gold" if i == quest_filter else "dark")
 		elif i == quest_filter:
@@ -1822,6 +1883,7 @@ func online_page(mode: String):
 	var is_chat = mode in ["chat","chat_rooms","voice"]
 	dedicated_voice_page = mode in ["chat","voice"]
 	if is_chat:
+		header_panel.hide()
 		body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		header_panel.add_theme_stylebox_override("panel",ChatArt.surface("frame"))
 		nav_shell.add_theme_stylebox_override("panel",ChatArt.surface("frame"))
@@ -2375,10 +2437,12 @@ func refresh():
 	if is_instance_valid(profile_detail_hud):
 		profile_detail_hud.text = "%s • Ур. %d" % [city if city != "" else "Выбор города",player_level()]
 	if is_instance_valid(power_upgrade):
-		power_upgrade.text = "Улучшить нажатие • "+format_number(power*100)
+		power_upgrade.text = "Улучшить нажатие    •    "+format_number(power*100)
 		power_upgrade.disabled = coins < power*100
+	if is_instance_valid(stage_caption):
+		stage_caption.text = "Этап %d из 20" % stage
 	if is_instance_valid(stage_label):
-		stage_label.text = "Личный этап %d / 20 • %s" % [stage,STAGES[stage-1]]
+		stage_label.text = STAGES[stage-1] if is_instance_valid(stage_caption) else "Личный этап %d / 20 • %s" % [stage,STAGES[stage-1]]
 	if is_instance_valid(stage_meter):
 		stage_meter.value = 100.0 if stage == 20 else clampf(100.0*(contribution-(stage-1)*(stage-1)*2500)/float(stage_goal()-(stage-1)*(stage-1)*2500),0,100)
 	if is_instance_valid(tap_count_label):
@@ -2388,7 +2452,7 @@ func refresh():
 	if is_instance_valid(combo_label):
 		combo_label.text = "Комбо ×%d / 50" % combo
 	if is_instance_valid(income_label):
-		income_label.text = "Доход +%s/с" % format_number(passive_income())
+		income_label.text = "Доход в сек: +%s" % format_number(passive_income())
 	if is_instance_valid(tap_amount):
 		var displayed = power+int(power*combo/100.0)
 		if int(Time.get_unix_time_from_system()) < boost_until:
@@ -2400,7 +2464,7 @@ func refresh():
 	if is_instance_valid(meter):
 		meter.value = energy
 	if is_instance_valid(energy_label):
-		energy_label.text = "Энергия  %d / %d" % [int(energy),capacity]
+		energy_label.text = "%d / %d" % [int(energy),capacity] if is_instance_valid(tap_btn) else "Энергия  %d / %d" % [int(energy),capacity]
 	if is_instance_valid(energy_refill_button):
 		energy_refill_button.disabled = energy >= capacity or coins < capacity*2
 	if is_instance_valid(boost_buy_button):
