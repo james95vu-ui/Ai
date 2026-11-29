@@ -1469,53 +1469,123 @@ func build_object(key: String):
 	building_page()
 	scroll_view.set_deferred("scroll_vertical",scroll_position)
 
+var map_city_rows: Dictionary = {}
+var map_request_serial: int = 0
+
 func map_page():
-	body.add_child(label("Карта региона • просмотр городов",22,GOLD))
+	selected_map_city = ""
+	body.add_child(display_label("Карта республики",30,GOLD))
 	var map_area = Control.new()
-	map_area.custom_minimum_size.y = 650
+	map_area.custom_minimum_size.y = maxf(680.0,body.size.x * 1.12)
 	map_area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(map_area)
-	var terrain = texture_view("res://ui/region_scheme.svg",Vector2.ZERO)
+	var map_path = "res://ui/region_map.webp" if ResourceLoader.exists("res://ui/region_map.webp") else "res://ui/region_scheme.svg"
+	var terrain = texture_view(map_path,Vector2.ZERO)
 	terrain.stretch_mode = TextureRect.STRETCH_SCALE
+	terrain.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	map_area.add_child(terrain)
 	terrain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var coords = [Vector2(0.46,0.31),Vector2(0.28,0.49),Vector2(0.70,0.39),Vector2(0.80,0.18),Vector2(0.70,0.58),Vector2(0.15,0.30),Vector2(0.85,0.76),Vector2(0.38,0.10),Vector2(0.33,0.72),Vector2(0.55,0.90)]
+	# Approximate west/east and north/south ordering, not a survey map.
+	var coords = [Vector2(0.49,0.35),Vector2(0.36,0.52),Vector2(0.65,0.40),Vector2(0.82,0.26),Vector2(0.65,0.62),Vector2(0.21,0.48),Vector2(0.82,0.49),Vector2(0.14,0.32),Vector2(0.45,0.83),Vector2(0.88,0.67)]
+	var markers: Dictionary = {}
 	for i in range(CITIES.size()):
 		var n: String = CITIES[i]
 		var point: Vector2 = coords[i]
-		var marker = button(n+("\nЭтап %d" % stage if n == city else ""),map_detail.bind(n),62,17)
+		var marker = button(n+"\nЭтап —",map_detail.bind(n),76,15)
 		marker.add_theme_stylebox_override("normal",style(Color("#17623b") if n == city else Color("#092a2e"),12,2 if n == city else 1))
-		marker.icon = load("res://ui/icons/pin.svg")
-		marker.add_theme_constant_override("icon_max_width",22)
+		marker.icon = map_city_texture(n,1)
+		marker.add_theme_constant_override("icon_max_width",42)
 		marker.expand_icon = true
 		map_area.add_child(marker)
-		marker.set_anchor_and_offset(SIDE_LEFT,point.x,-76)
-		marker.set_anchor_and_offset(SIDE_RIGHT,point.x,76)
-		marker.set_anchor_and_offset(SIDE_TOP,point.y,-31)
-		marker.set_anchor_and_offset(SIDE_BOTTOM,point.y,31)
-	body.add_child(label("Расположение условное. Зелёная метка — ваш город.",18))
-	if city not in CITIES:
-		body.add_child(game_button("Ваш город: "+city,"city",map_detail.bind(city),70,20,true))
-	if ResourceLoader.exists("res://map.webp"):
-		body.add_child(button("Открыть исходную карту",original_map_page))
+		marker.set_anchor_and_offset(SIDE_LEFT,point.x,-62)
+		marker.set_anchor_and_offset(SIDE_RIGHT,point.x,62)
+		marker.set_anchor_and_offset(SIDE_TOP,point.y,-38)
+		marker.set_anchor_and_offset(SIDE_BOTTOM,point.y,38)
+		markers[n] = marker
+	var status = label("Загрузка общего прогресса…",18,GOLD)
+	body.add_child(status)
+	map_request_serial += 1
+	var serial = map_request_serial
+	while is_instance_valid(map_area) and map_area.is_inside_tree() and serial == map_request_serial:
+		var result = await online_client.call_rpc("city_leaderboard",{},false)
+		if not is_instance_valid(map_area) or not map_area.is_inside_tree() or serial != map_request_serial:
+			return
+		if result.ok and result.data is Array:
+			map_city_rows.clear()
+			var rank = 0
+			for row in result.data:
+				rank += 1
+				var entry: Dictionary = row.duplicate()
+				entry["rank"] = rank
+				map_city_rows[str(row.city_name)] = entry
+			for n in markers:
+				var entry: Dictionary = map_city_rows.get(n,{})
+				var level = clampi(int(entry.get("city_level",1)),1,20)
+				markers[n].text = n+"\nЭтап "+(str(level) if not entry.is_empty() else "—")
+				markers[n].icon = map_city_texture(n,level)
+			status.text = "Общий прогресс • обновляется автоматически"
+		else:
+			status.text = "Нет связи с сервером • повторяем проверку"
+		await get_tree().create_timer(15.0).timeout
 
-func original_map_page():
-	clear()
-	var art = texture_view("res://map.webp",Vector2(0,680))
-	body.add_child(art)
-	body.add_child(button("Назад",show_screen.bind(0)))
-
+func map_city_texture(n: String, level: int) -> Texture2D:
+	var path = "res://ui/city_markers/%s_%02d.webp" % [city_server_id(n),level]
+	if ResourceLoader.exists(path):
+		return load(path)
+	var emblem = city_emblem(n,48)
+	var texture = emblem.texture
+	emblem.free()
+	return texture
 
 func map_detail(n: String):
+	map_request_serial += 1
+	var serial = map_request_serial
+	selected_map_city = n
 	clear()
-	card(n,"Ваш город" if n == city else "Другой город региона")
+	body.add_child(display_label(n,32,GOLD))
+	var entry: Dictionary = map_city_rows.get(n,{})
+	var level = clampi(int(entry.get("city_level",1)),1,20)
+	var art = TextureRect.new()
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art.custom_minimum_size.y = clampf(size.y * 0.43,320.0,600.0)
+	body.add_child(art)
+	var title = label("Загрузка этапа…",24,GOLD)
+	body.add_child(title)
+	var stats = label("Проверяем статистику…",20)
+	body.add_child(stats)
 	if n == city:
-		card("Развитие","Этап %d / 20 • вклад %d" % [stage,contribution])
 		body.add_child(button("Открыть строительство",show_screen.bind(1)))
 	else:
-		card("Переезд","Доступен после 5-го общего уровня вашего города.")
-	body.add_child(game_button("Проверить возможность переезда","pin",transfer_page.bind(n),72,21,true))
+		body.add_child(game_button("Проверить возможность переезда","pin",transfer_page.bind(n),72,21,true))
 	body.add_child(button("Назад к карте",show_screen.bind(0)))
+	if effects_enabled:
+		art.modulate.a = 0.0
+		create_tween().tween_property(art,"modulate:a",1.0,0.25)
+	while is_instance_valid(art) and art.is_inside_tree() and serial == map_request_serial:
+		var result = await online_client.call_rpc("city_leaderboard",{},false)
+		if not is_instance_valid(art) or not art.is_inside_tree() or serial != map_request_serial:
+			return
+		if result.ok and result.data is Array:
+			entry = {}
+			var rank = 0
+			for row in result.data:
+				rank += 1
+				if str(row.city_name) == n:
+					entry = row.duplicate()
+					entry["rank"] = rank
+					break
+			if not entry.is_empty():
+				level = clampi(int(entry.get("city_level",1)),1,20)
+				var path = "res://stages/%s/stage_%02d.webp" % [city_server_id(n),level]
+				art.texture = load(path) if ResourceLoader.exists(path) else stage_texture(level)
+				title.text = "Этап %d / 20 • %s" % [level,STAGES[level-1]]
+				stats.text = "Место в рейтинге: %d\nЖителей: %s\nБаллы: %s\nОнлайн: %s" % [int(entry.rank),format_number(int(entry.get("member_count",0))),format_number(int(entry.get("total_contribution",0))),str(entry.get("online_count","нет данных"))]
+			else:
+				title.text = "Нет подтверждённых данных города"
+		else:
+			stats.text = "Нет связи с сервером • повторяем проверку"
+		await get_tree().create_timer(15.0).timeout
 
 func open_quests(filter: int):
 	quest_filter = filter
