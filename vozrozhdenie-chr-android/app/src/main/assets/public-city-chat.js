@@ -8,14 +8,18 @@ const status=root.querySelector('.public-chat-status'),messages=root.querySelect
 let currentRoom=null,busy=false,lastMessageId=null,unread=0;
 const title=root.querySelector('h3');
 function auth(){let session;try{session=JSON.parse(localStorage.getItem('vozrozhdenie_social_session_v1')||'null')}catch(_){}const cfg=window.GAME_CONFIG||{};return session?.access_token&&cfg.url&&cfg.key?{session,cfg}:null}
+function visible(){const screen=root.closest('[data-screen]');return !document.hidden&&!!screen&&!screen.hidden;}
 async function request(path,body){
+ if(window.gameEnsureSession)await window.gameEnsureSession();
  const a=auth();if(!a)throw Error('Нужен вход в аккаунт');
  const response=await fetch(a.cfg.url.replace(/\/$/,'')+'/rest/v1/'+path,{method:body===undefined?'GET':'POST',headers:{apikey:a.cfg.key,Authorization:'Bearer '+a.session.access_token,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
  if(!response.ok){let msg='Ошибка '+response.status;try{msg=(await response.json()).message||msg}catch(_){}throw Error(msg)}
  return response.json();
 }
-async function load(){
- if(busy||document.hidden||town.hidden)return;
+let refreshPending=false;
+async function load(force=false){
+ if(busy){if(force===true)refreshPending=true;return;}
+ if(busy||!visible())return;
  busy=true;
  try{
   if(!auth()){currentRoom=null;messages.replaceChildren();status.textContent='Войди в аккаунт, чтобы открыть городской чат.';return}
@@ -31,7 +35,7 @@ async function load(){
   const newest=rows[0]?.message_id||null;
   if(lastMessageId!==null&&newest!==null&&newest!==lastMessageId){const index=rows.findIndex(x=>x.message_id===lastMessageId);unread+=index<0?1:index;}
   lastMessageId=newest;
-  const nearBottom=messages.scrollHeight-messages.scrollTop-messages.clientHeight<50;
+  const previousTop=messages.scrollTop, nearBottom=force===true||!messages.childElementCount||messages.scrollHeight-previousTop-messages.clientHeight<50;
   messages.replaceChildren();
   for(const item of rows.reverse()){
    const p=document.createElement('p');p.className='public-chat-message';
@@ -42,21 +46,25 @@ async function load(){
    report.addEventListener('click',async()=>{const reason=prompt('Причина жалобы (15–1000 символов):');if(reason===null)return;if(reason.trim().length<15){status.textContent='Опиши причину подробнее (минимум 15 символов)';return}if(!confirm('Отправить жалобу на сообщение?'))return;try{await request('rpc/game_report_public_message',{p_message_id:item.message_id,p_reason:reason.trim()});status.textContent='Жалоба отправлена на проверку'}catch(e){status.textContent=e.message}});
    p.append(report);messages.append(p);
   }
-  if(nearBottom)messages.scrollTop=messages.scrollHeight;
+  messages.scrollTop=nearBottom?messages.scrollHeight:previousTop;
   title.textContent='💬 Чат города'+(unread?' · новых: '+unread:'');
  }catch(error){status.textContent=error.message}
- finally{busy=false}
+ finally{busy=false;if(refreshPending){refreshPending=false;void load(true)}}
 }
 form.addEventListener('submit',async e=>{
  e.preventDefault();if(!currentRoom)return;
  const input=form.elements.namedItem('message'),body=input.value.trim();if(!body)return;
  const button=form.querySelector('button');button.disabled=true;
- try{await request('rpc/game_public_send_message',{p_room_id:currentRoom,p_body:body});input.value='';await load()}
+ try{await request('rpc/game_public_send_message',{p_room_id:currentRoom,p_body:body});input.value='';await load(true)}
  catch(error){status.textContent=error.message}
  finally{button.disabled=false}
 });
 messages.addEventListener('scroll',()=>{if(messages.scrollHeight-messages.scrollTop-messages.clientHeight<50&&unread){unread=0;title.textContent='💬 Чат города'}});
 document.querySelector('[data-go="town"]')?.addEventListener('click',()=>setTimeout(load,0));
 window.addEventListener('online',load);
-setInterval(load,12000);load();
+window.addEventListener('online',()=>load(true));
+window.addEventListener('game:auth-changed',()=>load(true));
+document.addEventListener('visibilitychange',()=>{if(visible())load(true)});
+const screens=document.querySelector('.game-screens');if(screens)new MutationObserver(records=>{if(records.some(r=>r.target===root.closest('[data-screen]'))&&visible())load(true)}).observe(screens,{subtree:true,attributes:true,attributeFilter:['hidden']});
+setInterval(()=>{if(visible())load()},4000);load();
 })();
