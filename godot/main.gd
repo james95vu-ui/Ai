@@ -126,7 +126,6 @@ var SAVE_TEMP = ""
 var game_unlocked = false
 var login_busy = false
 var city_choice_busy = false
-var city_choice_status: Label
 var city_choice_grid: GridContainer
 var city_name_input: LineEdit
 var server_city_name = ""
@@ -152,8 +151,8 @@ var wizard_next: Button
 var wizard_previous: Button
 var wizard_loading = false
 var wizard_card: VBoxContainer
-var wizard_portrait_scroll: ScrollContainer
 var wizard_active = false
+var wizard_city_touch = Vector2.ZERO
 var name_change_busy = false
 var avatar_id = ""
 var avatar_candidate = ""
@@ -570,12 +569,14 @@ func onboard():
 func render_wizard():
 	clear()
 	start_background()
-	shade_layer.color = Color(0.01,0.07,0.05,0.62)
+	city_art.texture = ChatArt.panorama()
+	shade_layer.color = Color(0.01,0.07,0.05,0.78)
 	header_panel.hide()
 	nav_shell.hide()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation",12)
-	var logo = texture_view("res://ui/tap_medallion.svg",Vector2(0,112))
+	var logo_path = "res://ui/launcher_approved.png" if ResourceLoader.exists("res://ui/launcher_approved.png") else "res://ui/tap_medallion.svg"
+	var logo = texture_view(logo_path,Vector2(0,112))
 	body.add_child(logo)
 	body.add_child(label("Возрождение ЧР",36,GOLD))
 	body.add_child(label("Создай героя и выбери свой путь",20,Color("#e2ddc7")))
@@ -733,7 +734,7 @@ func load_wizard_cities():
 
 func city_emblem(n: String, diameter: int) -> TextureRect:
 	# Original game emblems, not official municipal coats of arms.
-	return Emblems.view(city_server_id(n),diameter,maxi(0,CITIES.find(n))%8)
+	return Emblems.view(city_server_id(n),diameter,maxi(0,CITIES.find(n)))
 
 func render_wizard_city():
 	if not is_instance_valid(city_choice_grid):
@@ -754,12 +755,18 @@ func render_wizard_city():
 	var tile = PanelContainer.new()
 	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tile.add_theme_stylebox_override("panel",ChatArt.surface("gold"))
+	tile.mouse_filter = Control.MOUSE_FILTER_STOP
+	tile.gui_input.connect(wizard_city_gesture)
 	row.add_child(tile)
 	var v = VBoxContainer.new()
 	tile.add_child(v)
 	v.add_child(city_emblem(wizard_city,120))
 	v.add_child(label(wizard_city,27,GOLD))
 	v.add_child(label("Твой город" if not server_city_name.is_empty() else "Выбран для начала игры",18))
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child in v.get_children():
+		if child is Control:
+			child.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var next = button("›",wizard_city_move.bind(1),100,30)
 	next.custom_minimum_size.x = 48
 	next.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -769,6 +776,17 @@ func render_wizard_city():
 	city_choice_grid.add_child(label("%d / %d" % [wizard_city_index+1,wizard_choices.size()],18,GOLD))
 	if wizard_choices.size() == 1:
 		city_choice_grid.add_child(label("Город уже закреплён за аккаунтом.",18))
+
+func wizard_city_gesture(event: InputEvent):
+	if wizard_loading:
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			wizard_city_touch = event.position
+		else:
+			var movement = event.position-wizard_city_touch
+			if absf(movement.x) >= 55.0 and absf(movement.x) > absf(movement.y)*1.5:
+				wizard_city_move.call_deferred(1 if movement.x < 0 else -1)
 
 func wizard_city_move(direction: int):
 	if wizard_loading or wizard_choices.is_empty():
@@ -891,94 +909,8 @@ func save_avatar_from_profile():
 		profile_page()
 	notify("Аватар сохранён")
 
-func set_city_choice_enabled(enabled: bool):
-	if not is_instance_valid(city_choice_grid):
-		return
-	for child in city_choice_grid.get_children():
-		if child is Button:
-			child.disabled = not enabled
-
-func load_city_choice():
-	if city_choice_busy or not is_instance_valid(city_choice_grid):
-		return
-	city_choice_busy = true
-	set_city_choice_enabled(false)
-	city_choice_status.text = "Проверяем выбранный город…"
-	var progress = await online_client.call_rpc("city_my_progress")
-	if not is_instance_valid(city_choice_grid):
-		city_choice_busy = false
-		return
-	if not progress.ok:
-		city_choice_busy = false
-		city_choice_status.text = str(progress.get("error","Нет соединения"))
-		return
-	server_city_name = ""
-	if progress.data is Array and not progress.data.is_empty():
-		server_city_name = str(progress.data[0].get("city_name",""))
-	for child in city_choice_grid.get_children():
-		city_choice_grid.remove_child(child)
-		child.queue_free()
-	var choices = CITIES if server_city_name.is_empty() else [server_city_name]
-	for n in choices:
-		var city_button = game_button(n,"city",select_city.bind(n),80,20)
-		city_choice_grid.add_child(city_button)
-	city_choice_status.text = "Выбери один город." if server_city_name.is_empty() else "На аккаунте уже выбран "+server_city_name
-	city_choice_busy = false
-
 func city_server_id(n: String) -> String:
 	return str(CITY_IDS.get(n,""))
-
-func select_city(n: String):
-	if city_choice_busy or not city.is_empty():
-		return
-	if nickname.strip_edges().length() < 2:
-		city_choice_status.text = "Введите имя от 2 символов"
-		return
-	if not Characters.valid(avatar_candidate):
-		city_choice_status.text = "Сначала выберите аватар персонажа"
-		return
-	if not server_city_name.is_empty() and n != server_city_name:
-		return
-	var city_id = city_server_id(n)
-	if city_id.is_empty():
-		city_choice_status.text = "Город не найден на сервере"
-		return
-	city_choice_busy = true
-	set_city_choice_enabled(false)
-	city_choice_status.text = "Подключаем город…"
-	city_name_input.editable = false
-	var chosen_name = nickname.strip_edges()
-	var chosen_avatar = avatar_candidate
-	var name_result = await online_client.call_rpc("game_set_nickname",{"p_nickname":chosen_name})
-	if not name_result.ok:
-		city_choice_busy = false
-		set_city_choice_enabled(true)
-		city_choice_status.text = str(name_result.get("error","Не удалось сохранить имя"))
-		city_name_input.editable = true
-		return
-	var avatar_result = await online_client.call_rpc("game_set_avatar",{"p_avatar_id":chosen_avatar})
-	if not avatar_result.ok:
-		city_choice_busy = false
-		set_city_choice_enabled(true)
-		city_choice_status.text = str(avatar_result.get("error","Не удалось сохранить аватар"))
-		city_name_input.editable = true
-		return
-	var result = await online_client.call_rpc("city_join",{"p_city_id":city_id})
-	city_choice_busy = false
-	if not result.ok:
-		city_choice_status.text = str(result.get("error","Не удалось выбрать город"))
-		set_city_choice_enabled(true)
-		city_name_input.editable = true
-		return
-	nickname = chosen_name
-	avatar_id = chosen_avatar
-	profile_avatar.texture = Characters.texture(avatar_id,str(online_client.user_id))
-	city = n
-	server_city_name = n
-	save_game()
-	header_panel.show()
-	nav_shell.show()
-	show_screen(3)
 
 func show_screen(i: int):
 	if transfer_busy or not game_unlocked or city.is_empty() or i < 0 or i >= TABS.size():
@@ -2151,7 +2083,7 @@ func refresh():
 		power_upgrade.text = "Улучшить нажатие • "+format_number(power*100)
 		power_upgrade.disabled = coins < power*100
 	if is_instance_valid(stage_label):
-		stage_label.text = "Этап %d / 20 • %s" % [stage,STAGES[stage-1]]
+		stage_label.text = "Личный этап %d / 20 • %s" % [stage,STAGES[stage-1]]
 	if is_instance_valid(stage_meter):
 		stage_meter.value = 100.0 if stage == 20 else clampf(100.0*(contribution-(stage-1)*(stage-1)*2500)/float(stage_goal()-(stage-1)*(stage-1)*2500),0,100)
 	if is_instance_valid(tap_count_label):
@@ -2287,6 +2219,8 @@ func refresh_server_city():
 	if server_progress_ok:
 		var row: Dictionary = result.data[0]
 		server_city_name = str(row.get("city_name",""))
+		if server_city_name != city and is_instance_valid(voice_session):
+			voice_session.leave()
 		server_city_level = int(row.get("city_level",1))
 		server_city_points = int(row.get("total_contribution",0))
 	update_server_progress_label()
@@ -2348,7 +2282,7 @@ func transfer_page(target: String = ""):
 		if n == city:
 			continue
 		var b = game_button(n,"city",confirm_transfer.bind(n),78,22)
-		b.icon = Emblems.portrait(city_server_id(n),maxi(0,CITIES.find(n))%8)
+		b.icon = Emblems.portrait(city_server_id(n),maxi(0,CITIES.find(n)))
 		b.add_theme_constant_override("icon_max_width",55)
 		selection.add_child(b)
 	if not target.is_empty():
@@ -2363,7 +2297,9 @@ func confirm_transfer(target: String):
 	dialog.ok_button_text = "Переехать"
 	dialog.cancel_button_text = "Отмена"
 	add_child(dialog)
-	dialog.confirmed.connect(func(): perform_transfer(target); dialog.queue_free())
+	dialog.confirmed.connect(func():
+		dialog.queue_free()
+		perform_transfer(target))
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered(Vector2i(530,250))
 
