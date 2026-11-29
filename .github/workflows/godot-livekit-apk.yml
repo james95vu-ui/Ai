@@ -7,6 +7,9 @@ on:
       - 'godot/**'
       - 'android-voice/**'
       - '.github/workflows/godot-livekit-apk.yml'
+concurrency:
+  group: godot-livekit-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   android:
     runs-on: ubuntu-24.04
@@ -43,7 +46,17 @@ jobs:
           gradle-version: '8.11.1'
       - name: Compile CityVoice AAR
         working-directory: android-voice
-        run: gradle assembleRelease --no-daemon
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if gradle assembleRelease --no-daemon --max-workers=2 2>&1 | tee /tmp/cityvoice-build.log; then
+              exit 0
+            fi
+            if ! grep -qiE '429|Too Many Requests' /tmp/cityvoice-build.log || [[ "$attempt" == 3 ]]; then
+              exit 1
+            fi
+            sleep "$((attempt * 60))"
+          done
       - name: Copy voice plugin into Godot
         run: |
           mkdir -p godot/addons/city_voice/bin
