@@ -33,7 +33,9 @@ jobs:
       - name: Import and export
         run: |
           mkdir -p godot/build
+          "$ANDROID_HOME/platform-tools/adb" start-server
           godot --headless --path godot --editor --import
+          godot --headless --path godot --quit-after 2
           godot --headless --path godot --export-debug Android build/vozrozhdenie-godot.apk
           test -s godot/build/vozrozhdenie-godot.apk
       - uses: actions/upload-artifact@v4
