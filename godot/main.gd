@@ -1480,16 +1480,42 @@ var map_request_serial: int = 0
 func map_page():
 	selected_map_city = ""
 	body.add_child(display_label("Карта республики",30,GOLD))
-	var map_area = Control.new()
-	map_area.custom_minimum_size.y = maxf(680.0,body.size.x * 1.12)
-	map_area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_child(map_area)
 	var map_path = "res://ui/region_map.webp" if ResourceLoader.exists("res://ui/region_map.webp") else "res://ui/region_scheme.svg"
 	var terrain = texture_view(map_path,Vector2.ZERO)
+	var viewport = ScrollContainer.new()
+	viewport.custom_minimum_size.y = maxf(480.0,body.size.x * 1.05)
+	viewport.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	viewport.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	viewport.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	body.add_child(viewport)
+	var map_area = Control.new()
+	var ratio = 1.0
+	if terrain.texture != null:
+		ratio = float(terrain.texture.get_height()) / maxf(1.0,float(terrain.texture.get_width()))
+	var base_width = maxf(320.0,body.size.x - 24.0)
+	var zoom = [1.0]
+	map_area.custom_minimum_size = Vector2(base_width,base_width * ratio)
+	viewport.add_child(map_area)
+	terrain.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	terrain.stretch_mode = TextureRect.STRETCH_SCALE
 	terrain.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	map_area.add_child(terrain)
 	terrain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var controls = HBoxContainer.new()
+	body.add_child(controls)
+	for factor in [0.8,1.25,0.0]:
+		var caption = "−" if factor < 1.0 else "+"
+		if factor == 0.0:
+			caption = "Сброс"
+		var zoom_button = Button.new()
+		zoom_button.text = caption
+		zoom_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		zoom_button.custom_minimum_size.y = 48
+		controls.add_child(zoom_button)
+		zoom_button.pressed.connect(func():
+			zoom[0] = 1.0 if factor == 0.0 else clampf(float(zoom[0]) * factor,1.0,3.0)
+			map_area.custom_minimum_size = Vector2(base_width,base_width * ratio) * float(zoom[0])
+		)
 	# Approximate west/east and north/south ordering, not a survey map.
 	var coords = {"Грозный":Vector2(0.48,0.39),"Урус-Мартан":Vector2(0.35,0.55),"Аргун":Vector2(0.61,0.43),"Гудермес":Vector2(0.76,0.32),"Шали":Vector2(0.64,0.60),"Ачхой-Мартан":Vector2(0.20,0.49),"Курчалой":Vector2(0.80,0.53),"Серноводское":Vector2(0.12,0.34),"Шатой":Vector2(0.45,0.80),"Ойсхара":Vector2(0.89,0.40)}
 	var markers: Dictionary = {}
