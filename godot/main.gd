@@ -1529,30 +1529,44 @@ func map_page():
 	for i in range(CITIES.size()):
 		var n: String = CITIES[i]
 		var point: Vector2 = coords.get(n,Vector2(0.5,0.5))
-		var marker = Button.new()
-		marker.pressed.connect(map_detail.bind(n))
-		marker.flat = true
-		marker.add_theme_font_size_override("font_size",12)
-		marker.add_theme_color_override("font_color",Color("#fff0b0"))
-		marker.add_theme_color_override("font_outline_color",Color("#10251e"))
-		marker.add_theme_constant_override("outline_size",5)
-		var cached: Dictionary = map_city_rows.get(n,{})
-		var cached_level = clampi(int(cached.get("city_level",1)),1,20)
-		marker.icon = map_city_texture(n,cached_level)
-		marker.text = n+"\nЭтап "+str(cached_level)
-		marker.expand_icon = true
-		marker.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		marker.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		marker.add_theme_constant_override("icon_max_width",52)
-		marker.clip_text = true
+		var marker = Control.new()
+		marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		map_area.add_child(marker)
-		marker.set_anchor_and_offset(SIDE_LEFT,point.x,-46)
-		marker.set_anchor_and_offset(SIDE_RIGHT,point.x,46)
-		marker.set_anchor_and_offset(SIDE_TOP,point.y,-38)
-		marker.set_anchor_and_offset(SIDE_BOTTOM,point.y,38)
-		markers[n] = marker
-	var status = label("Загрузка общего прогресса…",18,GOLD)
+		var place = func():
+			var w = map_area.size.x
+			marker.size = Vector2(w * 0.19,w * 0.18)
+			marker.position = map_area.size * point - marker.size * Vector2(0.5,0.75)
+		map_area.resized.connect(place)
+		place.call()
+		var art = TextureRect.new()
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		marker.add_child(art)
+		art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		art.anchor_bottom = 0.72
+		var cached: Dictionary = map_city_rows.get(n,{})
+		art.texture = map_city_texture(n,clampi(int(cached.get("city_level",1)),1,20))
+		var plaque = Button.new()
+		plaque.text = n+"\nУр. "+str(cached.get("city_level",1))
+		plaque.add_theme_font_size_override("font_size",12)
+		plaque.add_theme_stylebox_override("normal",style(Color("#241b0e"),8,1))
+		plaque.clip_text = true
+		plaque.pressed.connect(map_detail.bind(n))
+		marker.add_child(plaque)
+		plaque.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		plaque.anchor_top = 0.72
+		var hit = Button.new()
+		hit.flat = true
+		hit.pressed.connect(map_detail.bind(n))
+		marker.add_child(hit)
+		hit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		hit.anchor_bottom = 0.72
+		markers[n] = {"art":art,"plaque":plaque}
+	var status = label("Предпросмотр • тестовые уровни" if OS.has_feature("editor") else "Загрузка общего прогресса…",18,GOLD)
 	body.add_child(status)
+	if OS.has_feature("editor"):
+		return
 	map_request_serial += 1
 	var serial = map_request_serial
 	while is_instance_valid(map_area) and map_area.is_inside_tree() and serial == map_request_serial:
@@ -1573,8 +1587,8 @@ func map_page():
 			for n in markers:
 				var entry: Dictionary = map_city_rows.get(n,{})
 				var level = clampi(int(entry.get("city_level",1)),1,20)
-				markers[n].text = n+"\nЭтап "+(str(level) if not entry.is_empty() else "—")
-				markers[n].icon = map_city_texture(n,level)
+				markers[n]["plaque"].text = n+"\nУр. "+(str(level) if not entry.is_empty() else "—")
+				markers[n]["art"].texture = map_city_texture(n,level)
 			status.text = "Общий прогресс • обновляется автоматически"
 		else:
 			status.text = "Нет связи с сервером • повторяем проверку"
