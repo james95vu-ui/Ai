@@ -1,6 +1,12 @@
 name: Godot Android prototype
 on:
   workflow_dispatch:
+concurrency:
+  group: godot-android-artifacts-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: write
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -80,5 +86,55 @@ jobs:
         with:
           name: vozrozhdenie-godot-test
           path: godot/build/vozrozhdenie-godot.apk
-          retention-days: 7
+          retention-days: 90
           if-no-files-found: error
+
+      - name: Keep the three newest successful Godot APKs
+        if: ${{ success() && github.ref == 'refs/heads/godot-native-2026' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CURRENT_RUN: ${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          base = "https://api.github.com/repos/" + os.environ["GH_REPO"]
+          current = int(os.environ["CURRENT_RUN"])
+          name = "vozrozhdenie-godot-test"
+          headers = {"Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                     "Accept": "application/vnd.github+json"}
+          def request(path, method="GET"):
+              with urllib.request.urlopen(urllib.request.Request(base + path, headers=headers, method=method), timeout=30) as response:
+                  return json.load(response) if method == "GET" else None
+          def pages(path, key):
+              sep = "&" if "?" in path else "?"
+              for page in range(1, 101):
+                  items = request(f"{path}{sep}per_page=100&page={page}")[key]
+                  yield from items
+                  if len(items) < 100:
+                      return
+              raise RuntimeError("Pagination limit reached; refusing cleanup")
+          def apks(run_id):
+              return [a for a in pages(f"/actions/runs/{run_id}/artifacts", "artifacts")
+                      if a["name"] == name and not a["expired"]]
+          fresh = apks(current)
+          if not fresh:
+              raise RuntimeError("Current APK is missing; refusing cleanup")
+          runs = list(pages("/actions/workflows/godot-android.yml/runs?branch=godot-native-2026&status=success", "workflow_runs"))
+          old = []
+          for run in runs:
+              if run["id"] != current and run["head_branch"] == "godot-native-2026" and run["conclusion"] == "success":
+                  artifacts = apks(run["id"])
+                  if artifacts:
+                      old.append(artifacts)
+          old.sort(key=lambda group: max(a["created_at"] for a in group), reverse=True)
+          keep = fresh + [a for group in old[:2] for a in group]
+          delete = [a for group in old[2:] for a in group]
+          keep_ids = {a["id"] for a in keep}
+          if any(a["id"] in keep_ids for a in delete):
+              raise RuntimeError("Overlapping keep/delete sets; refusing cleanup")
+          for a in delete:
+              request(f"/actions/artifacts/{a['id']}", "DELETE")
+              print("Removed old Godot APK artifact", a["id"])
+          print(f"Preserved {len(keep)} APK artifacts; removed {len(delete)} older artifacts.")
+          PY
