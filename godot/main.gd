@@ -83,6 +83,7 @@ var screen_fade: Tween
 var tap_motion: Tween
 var glow_layer: TextureRect
 var tap_amount: Label
+var background_pattern: TextureRect
 var glow_clock = 0.0
 var map_marker_layer: Control
 var effects_count = 0
@@ -111,6 +112,10 @@ func _ready():
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	background_pattern = texture_view("res://ui/arabesque.svg",Vector2.ZERO)
+	add_child(background_pattern)
+	background_pattern.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	background_pattern.modulate.a = 0.18
 	root = VBoxContainer.new()
 	add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -120,7 +125,7 @@ func _ready():
 	root.offset_bottom = -18
 	root.add_theme_constant_override("separation",8)
 	var header = PanelContainer.new()
-	header.add_theme_stylebox_override("panel",style(Color("#071d22dd"),16,1))
+	header.add_theme_stylebox_override("panel",ornate_style())
 	root.add_child(header)
 	var header_row = HBoxContainer.new()
 	header_row.add_theme_constant_override("separation",10)
@@ -134,8 +139,10 @@ func _ready():
 	profile_hud = label("",21)
 	profile_hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	profile_hud.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	profile_hud.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	header_row.add_child(profile_hud)
 	hud = label("",25,GOLD)
+	hud.autowrap_mode = TextServer.AUTOWRAP_OFF
 	header_row.add_child(hud)
 	var bell = icon_button("","calendar",notifications_page,56,20)
 	bell.custom_minimum_size.x = 56
@@ -185,6 +192,32 @@ func label(t: String, sz: int = 26, color: Color = Color.WHITE) -> Label:
 	l.add_theme_font_size_override("font_size",sz)
 	l.add_theme_color_override("font_color",ACCENTS[theme_index] if color == GOLD else color)
 	return l
+
+func texture_view(path: String, minimum: Vector2) -> TextureRect:
+	var image = TextureRect.new()
+	image.texture = load(path)
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	image.custom_minimum_size = minimum
+	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return image
+
+func ornate_style() -> StyleBoxTexture:
+	var frame = StyleBoxTexture.new()
+	frame.texture = load("res://ui/frame_%d.svg" % theme_index)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]:
+		frame.set_texture_margin(side,28)
+		frame.set_content_margin(side,15)
+	return frame
+
+func format_number(value: int) -> String:
+	var raw = str(value)
+	var result = ""
+	for i in range(raw.length()):
+		if i > 0 and (raw.length()-i)%3 == 0:
+			result += " "
+		result += raw.substr(i,1)
+	return result
 
 func style(color: Color, radius: int = 18, border: int = 2) -> StyleBoxFlat:
 	return Visual.panel(color,ACCENTS[theme_index],radius,border)
@@ -293,13 +326,17 @@ func show_screen(i: int):
 	if i == 1:
 		preview_stage = stage
 	shade_layer.color.a = 0.30 if i == 3 else 0.88
+	background_pattern.modulate.a = 0.07 if i == 3 else 0.22
 	if is_instance_valid(screen_fade):
 		screen_fade.kill()
 	body.modulate.a = 0.70
 	screen_fade = create_tween()
 	screen_fade.tween_property(body,"modulate:a",1.0,0.18)
 	if i != 3:
-		body.add_child(label(TABS[i],36,GOLD))
+		var heading = PanelContainer.new()
+		heading.add_theme_stylebox_override("panel",ornate_style())
+		heading.add_child(label(TABS[i],32,GOLD))
+		body.add_child(heading)
 	match i:
 		0: map_page()
 		1: city_page()
@@ -311,7 +348,15 @@ func show_screen(i: int):
 	refresh()
 
 func tap_page():
-	var v = card("ЭТАП РАЗВИТИЯ","")
+	var stage_shell = PanelContainer.new()
+	stage_shell.add_theme_stylebox_override("panel",ornate_style())
+	body.add_child(stage_shell)
+	var stage_row = HBoxContainer.new()
+	stage_shell.add_child(stage_row)
+	stage_row.add_child(texture_view("res://ui/icons/city.svg",Vector2(82,82)))
+	var v = VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stage_row.add_child(v)
 	stage_label = label("",24,GOLD)
 	v.add_child(stage_label)
 	stage_meter = ProgressBar.new()
@@ -507,12 +552,15 @@ func stage_texture(index: int = 0) -> Texture2D:
 
 func city_page():
 	body.add_child(label(city,30,GOLD))
+	var stage_frame = PanelContainer.new()
+	stage_frame.add_theme_stylebox_override("panel",ornate_style())
+	body.add_child(stage_frame)
 	var art = TextureRect.new()
 	art.texture = stage_texture(preview_stage)
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	art.custom_minimum_size.y = 355
-	body.add_child(art)
+	stage_frame.add_child(art)
 	body.add_child(label("Этап %d из 20 • %s" % [preview_stage,STAGES[preview_stage-1]],24,GOLD))
 	if preview_stage > stage:
 		body.add_child(label("Предпросмотр • этап ещё закрыт",20))
@@ -681,17 +729,34 @@ func open_quests(filter: int):
 	show_screen(2)
 
 func task_card(title: String, value: int, goal: int, reward: int, done: bool, action: Callable):
-	var v = card(title,"%d / %d • ◉ %d" % [mini(value,goal),goal,reward])
+	var shell = PanelContainer.new()
+	shell.add_theme_stylebox_override("panel",style(Color("#0b282b"),14,1))
+	body.add_child(shell)
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation",10)
+	shell.add_child(row)
+	var icon_name = "gift" if goal == 1 else ("trophy" if quest_filter == 2 else ("city" if title == "Строитель дня" else "tasks"))
+	row.add_child(texture_view("res://ui/icons/%s.svg" % icon_name,Vector2(65,65)))
+	var v = VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(v)
+	var caption = label(title,23)
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	v.add_child(caption)
+	v.add_child(label("%s / %s" % [format_number(mini(value,goal)),format_number(goal)],18))
 	var progress = ProgressBar.new()
 	progress.max_value = goal
 	progress.value = mini(value,goal)
 	progress.show_percentage = false
-	progress.custom_minimum_size.y = 16
-	progress.add_theme_stylebox_override("fill",style(Color("#36bd72"),8,0))
+	progress.custom_minimum_size.y = 14
+	progress.add_theme_stylebox_override("fill",style(Color("#36bd72"),5,0))
 	v.add_child(progress)
-	var b = button("Получено" if done else "Забрать награду",action,52,21)
+	var b = button("Получено" if done else "◉ "+format_number(reward),action,70,20)
+	b.custom_minimum_size.x = 130
+	b.size_flags_horizontal = Control.SIZE_SHRINK_END
 	b.disabled = done or value < goal
-	v.add_child(b)
+	row.add_child(b)
+
 
 func quests_page():
 	check_day()
@@ -732,25 +797,30 @@ func ranking_page():
 	for i in range(2):
 		var b = button(["Города","Игроки"][i],change_rank_filter.bind(i),60,24)
 		if i == rank_filter:
-			b.add_theme_stylebox_override("normal",style(Color("#715321")))
+			b.add_theme_stylebox_override("normal",style(Color("#17623b"),16,2))
 		tabs.add_child(b)
-	card("Ваш вклад",("%s" % city if rank_filter == 0 else nickname)+" • "+str(contribution))
 	var podium = HBoxContainer.new()
+	podium.alignment = BoxContainer.ALIGNMENT_CENTER
 	body.add_child(podium)
-	for i in [2,1,3]:
-		var place = label("%d\n—" % i,30,GOLD)
-		place.custom_minimum_size.y = 165 if i == 1 else 120
-		place.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var podium_colors = [Color("#eac477"),Color("#c1d9e7"),Color("#d49c69")]
+	for place in [2,1,3]:
+		var column = VBoxContainer.new()
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		podium.add_child(column)
+		var spacer = Control.new()
+		spacer.custom_minimum_size.y = 0 if place == 1 else 65
+		column.add_child(spacer)
+		column.add_child(texture_view("res://ui/podium_%d.svg" % place,Vector2(0,150)))
 		var shell = PanelContainer.new()
-		shell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		shell.add_theme_stylebox_override("panel",style(Color("#10272e"),18,2))
-		shell.add_child(place)
-		podium.add_child(shell)
-	card("Онлайн-рейтинг","Ожидает подключения сервера. Места и очки других игроков не выдумываются.")
+		shell.add_theme_stylebox_override("panel",Visual.panel(Color("#10272e"),podium_colors[place-1],16,2))
+		column.add_child(shell)
+		shell.add_child(label("Место %d\n—" % place,23,podium_colors[place-1]))
+	card("Ваш вклад",("%s" % city if rank_filter == 0 else nickname)+" • "+format_number(contribution))
+	card("Онлайн-рейтинг","Ожидает подключения сервера")
 
 
 func setting_toggle(title: String, enabled: bool, action: Callable):
-	var b = button(title+"                         "+("● ВКЛ" if enabled else "○ ВЫКЛ"),action,70,23)
+	var b = button(title+"   "+("● ВКЛ" if enabled else "○ ВЫКЛ"),action,70,23)
 	b.add_theme_stylebox_override("normal",style(Color("#123b34") if enabled else Color("#142329"),15,1))
 	body.add_child(b)
 
@@ -864,6 +934,11 @@ func manager_page():
 	clear()
 	body.add_child(label("Менеджеры",36,GOLD))
 	var cost = 0 if managers == 0 else managers*managers*10000
+	body.add_child(texture_view("res://ui/manager_emblem.svg",Vector2(0,160)))
+	if player_level() < 10:
+		card("Менеджеры закрыты","Достигните 10 уровня • сейчас %d" % player_level())
+		body.add_child(button("Назад",show_screen.bind(3)))
+		return
 	card("Автоматический доход","%d менеджеров • +%d монет/с" % [managers,managers*5*manager_level])
 	body.add_child(button("Нанять • %d монет" % cost,buy.bind("manager")))
 	card("Обучение менеджеров","Уровень %d • доход каждого %d/с" % [manager_level,manager_level*5])
@@ -1063,7 +1138,7 @@ func notify(t: String):
 	notice_until = Time.get_ticks_msec()+3000
 
 func refresh():
-	hud.text = "◉ %d" % coins
+	hud.text = "◉ "+format_number(coins)
 	if is_instance_valid(profile_hud):
 		profile_hud.text = "%s\n%s • Ур. %d" % [nickname if nickname != "" else "Игрок",city if city != "" else "Выбор города",player_level()]
 	if is_instance_valid(stage_label):
@@ -1082,7 +1157,7 @@ func refresh():
 		var displayed = power+int(power*combo/100.0)
 		if int(Time.get_unix_time_from_system()) < boost_until:
 			displayed *= 2
-		tap_amount.text = "+%d" % displayed
+		tap_amount.text = "+"+format_number(displayed)
 	if is_instance_valid(boost_label):
 		var remaining = maxi(0,boost_until-int(Time.get_unix_time_from_system()))
 		boost_label.text = "Двойной доход: %d сек" % remaining if remaining > 0 else "Ускоритель не активен"
