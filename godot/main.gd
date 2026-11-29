@@ -12,7 +12,8 @@ var online_client: Node
 
 const GOLD = Color("#eac477")
 const GREEN = Color("#123e31")
-const CITIES = ["Грозный","Урус-Мартан","Аргун","Гудермес","Шали","Ачхой-Мартан","Курчалой","Наурская","Шатой","Ведено"]
+const CITIES = ["Грозный","Урус-Мартан","Аргун","Гудермес","Шали","Ачхой-Мартан","Курчалой","Серноводское","Шатой","Ойсхара"]
+const CITY_IDS = {"Грозный":"grozny","Урус-Мартан":"urus_martan","Аргун":"argun","Гудермес":"gudermes","Шали":"shali","Ачхой-Мартан":"achkhoy_martan","Курчалой":"kurchaloy","Серноводское":"sernovodskoye","Шатой":"shatoy","Ойсхара":"oyskhara"}
 const TABS = ["Карта","Город","Задания","Тапалка","Рейтинг","Настройки","Ещё"]
 const ICONS = ["◆","▥","☷","✦","★","⚙","•••"]
 const STAGES = ["Руины","Расчистка","Фундамент","Первые дома","Новые улицы","Инфраструктура","Школы","Парки","Больницы","Жилые кварталы","Деловой центр","Транспорт","Промышленность","Культура","Высотки","Умный город","Чистая энергия","Наука","Мегаполис","Город будущего"]
@@ -118,6 +119,8 @@ var login_busy = false
 var city_choice_busy = false
 var city_choice_status: Label
 var city_choice_grid: GridContainer
+var server_city_name = ""
+var name_change_busy = false
 var energy_refill_button: Button
 var boost_buy_button: Button
 var login_status: Label
@@ -327,6 +330,7 @@ func restore_login():
 	SAVE_BACKUP = "user://player_"+account_id+".backup.json"
 	SAVE_TEMP = "user://player_"+account_id+".tmp.json"
 	load_game()
+	await restore_server_name()
 	profile_avatar.texture = Emblems.portrait(account_id)
 	game_unlocked = true
 	login_timer.stop()
@@ -350,6 +354,23 @@ func restore_login():
 			notify("Офлайн-доход: +%d монет" % offline_reward)
 	save_game()
 
+
+func restore_server_name():
+	var result = await online_client.call_rpc("game_my_nickname")
+	if not result.ok:
+		return
+	if result.data is Array and not result.data.is_empty():
+		var entry: Dictionary = result.data[0]
+		nickname = str(entry.get("nickname",nickname))
+		old_nickname = str(entry.get("old_nickname","")) if entry.get("old_nickname") != null else ""
+		# Server enforces the weekly limit; local timestamp is only a display hint.
+		if old_nickname.is_empty():
+			renamed_at = 0
+		elif entry.get("old_name_expires_at") != null:
+			var expires = str(entry.get("old_name_expires_at")).left(19)
+			renamed_at = int(Time.get_unix_time_from_datetime_string(expires))-259200
+	elif not city.is_empty() and nickname.length() >= 2:
+		await online_client.call_rpc("game_set_nickname",{"p_nickname":nickname})
 
 func apply_display_font(control: Control):
 	if display_font == null:
@@ -499,16 +520,75 @@ func onboard():
 	cities_grid.add_theme_constant_override("h_separation",8)
 	cities_grid.add_theme_constant_override("v_separation",8)
 	body.add_child(cities_grid)
-	for n in CITIES:
+	city_choice_grid = cities_grid
+	city_choice_status = label("Проверяем выбранный город…",18)
+	body.add_child(city_choice_status)
+	body.add_child(button("Повторить проверку",load_city_choice,52,18))
+	load_city_choice()
+
+func set_city_choice_enabled(enabled: bool):
+	if not is_instance_valid(city_choice_grid):
+		return
+	for child in city_choice_grid.get_children():
+		if child is Button:
+			child.disabled = not enabled
+
+func load_city_choice():
+	if city_choice_busy or not is_instance_valid(city_choice_grid):
+		return
+	city_choice_busy = true
+	set_city_choice_enabled(false)
+	city_choice_status.text = "Проверяем выбранный город…"
+	var progress = await online_client.call_rpc("city_my_progress")
+	if not is_instance_valid(city_choice_grid):
+		city_choice_busy = false
+		return
+	if not progress.ok:
+		city_choice_busy = false
+		city_choice_status.text = str(progress.get("error","Нет соединения"))
+		return
+	server_city_name = ""
+	if progress.data is Array and not progress.data.is_empty():
+		server_city_name = str(progress.data[0].get("city_name",""))
+	for child in city_choice_grid.get_children():
+		city_choice_grid.remove_child(child)
+		child.queue_free()
+	var choices = CITIES if server_city_name.is_empty() else [server_city_name]
+	for n in choices:
 		var city_button = game_button(n,"city",select_city.bind(n),80,20)
-		city_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cities_grid.add_child(city_button)
+		city_choice_grid.add_child(city_button)
+	city_choice_status.text = "Выбери один город." if server_city_name.is_empty() else "На аккаунте уже выбран "+server_city_name
+	city_choice_busy = false
 
 func select_city(n: String):
-	if nickname.length() < 2:
-		notify("Введите имя от 2 символов")
+	if city_choice_busy or not city.is_empty():
+		return
+	if nickname.strip_edges().length() < 2:
+		city_choice_status.text = "Введите имя от 2 символов"
+		return
+	if not server_city_name.is_empty() and n != server_city_name:
+		return
+	var city_id = str(CITY_IDS.get(n,""))
+	if city_id.is_empty():
+		city_choice_status.text = "Город не найден на сервере"
+		return
+	city_choice_busy = true
+	set_city_choice_enabled(false)
+	city_choice_status.text = "Подключаем город…"
+	var name_result = await online_client.call_rpc("game_set_nickname",{"p_nickname":nickname.strip_edges()})
+	if not name_result.ok:
+		city_choice_busy = false
+		set_city_choice_enabled(true)
+		city_choice_status.text = str(name_result.get("error","Не удалось сохранить имя"))
+		return
+	var result = await online_client.call_rpc("city_join",{"p_city_id":city_id})
+	city_choice_busy = false
+	if not result.ok:
+		city_choice_status.text = str(result.get("error","Не удалось выбрать город"))
+		set_city_choice_enabled(true)
 		return
 	city = n
+	server_city_name = n
 	save_game()
 	header_panel.show()
 	nav_shell.show()
@@ -1326,6 +1406,7 @@ func statistics_page():
 func rename_page():
 	clear()
 	body.add_child(label("Смена имени",34,GOLD))
+	body.add_child(label("Имя меняется для игры и чатов. Сервер разрешает изменение раз в неделю.",18))
 	var field = LineEdit.new()
 	field.text = nickname
 	field.max_length = 24
@@ -1335,19 +1416,25 @@ func rename_page():
 	body.add_child(button("Назад",profile_page))
 
 func rename_player(value: String):
+	if name_change_busy:
+		return
 	var now = int(Time.get_unix_time_from_system())
 	value = value.strip_edges()
 	if value.length() < 2 or value == nickname:
 		notify("Введите новое имя от 2 символов")
 		return
-	if renamed_at > 0 and now-renamed_at < 604800:
-		notify("Имя можно менять раз в неделю")
+	name_change_busy = true
+	var result = await online_client.call_rpc("game_set_nickname",{"p_nickname":value})
+	name_change_busy = false
+	if not result.ok:
+		notify(str(result.get("error","Не удалось изменить имя")))
 		return
 	old_nickname = nickname
 	nickname = value
 	renamed_at = now
 	save_game()
-	profile_page()
+	if current == 6:
+		profile_page()
 	refresh()
 
 func manager_page():
