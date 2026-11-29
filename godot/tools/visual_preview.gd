@@ -18,7 +18,9 @@ func _ready() -> void:
 func snapshot(_args: Array) -> void:
 	var game = get_parent()
 	var navigation: Array = []
-	for child in game.nav.get_children():
+	var reference = game.tap_reference
+	var nav_buttons = reference.navigation if is_instance_valid(reference) else game.nav.get_children()
+	for child in nav_buttons:
 		var button := child as Button
 		var rect := bounds(button)
 		var font := button.get_theme_font("font")
@@ -28,13 +30,11 @@ func snapshot(_args: Array) -> void:
 			button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size
 		).x + padding <= button.size.x
 		navigation.append(rect)
-	var energy_button: Button
 	var capacity_button: Button
 	for button in game.body.find_children("*", "Button", true, false):
-		if button.name == &"TapEnergy":
-			energy_button = button
-		elif button.text.begins_with("Ёмкость +50"):
+		if button.text.begins_with("Ёмкость +50"):
 			capacity_button = button
+	var selected: String = game.selected_building
 	JavaScriptBridge.get_interface("window").vozPreviewState = JSON.stringify({
 		"tab": game.current,
 		"taps": game.taps,
@@ -44,15 +44,21 @@ func snapshot(_args: Array) -> void:
 		"chatOpen": game.dedicated_voice_page and not game.body.find_children("*", "LineEdit", true, false).is_empty(),
 		"navigation": navigation,
 		"tap": bounds(game.tap_btn),
-		"dock": bounds(game.body.get_node_or_null("TapDock")),
-		"energyButton": bounds(energy_button),
+		"dock": bounds(reference.dock) if is_instance_valid(reference) else {},
+		"energyButton": bounds(reference.energy_button) if is_instance_valid(reference) else {},
+		"picker": bounds(game.body.get_node_or_null("BuildingPicker")),
+		"firstBuilding": bounds(game.body.find_child("SelectBuilding0",true,false)),
+		"selectedBuilding": selected,
+		"buildingPercent": game.building_completion(selected) if not selected.is_empty() else 0,
+		"contribute": bounds(reference.contribute_button) if is_instance_valid(reference) else {},
+		"cityContribution": game.contribution,
 		"capacityButton": bounds(capacity_button),
 	})
 
 func bounds(control: Control) -> Dictionary:
 	if not is_instance_valid(control) or not control.is_visible_in_tree() or control.is_queued_for_deletion():
 		return {}
-	var rect := control.get_global_rect()
+	var rect := control.get_global_transform()*Rect2(Vector2.ZERO,control.size)
 	var viewport_size := get_viewport().get_visible_rect().size
 	return {
 		"x": rect.position.x / viewport_size.x,

@@ -94,6 +94,12 @@ async function check(browser, viewport) {
       const path = join(output, prefix + '-' + name + '.png');
       result.screens.push({ tab: name, path, sampledColors: await capture(page, path) });
     }
+    await click(page, (await snapshot(page)).navigation[1], 'Город');
+    await waitFor(page, state => state.picker.width > 0);
+    await click(page, (await snapshot(page)).picker, 'Выбрать стройку');
+    await waitFor(page, state => state.firstBuilding.width > 0);
+    await click(page, (await snapshot(page)).firstBuilding, 'Выбрать жилой дом');
+    await waitFor(page, state => state.tab === 3 && state.selectedBuilding === '0');
     await click(page, (await snapshot(page)).navigation[3], 'Тапалка');
     await waitFor(page, state => state.tab === 3 && state.tap.width > 0);
     const before = await snapshot(page);
@@ -103,7 +109,21 @@ async function check(browser, viewport) {
     await click(page, before.tap, 'Начисление монет');
     await page.waitForFunction(taps => window.vozPreviewSnapshot().taps === taps + 1,
       before.taps, { timeout: 8000 });
-    assert.ok((await snapshot(page)).coins > before.coins, 'Tap did not credit coins');
+    const afterTap = await snapshot(page);
+    assert.ok(afterTap.coins > before.coins, 'Tap did not credit coins');
+    assert.equal(afterTap.cityContribution, before.cityContribution, 'Tap changed the city contribution');
+    assert.equal(afterTap.buildingPercent, before.buildingPercent, 'Tap funded construction automatically');
+    await click(page, afterTap.contribute, 'Внести монеты в стройку');
+    await waitFor(page, state => state.buildingPercent === 4);
+    const afterPayment = await snapshot(page);
+    assert.equal(afterPayment.coins, afterTap.coins - 100, 'Payment did not debit the personal wallet');
+    assert.equal(afterPayment.cityContribution, afterTap.cityContribution + 100, 'City contribution did not record the payment');
+    const constructionPath = join(output, prefix + '-construction.png');
+    result.screens.push({ tab: 'construction', path: constructionPath, sampledColors: await capture(page, constructionPath) });
+    await click(page, afterPayment.contribute, 'Второй взнос');
+    await waitFor(page, state => state.buildingPercent === 8);
+    await click(page, (await snapshot(page)).contribute, 'Завершить первый уровень');
+    await waitFor(page, state => state.buildingPercent === 10);
     await click(page, (await snapshot(page)).energyButton, 'Энергия');
     await waitFor(page, state => state.capacityButton.width > 0);
     const beforePurchase = await snapshot(page);

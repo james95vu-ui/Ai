@@ -7,8 +7,12 @@ const VoiceSession = preload("res://online/voice_session.gd")
 const VoiceControls = preload("res://ui/city_voice_controls.gd")
 var voice_session: Node
 var medallion_texture: Texture2D
-var tap_panorama: TextureRect
-var stage_caption: Label
+const TapReference = preload("res://ui/tap_reference.gd")
+const BUILDING_TYPES = ["Жилой дом","Школа","Парк","Больница","Дорога","Мечеть","Магазин","Стадион","Мост","Деловой центр"]
+const BUILDING_PAYMENT = 100
+var tap_reference: Control
+var selected_building = ""
+var building_funds: Dictionary = {}
 var quick_voice: PanelContainer
 var quick_voice_city = ""
 var quick_voice_theme = -1
@@ -18,7 +22,6 @@ const ChatArt = preload("res://ui/chat_art.gd")
 const START_ART = preload("res://ui/start_landscape.svg")
 const Emblems = preload("res://ui/player_emblems.gd")
 const Characters = preload("res://ui/character_avatars.gd")
-const TapSparks = preload("res://ui/tap_sparks.gd")
 var display_font: Font
 var online_client: Node
 
@@ -63,7 +66,6 @@ var music_check_clock = 0.0
 var click_audio: AudioStreamPlayer
 var stage_meter: ProgressBar
 var stage_label: Label
-var tap_count_label: Label
 var boost_until = 0
 var achievements: Array = []
 var buildings: Dictionary = {}
@@ -89,8 +91,6 @@ var weekly_claimed = false
 var selected_map_city = ""
 var combo = 0
 var last_tap_ms = 0
-var combo_label: Label
-var income_label: Label
 var building_income = 0
 var milestones: Array = []
 var volume = 65
@@ -104,20 +104,11 @@ var profile_hud: Label
 var profile_avatar: TextureRect
 var tap_sparks: Control
 var profile_detail_hud: Label
-var power_upgrade: Button
-var tap_stage_preview: TextureRect
-var tap_scene_preview: TextureRect
 var rank_filter = 0
 var nav_shell: PanelContainer
 var screen_fade: Tween
-var tap_motion: Tween
-var tap_feedback: Label
-var tap_feedback_until = 0
 var last_click_sound = -1000
-var glow_layer: TextureRect
-var tap_amount: Label
 var background_pattern: TextureRect
-var glow_clock = 0.0
 var map_marker_layer: Control
 var effects_count = 0
 var paused_at = 0
@@ -137,9 +128,6 @@ var server_city_points = 0
 var server_progress_ok = false
 var server_progress_busy = false
 var server_progress_clock = 0.0
-var online_tap_busy = false
-var online_tap_last = -1000
-var online_tap_retry = 0
 var server_progress_label: Label
 var city_archive: Dictionary = {}
 var transfer_busy = false
@@ -192,16 +180,6 @@ func _ready():
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tap_panorama = texture_view("res://assets/ui/city_panorama.png",Vector2.ZERO)
-	tap_panorama.stretch_mode = TextureRect.STRETCH_SCALE
-	var panorama_material = ShaderMaterial.new()
-	panorama_material.shader = preload("res://ui/tap_panorama.gdshader")
-	tap_panorama.material = panorama_material
-	bg.add_child(tap_panorama)
-	tap_panorama.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	tap_panorama.anchor_top = 0.095
-	tap_panorama.anchor_bottom = 0.555
-	tap_panorama.hide()
 	var shade = ColorRect.new()
 	shade_layer = shade
 	shade.color = Color(PALETTES[theme_index].r*0.25,PALETTES[theme_index].g*0.25,PALETTES[theme_index].b*0.25,0.65)
@@ -572,17 +550,15 @@ func card(t: String, detail: String) -> VBoxContainer:
 	return v
 
 func clear():
+	root.show()
 	header_panel.show()
-	tap_panorama.hide()
-	stage_caption = null
+	if is_instance_valid(tap_reference):
+		remove_child(tap_reference)
+		tap_reference.queue_free()
+		tap_reference = null
 	server_progress_label = null
 	dedicated_voice_page = false
-	if is_instance_valid(tap_motion):
-		tap_motion.kill()
-	tap_motion = null
-	tap_feedback = null
 	tap_sparks = null
-	tap_feedback_until = 0
 	body.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	for c in body.get_children():
 		body.remove_child(c)
@@ -590,19 +566,11 @@ func clear():
 	meter = null
 	stage_meter = null
 	stage_label = null
-	tap_count_label = null
 	boost_label = null
-	combo_label = null
-	income_label = null
 	if is_instance_valid(scroll_view):
 		scroll_view.scroll_vertical = 0
 	energy_label = null
 	tap_btn = null
-	glow_layer = null
-	tap_amount = null
-	power_upgrade = null
-	tap_stage_preview = null
-	tap_scene_preview = null
 	energy_refill_button = null
 	boost_buy_button = null
 
@@ -1078,164 +1046,16 @@ func game_button(title: String, icon_name: String, action: Callable, height: int
 	return b
 
 func tap_page():
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation",8)
-	tap_panorama.show()
-	update_quick_voice()
-	var stage_shell = PanelContainer.new()
-	stage_shell.add_theme_stylebox_override("panel",reference_frame("green_panel"))
-	body.add_child(stage_shell)
-	var stage_row = HBoxContainer.new()
-	stage_shell.add_child(stage_row)
-	var stage_preview = TextureRect.new()
-	tap_stage_preview = stage_preview
-	stage_preview.texture = stage_texture(stage)
-	stage_preview.custom_minimum_size = Vector2(117,90)
-	stage_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	stage_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	stage_row.add_child(stage_preview)
-	var v = VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stage_row.add_child(v)
-	stage_caption = label("",22,GOLD)
-	stage_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	v.add_child(stage_caption)
-	stage_label = label("",29,Color("#fff8e4"))
-	stage_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	v.add_child(stage_label)
-	stage_meter = ProgressBar.new()
-	stage_meter.max_value = 100
-	stage_meter.custom_minimum_size.y = 23
-	stage_meter.add_theme_stylebox_override("fill",style(Color("#39d167"),12,0))
-	stage_meter.add_theme_stylebox_override("background",style(Color("#081a15"),12,1))
-	v.add_child(stage_meter)
-	var scenic_gap = Control.new()
-	scenic_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	scenic_gap.custom_minimum_size.y = 158
-	scenic_gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_child(scenic_gap)
-	var diameter = clampf(size.x*0.57,270,407)
-	var arena = HBoxContainer.new()
-	arena.alignment = BoxContainer.ALIGNMENT_CENTER
-	arena.add_theme_constant_override("separation",4)
-	body.add_child(arena)
-	var left = VBoxContainer.new()
-	left.add_theme_constant_override("separation",8)
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	arena.add_child(left)
-	left.add_child(game_button("Ежедневные\nзадания","gift",open_quests.bind(0),108,17))
-	left.add_child(game_button("Достижения","trophy",open_quests.bind(2),108,17))
-	left.add_child(game_button("События","calendar",events_page,108,17))
-	var center = CenterContainer.new()
-	arena.add_child(center)
-	tap_btn = button("",tap,int(diameter),34)
-	tap_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-	tap_btn.gui_input.connect(remember_tap_position)
-	tap_btn.tooltip_text = "Доход за нажатие"
-	tap_btn.custom_minimum_size.x = diameter
-	for state in ["normal","pressed","hover","focus"]:
-		tap_btn.add_theme_stylebox_override(state,StyleBoxEmpty.new())
-	center.add_child(tap_btn)
-	var ring = TextureRect.new()
-	ring.texture = circular_medallion()
-	ring.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ring.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tap_btn.add_child(ring)
-	ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	glow_layer = TextureRect.new()
-	glow_layer.texture = load("res://ui/tap_glow.svg")
-	glow_layer.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	glow_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tap_btn.add_child(glow_layer)
-	glow_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	tap_amount = label("+%d" % power,63,Color("#ffe6a1"))
-	tap_amount.add_theme_constant_override("outline_size",5)
-	tap_amount.add_theme_color_override("font_outline_color",Color("#483018"))
-	tap_amount.autowrap_mode = TextServer.AUTOWRAP_OFF
-	tap_amount.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tap_amount.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	tap_amount.add_theme_color_override("font_shadow_color",Color("#62441b"))
-	tap_amount.add_theme_constant_override("shadow_offset_y",2)
-	ring.add_child(tap_amount)
-	tap_amount.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	tap_amount.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	tap_amount.offset_bottom = -diameter*0.13
-	tap_amount.z_index = 1
-	tap_feedback = label("",29,Color("#fff0ad"))
-	tap_feedback.autowrap_mode = TextServer.AUTOWRAP_OFF
-	tap_feedback.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tap_feedback.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	tap_btn.add_child(tap_feedback)
-	tap_feedback.set_anchor_and_offset(SIDE_LEFT,0.08,0)
-	tap_feedback.set_anchor_and_offset(SIDE_RIGHT,0.92,0)
-	tap_feedback.set_anchor_and_offset(SIDE_TOP,0.03,0)
-	tap_feedback.set_anchor_and_offset(SIDE_BOTTOM,0.22,0)
-	tap_feedback.hide()
-	tap_sparks = TapSparks.new()
-	tap_btn.add_child(tap_sparks)
-	tap_sparks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var right = VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation",8)
-	arena.add_child(right)
-	var energy_frame = PanelContainer.new()
-	energy_frame.add_theme_stylebox_override("panel",ChatArt.surface("dark") if theme_index == 0 else ornate_style())
-	right.add_child(energy_frame)
-	var reserve = VBoxContainer.new()
-	reserve.add_theme_constant_override("separation",0)
-	energy_frame.add_child(reserve)
-	var energy_title = HBoxContainer.new()
-	energy_title.alignment = BoxContainer.ALIGNMENT_CENTER
-	energy_title.add_theme_constant_override("separation",2)
-	reserve.add_child(energy_title)
-	energy_title.add_child(texture_view("res://ui/icons/energy.svg",Vector2(20,20)))
-	var energy_name = label("Энергия",18,Color("#fff6dc"))
-	energy_name.autowrap_mode = TextServer.AUTOWRAP_OFF
-	energy_title.add_child(energy_name)
-	energy_label = label("",15,Color("#fff6dc"))
-	reserve.add_child(energy_label)
-	var plus = button("+",energy_page,44,27)
-	plus.name = "TapEnergy"
-	plus.tooltip_text = "Запас энергии и улучшения"
-	plus.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	plus.custom_minimum_size.x = 70
-	if theme_index == 0:
-		ChatArt.decorate(plus,"gold")
-	reserve.add_child(plus)
-	right.add_child(game_button("Улучшения","energy",critical_page,108,17))
-	right.add_child(game_button("Менеджеры","person",manager_page,108,17))
-	var income_frame = PanelContainer.new()
-	income_frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	income_frame.add_theme_stylebox_override("panel",ChatArt.surface("dark") if theme_index == 0 else ornate_style())
-	body.add_child(income_frame)
-	var income_row = HBoxContainer.new()
-	income_row.add_theme_constant_override("separation",10)
-	income_frame.add_child(income_row)
-	income_row.add_child(texture_view("res://ui/icons/coin.svg",Vector2(29,29)))
-	income_label = label("",23,Color("#fff6dc"))
-	income_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	income_row.add_child(income_label)
-	power_upgrade = game_button("Улучшить нажатие","coin",buy.bind("power"),88,25,true)
-	power_upgrade.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	power_upgrade.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
-	power_upgrade.add_theme_constant_override("icon_max_width",50)
-	power_upgrade.add_theme_color_override("font_color",Color("#fff6dc"))
-	power_upgrade.add_theme_stylebox_override("normal",reference_frame("green_panel"))
-	body.add_child(power_upgrade)
-	var row = HBoxContainer.new()
-	row.name = "TapDock"
-	row.add_theme_constant_override("separation",8)
-	body.add_child(row)
-	row.add_child(game_button("Энергия","energy",energy_page,91,18))
-	row.add_child(game_button("Доход","coin",income_page,91,18))
-	row.add_child(game_button("Менеджеры","person",manager_page,91,18))
-	row.add_child(game_button("Бусты","boost",boost_page,91,18))
+	root.hide()
+	tap_reference = TapReference.new()
+	add_child(tap_reference)
+	tap_reference.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tap_reference.configure(self)
 
 func income_page():
 	clear()
 	card("Доход города","+%s монет/с" % format_number(passive_income()))
-	body.add_child(game_button("Строительство","city",building_page,82,21,true))
+	body.add_child(game_button("Выбрать стройку","city",show_building_picker,82,21,true))
 	body.add_child(game_button("Менеджеры","person",manager_page,82,21))
 	body.add_child(button("Назад",show_screen.bind(3)))
 
@@ -1427,7 +1247,8 @@ func city_page():
 	if theme_index == 0:
 		ChatArt.decorate(next)
 	stage_row.add_child(next)
-	var invest_btn = game_button("Развитие города • 500 монет","coin",invest,76,23,true)
+	var invest_btn = game_button("Выбрать стройку","city",building_page,76,23,true)
+	invest_btn.name = "BuildingPicker"
 	invest_btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	invest_btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 	body.add_child(invest_btn)
@@ -1446,7 +1267,6 @@ func city_page():
 	var actions = HBoxContainer.new()
 	actions.add_theme_constant_override("separation",8)
 	body.add_child(actions)
-	actions.add_child(game_button("Строительство","city",building_page,92,18))
 	actions.add_child(game_button("Чаты объектов","chat",online_page.bind("chat_rooms"),92,18))
 	card("Доход недвижимости","+%d монет/с • объектов: %d / 100" % [building_income,buildings.size()])
 	body.add_child(label("Награды за этапы",25,GOLD))
@@ -1490,9 +1310,7 @@ func claim_milestone(goal: int):
 
 func building_page():
 	clear()
-	body.add_child(display_label("Объекты строительства",30,GOLD))
-	body.add_child(icon_button("Общение строителей онлайн","chat",online_page.bind("chat_rooms"),64,20))
-	var types = ["Жилой дом","Школа","Парк","Больница","Дорога","Мечеть","Магазин","Стадион","Мост","Деловой центр"]
+	body.add_child(display_label("Выберите стройку",30,GOLD))
 	var tabs = HBoxContainer.new()
 	body.add_child(tabs)
 	var previous = button("‹",change_group.bind(-1),60,24)
@@ -1535,17 +1353,17 @@ func building_page():
 		var v = VBoxContainer.new()
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(v)
-		v.add_child(label(types[i%10],23,GOLD))
-		v.add_child(label("Ур. %d / 10 • +%d/с" % [lv,lv],19))
+		v.add_child(label(BUILDING_TYPES[i%10],23,GOLD))
+		v.add_child(label("%.1f%% • Ур. %d / 10 • +%d/с" % [building_completion(key),lv,lv],19))
 		var p = ProgressBar.new()
-		p.max_value = 10
-		p.value = lv
+		p.max_value = 100
+		p.value = building_completion(key)
 		p.show_percentage = false
 		p.custom_minimum_size.y = 12
 		p.add_theme_stylebox_override("fill",style(Color("#35b56b"),5,0))
 		v.add_child(p)
-		var btn = button("Максимум" if lv >= 10 else "Улучшить • %d" % ((lv+1)*250),build_object.bind(key),54,20)
-		btn.disabled = lv >= 10
+		var btn = button("Открыть в тапалке" if key == selected_building else "Выбрать",select_building.bind(key),54,20)
+		btn.name = "SelectBuilding"+key
 		v.add_child(btn)
 	body.add_child(button("Назад",show_screen.bind(current)))
 
@@ -1554,25 +1372,64 @@ func change_group(direction: int):
 	building_group = clampi(building_group+direction,0,9)
 	building_page()
 
-func build_object(key: String):
-	var lv = int(buildings.get(key,0))
-	var cost = (lv+1)*250
-	if lv >= 10 or coins < cost:
-		notify("Недостаточно монет или достигнут максимум")
+func show_building_picker():
+	show_screen(1)
+	building_page()
+
+func valid_building(key: String) -> bool:
+	return key.is_valid_int() and str(int(key)) == key and int(key) >= 0 and int(key) < 100
+
+func building_name(key: String) -> String:
+	return "%s • район %d" % [BUILDING_TYPES[int(key)%10],1+floori(float(int(key))/10)]
+
+func building_level(key: String) -> int:
+	return clampi(int(buildings.get(key,0)),0,10)
+
+func building_stage_cost(key: String) -> int:
+	return (building_level(key)+1)*250
+
+func funded_building(key: String) -> int:
+	return clampi(int(building_funds.get(key,0)),0,building_stage_cost(key)-1)
+
+func building_completion(key: String) -> float:
+	var level = building_level(key)
+	if level >= 10:
+		return 100
+	return 10.0*(level+float(funded_building(key))/building_stage_cost(key))
+
+func next_building_payment(key: String) -> int:
+	if not valid_building(key) or building_level(key) >= 10:
+		return 0
+	return mini(mini(coins,BUILDING_PAYMENT),building_stage_cost(key)-funded_building(key))
+
+func select_building(key: String):
+	if not valid_building(key):
+		return
+	selected_building = key
+	save_game()
+	show_screen(3)
+
+func fund_selected_building():
+	var key = selected_building
+	var amount = next_building_payment(key)
+	if amount <= 0 or transfer_busy or not game_unlocked:
 		return
 	check_day()
-	coins -= cost
-	daily_spent += cost
-	total_spent += cost
-	buildings[key] = lv+1
-	building_income += 1
-	daily_builds += 1
-	contribution += cost
+	coins -= amount
+	daily_spent += amount
+	total_spent += amount
+	contribution += amount
+	var funded = funded_building(key)+amount
+	if funded >= building_stage_cost(key):
+		buildings[key] = building_level(key)+1
+		building_funds.erase(key)
+		building_income += 1
+		daily_builds += 1
+	else:
+		building_funds[key] = funded
 	advance()
 	save_game()
-	var scroll_position = scroll_view.scroll_vertical
-	building_page()
-	scroll_view.set_deferred("scroll_vertical",scroll_position)
+	refresh()
 
 var map_city_rows: Dictionary = {}
 var map_request_serial: int = 0
@@ -2055,13 +1912,15 @@ func community_page(title: String):
 	body.add_child(button("Назад",show_screen.bind(6)))
 
 
-func statistics_page():
+func statistics_page(from_tap: bool = false):
 	clear()
+	card("Личные монеты",format_number(coins))
+	card("Всего нажатий",format_number(taps))
 	card("Доход от нажатий и пассивный доход",str(total_earned))
 	card("Всего потрачено",str(total_spent))
 	card("Критические удары",str(critical_hits))
 	card("Доход в секунду",str(passive_income()))
-	body.add_child(button("Назад",profile_page))
+	body.add_child(button("Назад",show_screen.bind(3) if from_tap else profile_page))
 
 func rename_page():
 	clear()
@@ -2150,10 +2009,8 @@ func tap():
 		click_audio.play()
 	combo = mini(50,combo+1) if now_ms-last_tap_ms < 700 else 1
 	last_tap_ms = now_ms
-	var earned = power+int(power*combo/100.0)
+	var earned = tap_reward()
 	var critical = false
-	if int(Time.get_unix_time_from_system()) < boost_until:
-		earned *= 2
 	if randf() < critical_level*0.02:
 		earned *= 2
 		critical_hits += 1
@@ -2163,9 +2020,6 @@ func tap():
 	taps += 1
 	daily_taps += 1
 	weekly_taps += 1
-	contribution += earned
-	credit_online_tap()
-	advance()
 	if effects_enabled:
 		spawn_tap_reward(earned, critical)
 		if is_instance_valid(tap_sparks):
@@ -2217,30 +2071,18 @@ func spawn_tap_reward(earned: int, critical: bool):
 		pulse.tween_property(tap_btn, "scale", Vector2(0.95, 0.95), 0.045)
 		pulse.tween_property(tap_btn, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
+func tap_reward() -> int:
+	var amount = power+int(power*combo/100.0)
+	return amount*2 if int(Time.get_unix_time_from_system()) < boost_until else amount
+
+func stage_progress() -> float:
+	var floor_goal = (stage-1)*(stage-1)*2500
+	return 100.0 if stage == 20 else clampf(100.0*(contribution-floor_goal)/float(stage_goal()-floor_goal),0,100)
+
 func advance():
 	while stage < 20 and contribution >= stage_goal():
 		stage += 1
-		var art = stage_texture(stage)
-		if is_instance_valid(city_art):
-			city_art.texture = art
-		if is_instance_valid(tap_stage_preview):
-			tap_stage_preview.texture = art
-		if is_instance_valid(tap_scene_preview):
-			tap_scene_preview.texture = art
 		notify("Новый этап города: "+STAGES[stage-1])
-
-func invest():
-	check_day()
-	if coins < 500:
-		notify("Недостаточно монет")
-		return
-	coins -= 500
-	daily_spent += 500
-	total_spent += 500
-	contribution += 500
-	advance()
-	save_game()
-	show_screen(1)
 
 func buy(kind: String):
 	check_day()
@@ -2436,35 +2278,21 @@ func refresh():
 		profile_hud.text = nickname if nickname != "" else "Игрок"
 	if is_instance_valid(profile_detail_hud):
 		profile_detail_hud.text = "%s • Ур. %d" % [city if city != "" else "Выбор города",player_level()]
-	if is_instance_valid(power_upgrade):
-		power_upgrade.text = "Улучшить нажатие    •    "+format_number(power*100)
-		power_upgrade.disabled = coins < power*100
-	if is_instance_valid(stage_caption):
-		stage_caption.text = "Этап %d из 20" % stage
 	if is_instance_valid(stage_label):
-		stage_label.text = STAGES[stage-1] if is_instance_valid(stage_caption) else "Личный этап %d / 20 • %s" % [stage,STAGES[stage-1]]
+		stage_label.text = "Личный этап %d / 20 • %s" % [stage,STAGES[stage-1]]
 	if is_instance_valid(stage_meter):
-		stage_meter.value = 100.0 if stage == 20 else clampf(100.0*(contribution-(stage-1)*(stage-1)*2500)/float(stage_goal()-(stage-1)*(stage-1)*2500),0,100)
-	if is_instance_valid(tap_count_label):
-		tap_count_label.text = "Нажатий: %d • Вклад: %d" % [taps,contribution]
+		stage_meter.value = stage_progress()
 	if Time.get_ticks_msec()-last_tap_ms >= 700:
 		combo = 0
-	if is_instance_valid(combo_label):
-		combo_label.text = "Комбо ×%d / 50" % combo
-	if is_instance_valid(income_label):
-		income_label.text = "Доход в сек: +%s" % format_number(passive_income())
-	if is_instance_valid(tap_amount):
-		var displayed = power+int(power*combo/100.0)
-		if int(Time.get_unix_time_from_system()) < boost_until:
-			displayed *= 2
-		tap_amount.text = "+"+format_number(displayed)
+	if is_instance_valid(tap_reference):
+		tap_reference.update_values()
 	if is_instance_valid(boost_label):
 		var remaining = maxi(0,boost_until-int(Time.get_unix_time_from_system()))
 		boost_label.text = "Двойной доход: %d сек" % remaining if remaining > 0 else "Ускоритель не активен"
 	if is_instance_valid(meter):
 		meter.value = energy
 	if is_instance_valid(energy_label):
-		energy_label.text = "%d / %d" % [int(energy),capacity] if is_instance_valid(tap_btn) else "Энергия  %d / %d" % [int(energy),capacity]
+		energy_label.text = "Энергия  %d / %d" % [int(energy),capacity]
 	if is_instance_valid(energy_refill_button):
 		energy_refill_button.disabled = energy >= capacity or coins < capacity*2
 	if is_instance_valid(boost_buy_button):
@@ -2502,15 +2330,6 @@ func _process(delta):
 	if server_progress_clock >= 15.0:
 		server_progress_clock = 0.0
 		refresh_server_city()
-	glow_clock += delta
-	if is_instance_valid(tap_feedback) and tap_feedback.visible:
-		var remaining = tap_feedback_until-Time.get_ticks_msec()
-		if remaining <= 0:
-			tap_feedback.hide()
-		else:
-			tap_feedback.modulate.a = clampf(float(remaining)/180.0,0.0,1.0)
-	if is_instance_valid(glow_layer):
-		glow_layer.modulate.a = 0.55+0.35*sin(glow_clock*2.7) if effects_enabled else 0.65
 	energy = minf(capacity,energy+delta*regen)
 	passive += delta
 	if passive >= 1:
@@ -2591,20 +2410,6 @@ func refresh_server_city():
 		server_city_points = int(row.get("total_contribution",0))
 	update_server_progress_label()
 
-func credit_online_tap():
-	var now = Time.get_ticks_msec()
-	if online_tap_busy or now < online_tap_retry or now-online_tap_last < 250 or transfer_busy or city.is_empty():
-		return
-	var id = city_server_id(city)
-	if id.is_empty():
-		return
-	online_tap_busy = true
-	online_tap_last = now
-	var result = await online_client.call_rpc("city_record_confirmed_tap",{"p_city_id":id})
-	online_tap_busy = false
-	if not result.ok:
-		online_tap_retry = Time.get_ticks_msec()+3000
-
 func transfer_page(target: String = ""):
 	if transfer_busy:
 		return
@@ -2673,12 +2478,13 @@ func archive_and_switch_city(target: String):
 	if target == city:
 		return
 	if not city.is_empty():
-		city_archive[city] = {"contribution":contribution,"stage":stage,"buildings":buildings.duplicate(true),"milestones":milestones.duplicate()}
+		city_archive[city] = {"contribution":contribution,"stage":stage,"buildings":buildings.duplicate(true),"building_funds":building_funds.duplicate(true),"selected_building":selected_building,"milestones":milestones.duplicate()}
 	var record: Dictionary = city_archive.get(target,{})
 	city = target
 	contribution = int(record.get("contribution",0))
 	stage = clampi(int(record.get("stage",1)),1,20)
 	buildings = record.get("buildings",{}).duplicate(true)
+	load_building_selection(record)
 	milestones = record.get("milestones",[]).duplicate()
 	building_income = 0
 	for value in buildings.values():
@@ -2714,7 +2520,7 @@ func save_game():
 	var f = FileAccess.open(SAVE_TEMP,FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_string(JSON.stringify({"city":city,"city_archive":city_archive,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"achievements":achievements,"boost_until":boost_until,"theme_index":theme_index,"nickname":nickname,"avatar_id":avatar_id,"manager_level":manager_level,"milestones":milestones,"volume":volume,"total_earned":total_earned,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system()),"effects_enabled":effects_enabled}))
+	f.store_string(JSON.stringify({"city":city,"city_archive":city_archive,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"building_funds":building_funds,"selected_building":selected_building,"achievements":achievements,"boost_until":boost_until,"theme_index":theme_index,"nickname":nickname,"avatar_id":avatar_id,"manager_level":manager_level,"milestones":milestones,"volume":volume,"total_earned":total_earned,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system()),"effects_enabled":effects_enabled}))
 	f.flush()
 	f.close()
 	if FileAccess.file_exists(SAVE_FILE):
@@ -2724,6 +2530,12 @@ func save_game():
 				return
 	if DirAccess.rename_absolute(ProjectSettings.globalize_path(SAVE_TEMP),ProjectSettings.globalize_path(SAVE_FILE)) != OK:
 		push_warning("Could not replace save file")
+
+func load_building_selection(data: Dictionary):
+	var saved_funds = data.get("building_funds",{})
+	building_funds = saved_funds.duplicate(true) if saved_funds is Dictionary else {}
+	var saved_key = str(data.get("selected_building",""))
+	selected_building = saved_key if valid_building(saved_key) else ""
 
 func read_save(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
@@ -2761,6 +2573,7 @@ func load_game():
 	music_on = bool(d.get("music",true))
 	sound_on = bool(d.get("sound",true))
 	buildings = d.get("buildings",{})
+	load_building_selection(d)
 	building_income = 0
 	for value in buildings.values():
 		building_income += clampi(int(value),0,10)
