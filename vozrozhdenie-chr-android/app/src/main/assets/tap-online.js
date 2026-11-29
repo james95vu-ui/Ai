@@ -18,6 +18,7 @@
    });
    if(!response.ok){let msg='HTTP '+response.status;try{const error=await response.json();msg=error.message||msg}catch(_){}throw Error(msg)}
    const rows=await response.json();accepted++;
+   if(accepted%5===0)window.dispatchEvent(new Event('game:server-wallet-updated'));
    window.dispatchEvent(new Event('game:refresh-cities'));
    window.dispatchEvent(new CustomEvent('game:online-tap',{detail:{accepted,serverEarned:rows?.[0]?.earned}}));
   }catch(e){
