@@ -66,7 +66,7 @@ func configure(client: Node, owner: Control, screen: String):
 		results.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(results)
 	timer = Timer.new()
-	timer.wait_time = 12 if screen == "chat" or screen == "chat_rooms" else 30
+	timer.wait_time = 12 if screen in ["chat","voice","chat_rooms"] else 30
 	timer.timeout.connect(auto_refresh)
 	add_child(timer)
 	timer.start()
@@ -109,7 +109,8 @@ func begin() -> bool:
 	if busy or not alive():
 		return false
 	busy = true
-	status.text = "Соединение с сервером…"
+	if not (mode in ["cities","players","chat","voice"] and results.get_child_count() > 0):
+		status.text = "Соединение с сервером…"
 	return true
 
 func finish(response: Dictionary):
@@ -120,7 +121,7 @@ func finish(response: Dictionary):
 	status.add_theme_color_override("font_color",Color("#7bdca1") if response.ok else Color("#ffb9a2"))
 
 func auto_refresh():
-	if mode == "cities" or mode in ["chat","voice"]:
+	if mode in ["cities","players","chat","voice"]:
 		if mode in ["chat","voice"] and (voice_pending and not voice_joined):
 			return
 		refresh_page()
@@ -139,8 +140,12 @@ func refresh_page():
 			var rank = 0
 			for row in city_rows:
 				rank += 1
-				note("%d. %s" % [rank,row.city_name],"Этап %s • Вклад %s • Игроков %s" % [str(row.city_level),str(row.total_contribution),str(row.member_count)])
-		add_refresh()
+				var mine = str(row.city_name) == str(host.city)
+				rank_card(rank,str(row.city_name),"Этап %s • Игроков %s" % [str(row.city_level),str(row.member_count)],str(row.total_contribution),mine)
+			if city_rows.is_empty():
+				note("Пока нет данных","Рейтинг обновляется автоматически.")
+		elif results.get_child_count() == 0:
+			add_refresh()
 		return
 	if mode == "connect":
 		var connection = await api.ensure_session()
@@ -166,6 +171,20 @@ func refresh_page():
 	if mode in ["admin","admin_reports","admin_rooms"]:
 		await owner_page()
 		return
+	if mode == "players":
+		var response = await api.call_rpc("tycoon_tap_ranking",{"p_limit":50})
+		if not alive():
+			return
+		finish(response)
+		if response.ok and response.data is Array:
+			reset_results()
+			for row in response.data:
+				rank_card(int(row.rank),str(row.nickname),"Серверные нажатия",str(row.taps),false)
+			if response.data.is_empty():
+				note("Пока нет участников","Рейтинг обновляется автоматически.")
+		elif results.get_child_count() == 0:
+			add_refresh()
+		return
 	var progress = await api.call_rpc("city_my_progress")
 	if not alive():
 		return
@@ -178,15 +197,18 @@ func refresh_page():
 	if membership.is_empty():
 		finish(progress)
 		reset_results()
-		note("Выберите серверный город","Выбор постоянный. Локальный город не меняется.")
-		var cities = await api.call_rpc("city_leaderboard",{},false)
-		if not alive():
-			return
-		if cities.ok and cities.data is Array:
-			for row in cities.data:
-				add_button(str(row.city_name),join_city.bind(str(row.city_id)))
+		note("Город ещё не подключён","Для онлайн-функций используется уже выбранный в игре город: "+str(host.city))
+		var city_id = str(host.CITY_IDS.get(host.city,""))
+		if city_id.is_empty():
+			note("Нужно согласовать город","Этот город из старой версии отсутствует на сервере. Локальный прогресс сохранён; автоматически менять город нельзя.")
 		else:
-			status.text = str(cities.get("error","Ошибка"))
+			add_button("Подключить "+str(host.city),join_city.bind(city_id))
+		return
+	if str(membership.get("city_name","")) != str(host.city):
+		leave_voice()
+		finish(api.failure("Города не совпадают"))
+		reset_results()
+		note("Разные города в старой версии","В игре: "+str(host.city)+" • На сервере: "+str(membership.get("city_name",""))+". Прогресс не изменён. Требуется отдельное согласование.")
 		return
 	if mode == "account":
 		var profile = await api.call_rpc("game_my_nickname")
@@ -197,18 +219,8 @@ func refresh_page():
 		note(str(membership.city_name),"Серверный этап %s • Личный вклад %s" % [str(membership.city_level),str(membership.personal_contribution)])
 		if profile.ok and profile.data is Array and not profile.data.is_empty():
 			note("Имя",str(profile.data[0].get("nickname","Игрок")))
-		input = LineEdit.new()
-		input.placeholder_text = "Имя на сервере"
-		input.max_length = 30
-		input.custom_minimum_size.y = 58
-		results.add_child(input)
-		add_button("Сохранить имя",save_nickname)
-		add_button("Серверная тапалка",host.online_page.bind("tap"))
-		add_button("Текстовые комнаты",host.online_page.bind("chat_rooms"))
-		add_button("Голосовая комната",host.online_page.bind("voice"))
-		add_button("Мэр города",host.online_page.bind("mayor"))
-		add_button("Рейтинг игроков",host.online_page.bind("players"))
-		add_button("Администрирование",host.online_page.bind("admin"))
+		add_button("Открыть профиль",host.profile_page)
+		note("Онлайн-прогресс","Локальные монеты пока не синхронизируются с серверным рейтингом.")
 		return
 	if mode == "tap":
 		finish(progress)
@@ -254,19 +266,33 @@ func refresh_page():
 			note("Мэр пока не назначен","Сервер не вернул действующего мэра.")
 		add_refresh()
 		return
-	if mode == "players":
-		var response = await api.call_rpc("tycoon_tap_ranking",{"p_limit":50})
-		if not alive():
-			return
-		finish(response)
-		reset_results()
-		note("Рейтинг нажатий","Существующий сервер включает только подтверждённые аккаунты.")
-		if response.ok and response.data is Array:
-			for row in response.data:
-				note("%s. %s" % [str(row.rank),str(row.nickname)],"Нажатий: "+str(row.taps))
-		add_refresh()
-		return
 	finish(api.failure("Неизвестный раздел"))
+
+func rank_card(place: int, title: String, detail: String, score: String, mine: bool):
+	var panel = PanelContainer.new()
+	panel.add_theme_stylebox_override("panel",ChatArt.surface("gold" if mine or place == 1 else "frame" if place <= 3 else "bubble"))
+	results.add_child(panel)
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation",10)
+	panel.add_child(row)
+	var number = host.display_label(str(place),28,Color("#eac477"))
+	number.custom_minimum_size.x = 50
+	number.autowrap_mode = TextServer.AUTOWRAP_OFF
+	number.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(number)
+	var info = VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(info)
+	var name_label = host.label(title+(" • Ваш город" if mine else ""),22)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	info.add_child(name_label)
+	var sub = host.label(detail,16,Color("#baccc1"))
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	info.add_child(sub)
+	var value = host.label(host.format_number(int(score)),20,Color("#eac477"))
+	value.autowrap_mode = TextServer.AUTOWRAP_OFF
+	value.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(value)
 
 func add_refresh():
 	if not is_instance_valid(results):
