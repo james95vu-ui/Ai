@@ -3,6 +3,7 @@ extends Control
 const Visual = preload("res://ui/royal_visual.gd")
 const OnlineClient = preload("res://online/client.gd")
 const OnlinePanel = preload("res://online/panel.gd")
+const ChatArt = preload("res://ui/chat_art.gd")
 var online_client: Node
 
 const GOLD = Color("#eac477")
@@ -341,6 +342,7 @@ func card(t: String, detail: String) -> VBoxContainer:
 	return v
 
 func clear():
+	body.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	for c in body.get_children():
 		body.remove_child(c)
 		c.queue_free()
@@ -385,6 +387,8 @@ func select_city(n: String):
 func show_screen(i: int):
 	if not game_unlocked:
 		return
+	nav_shell.add_theme_stylebox_override("panel",style(Color("#061b20f5"),22,1))
+	header_panel.add_theme_stylebox_override("panel",ornate_style())
 	current = i
 	clear()
 	for c in nav.get_children():
@@ -912,12 +916,29 @@ func change_rank_filter(index: int):
 
 func online_page(mode: String):
 	clear()
-	if mode not in ["chat","chat_rooms","voice"]:
+	var is_chat = mode in ["chat","chat_rooms","voice"]
+	if is_chat:
+		body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		header_panel.add_theme_stylebox_override("panel",ChatArt.surface("frame"))
+		nav_shell.add_theme_stylebox_override("panel",ChatArt.surface("frame"))
+		for i in range(nav.get_child_count()):
+			var tab = nav.get_child(i)
+			if tab is Button and i != 3:
+				ChatArt.decorate(tab,"gold" if i == 6 else "dark")
+		shade_layer.color.a = 0.94
+		background_pattern.modulate.a = 0.07
+	else:
 		body.add_child(label("Онлайн",30,GOLD))
 	var p = OnlinePanel.new()
+	if is_chat:
+		p.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(p)
 	p.configure(online_client,self,mode)
-	body.add_child(button("Назад",show_screen.bind(current)))
+	var back = button("‹ Назад",show_screen.bind(current),42 if is_chat else 70,18 if is_chat else 25)
+	if is_chat:
+		ChatArt.decorate(back)
+	body.add_child(back)
+	refresh()
 
 func ranking_page():
 	body.add_child(button("Рейтинг городов онлайн",online_page.bind("cities")))
@@ -1007,7 +1028,7 @@ func more_page():
 	grid.add_theme_constant_override("v_separation",10)
 	body.add_child(grid)
 	grid.add_child(icon_button("Профиль","person",profile_page,146,26))
-	grid.add_child(icon_button("Чат города","chat",online_page.bind("chat_rooms"),146,26))
+	grid.add_child(icon_button("Чат города","chat",online_page.bind("chat"),146,26))
 	grid.add_child(icon_button("Голосовой чат","mic",online_page.bind("voice"),146,26))
 	grid.add_child(icon_button("Мэр города","crown",online_page.bind("mayor"),146,26))
 	grid.add_child(icon_button("Сервисы","more",services_page,146,26))
