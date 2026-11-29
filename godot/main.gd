@@ -82,6 +82,7 @@ var nav_shell: PanelContainer
 var screen_fade: Tween
 var tap_motion: Tween
 var glow_layer: TextureRect
+var tap_amount: Label
 var glow_clock = 0.0
 var map_marker_layer: Control
 var effects_count = 0
@@ -241,6 +242,7 @@ func clear():
 	energy_label = null
 	tap_btn = null
 	glow_layer = null
+	tap_amount = null
 
 func onboard():
 	clear()
@@ -333,7 +335,8 @@ func tap_page():
 	left.add_child(icon_button("События","calendar",events_page,92,18))
 	var center = CenterContainer.new()
 	arena.add_child(center)
-	tap_btn = button("\nТАПАЙ\n+%d" % power,tap,282,34)
+	tap_btn = button("",tap,282,34)
+	tap_btn.tooltip_text = "Доход за нажатие"
 	tap_btn.custom_minimum_size.x = 282
 	tap_btn.add_theme_stylebox_override("normal",style(Color("#0c2930"),141,4))
 	tap_btn.add_theme_stylebox_override("pressed",style(Color("#6d4c20"),141,5))
@@ -356,10 +359,20 @@ func tap_page():
 	emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tap_btn.add_child(emblem)
-	emblem.set_anchor_and_offset(SIDE_LEFT,0.38,0)
-	emblem.set_anchor_and_offset(SIDE_RIGHT,0.62,0)
-	emblem.set_anchor_and_offset(SIDE_TOP,0.13,0)
-	emblem.set_anchor_and_offset(SIDE_BOTTOM,0.36,0)
+	emblem.set_anchor_and_offset(SIDE_LEFT,0.22,0)
+	emblem.set_anchor_and_offset(SIDE_RIGHT,0.78,0)
+	emblem.set_anchor_and_offset(SIDE_TOP,0.19,0)
+	emblem.set_anchor_and_offset(SIDE_BOTTOM,0.57,0)
+	tap_amount = label("+%d" % power,43,GOLD)
+	tap_amount.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tap_amount.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	tap_amount.add_theme_color_override("font_shadow_color",Color("#62441b"))
+	tap_amount.add_theme_constant_override("shadow_offset_y",2)
+	tap_btn.add_child(tap_amount)
+	tap_amount.set_anchor_and_offset(SIDE_LEFT,0.13,0)
+	tap_amount.set_anchor_and_offset(SIDE_RIGHT,0.87,0)
+	tap_amount.set_anchor_and_offset(SIDE_TOP,0.58,0)
+	tap_amount.set_anchor_and_offset(SIDE_BOTTOM,0.83,0)
 	var right = VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	arena.add_child(right)
@@ -905,7 +918,7 @@ func tap():
 		tap_btn.scale = Vector2(0.95,0.95)
 		tap_motion = create_tween()
 		tap_motion.tween_property(tap_btn,"scale",Vector2.ONE,0.12)
-		var fx = label(("КРИТ! " if critical else "")+"+%d" % earned,38,Color("#fff0ad") if critical else GOLD)
+		var fx = label("+%d" % earned,38,Color("#fff0ad") if critical else GOLD)
 		add_child(fx)
 		fx.position = get_global_mouse_position()-Vector2(35,50)
 		fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1065,11 +1078,11 @@ func refresh():
 		combo_label.text = "Комбо: %d / 50 • бонус до 50%%" % combo
 	if is_instance_valid(income_label):
 		income_label.text = "Доход в секунду: +%d" % passive_income()
-	if is_instance_valid(tap_btn):
+	if is_instance_valid(tap_amount):
 		var displayed = power+int(power*combo/100.0)
 		if int(Time.get_unix_time_from_system()) < boost_until:
 			displayed *= 2
-		tap_btn.text = "\nТАПАЙ\n+%d" % displayed
+		tap_amount.text = "+%d" % displayed
 	if is_instance_valid(boost_label):
 		var remaining = maxi(0,boost_until-int(Time.get_unix_time_from_system()))
 		boost_label.text = "Двойной доход: %d сек" % remaining if remaining > 0 else "Ускоритель не активен"
