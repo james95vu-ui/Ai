@@ -39,3 +39,17 @@ body.game-shell[data-game-theme="night"]{--theme-panel:#15243a;--theme-edge:#617
 body.game-shell[data-game-theme="sand"]{--theme-panel:#493b28;--theme-edge:#b89a6b;--theme-text:#f5e4bd}
 body.game-shell:is([data-game-theme="night"],[data-game-theme="sand"]) .game-screens :is(button:not(#tap):not(.city-building),.tycoon-card,.task,.achievement,.energy-status,.passive-income,.server-managers,.more-entry,.manager-controls button,.earn-upgrades button,#details,input,select){background:var(--theme-panel)!important;border-color:var(--theme-edge)!important;color:var(--theme-text)!important}
 body.game-shell:is([data-game-theme="night"],[data-game-theme="sand"]) .game-screens button:disabled{opacity:.6!important}
+
+body.game-shell .game-nav.royal-nav{display:grid!important;grid-template-columns:repeat(7,minmax(0,1fr))!important;gap:2px!important;padding:5px!important;width:calc(100% - 12px)!important;max-width:760px!important;overflow:visible!important;border:2px solid #d6a64e!important;border-radius:22px!important;background:linear-gradient(180deg,#66401b,#f4d18a 8%,#142a1c 15%,#07140e 85%,#b47a2c 96%)!important;box-shadow:0 4px 15px #000a,inset 0 0 0 2px #543717!important}
+body.game-shell .game-nav.royal-nav button[data-go]{display:flex!important;flex-direction:column;align-items:center;justify-content:center;min-width:0!important;min-height:54px!important;padding:3px 0!important;margin:0!important;border:1px solid #bd8738!important;border-radius:12px!important;background:radial-gradient(ellipse at 50% 0,#24523a,#071b13 75%)!important;color:#ffedc0!important;box-shadow:inset 0 1px 2px #fff5b866!important;overflow:visible!important;filter:grayscale(1)}
+body.game-shell .game-nav.royal-nav button[aria-current]{filter:none;box-shadow:0 0 9px #f4c95a88,inset 0 0 6px #f4c95a66!important}
+body.game-shell .game-nav.royal-nav button .royal-icon{display:block!important;width:clamp(23px,6vw,43px)!important;height:clamp(23px,6vw,43px)!important;margin:0!important;background:none!important;border:0!important;box-shadow:none!important}
+body.game-shell .game-nav.royal-nav .royal-icon svg{width:100%!important;height:100%!important;filter:drop-shadow(0 2px 1px #000a)}
+body.game-shell .game-nav.royal-nav small{font-size:clamp(7px,1.9vw,12px)!important;font-weight:700;line-height:1.15;white-space:nowrap}
+body.game-shell .game-nav.royal-nav [data-go="earn"]{border:0!important;background:none!important;filter:none!important;box-shadow:none!important}
+body.game-shell .game-nav.royal-nav [data-go="earn"] .royal-icon{width:clamp(42px,11vw,74px)!important;height:clamp(42px,11vw,74px)!important;margin-top:-17px!important;border-radius:50%!important;border:3px solid #f4ce79!important;background:radial-gradient(circle,#178c32,#063d1b 65%,#07170e)!important;box-shadow:0 0 0 2px #98601b,0 4px 9px #000a!important;padding:5px}
+body.game-shell .game-nav.royal-nav [data-go="earn"][aria-current] .royal-icon{box-shadow:0 0 0 2px #98601b,0 0 15px #eac45a!important}
+body.game-shell[data-game-theme="night"] .game-nav.royal-nav button:not([data-go="earn"]){background:radial-gradient(ellipse at top,#34465e,#101a2b)!important}
+body.game-shell[data-game-theme="sand"] .game-nav.royal-nav button:not([data-go="earn"]){background:radial-gradient(ellipse at top,#755b39,#30251a)!important}
+body.game-shell .game-nav.royal-nav button[hidden]{display:none!important}
+body.game-shell .game-nav.royal-nav:has([data-go="owner-admin"]:not([hidden])){grid-template-columns:repeat(8,minmax(0,1fr))!important}
