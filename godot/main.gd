@@ -276,7 +276,7 @@ func _ready():
 	load_audio_settings()
 	setup_music()
 	sync_music()
-	if OS.has_feature("editor"):
+	if (OS.has_feature("editor") or (OS.is_debug_build() and "--visual-preview" in OS.get_cmdline_user_args())):
 		city = "Урус-Мартан"
 		nickname = "Предпросмотр"
 		coins = 10000
@@ -1576,9 +1576,9 @@ func map_page():
 		hit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		hit.anchor_bottom = 0.68
 		markers[n] = {"art":art,"plaque":plaque}
-	var status = label("Предпросмотр • тестовые уровни" if OS.has_feature("editor") else "Загрузка общего прогресса…",18,GOLD)
+	var status = label("Предпросмотр • тестовые уровни" if (OS.has_feature("editor") or (OS.is_debug_build() and "--visual-preview" in OS.get_cmdline_user_args())) else "Загрузка общего прогресса…",18,GOLD)
 	body.add_child(status)
-	if OS.has_feature("editor"):
+	if (OS.has_feature("editor") or (OS.is_debug_build() and "--visual-preview" in OS.get_cmdline_user_args())):
 		var levels = HSlider.new()
 		levels.min_value = 1
 		levels.max_value = 20
