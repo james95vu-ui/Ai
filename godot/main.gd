@@ -1557,6 +1557,9 @@ func map_page():
 				var entry: Dictionary = row.duplicate()
 				entry["rank"] = rank
 				map_city_rows[str(row.city_name)] = entry
+				if str(row.city_name) == city:
+					server_city_level = clampi(int(entry.get("city_level",1)),1,20)
+					server_city_points = int(entry.get("total_contribution",0))
 			for n in markers:
 				var entry: Dictionary = map_city_rows.get(n,{})
 				var level = clampi(int(entry.get("city_level",1)),1,20)
@@ -1596,7 +1599,7 @@ func map_detail(n: String):
 	art.custom_minimum_size.y = clampf(size.y * 0.43,320.0,600.0)
 	body.add_child(art)
 	art.texture = map_detail_texture(n,level)
-	var title = label("Загрузка этапа…",24,GOLD)
+	var title = label("Загрузка этапа…" if entry.is_empty() else "Этап %d / 20 • %s" % [level,STAGES[level-1]],24,GOLD)
 	body.add_child(title)
 	var stats = label("Проверяем статистику…",20)
 	body.add_child(stats)
@@ -1617,10 +1620,14 @@ func map_detail(n: String):
 			var rank = 0
 			for row in result.data:
 				rank += 1
+				var cached_row: Dictionary = row.duplicate()
+				cached_row["rank"] = rank
+				map_city_rows[str(row.city_name)] = cached_row
+				if str(row.city_name) == city:
+					server_city_level = clampi(int(cached_row.get("city_level",1)),1,20)
+					server_city_points = int(cached_row.get("total_contribution",0))
 				if str(row.city_name) == n:
-					entry = row.duplicate()
-					entry["rank"] = rank
-					break
+					entry = cached_row
 			if not entry.is_empty():
 				level = clampi(int(entry.get("city_level",1)),1,20)
 				map_city_rows[n] = entry
@@ -1630,7 +1637,7 @@ func map_detail(n: String):
 			else:
 				title.text = "Нет подтверждённых данных города"
 		else:
-			stats.text = "Нет связи с сервером • повторяем проверку"
+			stats.text = "Нет связи с сервером • повторяем проверку" if entry.is_empty() else "Последние полученные данные (нет связи)\nМесто: %s\nЖителей: %s\nБаллы: %s" % [str(entry.get("rank","—")),str(entry.get("member_count","—")),str(entry.get("total_contribution","—"))]
 		await get_tree().create_timer(15.0).timeout
 
 func open_quests(filter: int):
