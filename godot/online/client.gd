@@ -2,15 +2,19 @@ extends Node
 
 const BASE = "https://nrvciropjgzdgvhbpukv.supabase.co"
 const KEY = "sb_publishable_MLBA_fGmPAXxf33gU8W6kA__A6zrgI6"
-const SESSION = "user://online_session.json"
+
 var access = ""
 var refresh_token = ""
 var expires_at = 0
 var auth_busy = false
+var user_id = ""
+const REDIRECT = "vozrozhdenie://auth/callback"
+const PENDING = "user://google_pkce.json"
+const SESSION_GOOGLE = "user://google_session.json"
 
 func _ready():
-	if FileAccess.file_exists(SESSION):
-		var f = FileAccess.open(SESSION,FileAccess.READ)
+	if FileAccess.file_exists(SESSION_GOOGLE):
+		var f = FileAccess.open(SESSION_GOOGLE,FileAccess.READ)
 		if f:
 			var data = JSON.parse_string(f.get_as_text())
 			if data is Dictionary:
@@ -39,49 +43,92 @@ func call_api(path: String, payload: Dictionary, use_session: bool = false) -> D
 		var message = "Ошибка сервера "+str(response[1])
 		if data is Dictionary:
 			message = str(data.get("message",data.get("msg",data.get("error_description",data.get("error",message)))))
-		var voice_errors = {"account_required":"Для голосового чата войдите в аккаунт через email, гостевой вход не подходит.","city_membership_required":"Аккаунт не состоит в этом городе.","room_unavailable":"Голосовая комната недоступна.","restricted":"Доступ к чату ограничен.","voice_not_configured":"Голосовой сервер не настроен.","login_required":"Войдите в аккаунт повторно."}
+		var voice_errors = {"account_required":"Для голосового чата войдите в аккаунт через Google.","city_membership_required":"Аккаунт не состоит в этом городе.","room_unavailable":"Голосовая комната недоступна.","restricted":"Доступ к чату ограничен.","voice_not_configured":"Голосовой сервер не настроен.","login_required":"Войдите в аккаунт повторно."}
 		return failure(str(voice_errors.get(message,message)))
 	return {"ok":true,"data":data}
 
 func store_session(data: Variant) -> Dictionary:
 	if not data is Dictionary or str(data.get("access_token","")) == "" or str(data.get("refresh_token","")) == "":
 		return failure("Сервер не выдал сессию")
+	var user = data.get("user",{})
+	if not user is Dictionary or bool(user.get("is_anonymous",true)):
+		return failure("Требуется аккаунт Google")
+	var meta = user.get("app_metadata",{})
+	if not meta is Dictionary or not ("google" in meta.get("providers",[]) or str(meta.get("provider","")) == "google"):
+		return failure("Требуется аккаунт Google")
+	var id = str(user.get("id",""))
+	if id.length() != 36 or not id.is_valid_filename():
+		return failure("Неверный профиль")
+	user_id = id
 	access = str(data["access_token"])
 	refresh_token = str(data["refresh_token"])
 	expires_at = int(Time.get_unix_time_from_system())+int(data.get("expires_in",3600))
-	var f = FileAccess.open(SESSION,FileAccess.WRITE)
+	var f = FileAccess.open(SESSION_GOOGLE,FileAccess.WRITE)
 	if f == null:
 		return failure("Не удалось сохранить сессию")
 	f.store_string(JSON.stringify({"refresh_token":refresh_token}))
 	f.flush()
 	return {"ok":true}
 
-func ensure_session(create_guest: bool = false) -> Dictionary:
-	if access != "" and expires_at > int(Time.get_unix_time_from_system())+60:
-		return {"ok":true}
+func begin_google() -> Dictionary:
 	if auth_busy:
 		return failure("Подключение уже выполняется")
-	if refresh_token == "" and not create_guest:
-		return failure("Сначала войдите в онлайн-режим")
+	if not Engine.has_singleton("CityVoice"):
+		return failure("Для входа нужна Android-сборка")
+	var bridge = Engine.get_singleton("CityVoice")
+	bridge.takeGoogleCallback()
+	var verifier = Crypto.new().generate_random_bytes(48).hex_encode()
+	var challenge = Marshalls.raw_to_base64(verifier.sha256_buffer()).replace("+","-").replace("/","_").replace("=","")
+	var f = FileAccess.open(PENDING,FileAccess.WRITE)
+	if f == null:
+		return failure("Не удалось начать вход")
+	f.store_string(JSON.stringify({"verifier":verifier,"created":int(Time.get_unix_time_from_system())}))
+	f.close()
+	var url = BASE+"/auth/v1/authorize?provider=google&redirect_to="+REDIRECT.uri_encode()+"&code_challenge="+challenge+"&code_challenge_method=s256"
+	if OS.shell_open(url) != OK:
+		return failure("Не удалось открыть браузер")
+	return {"ok":true}
+
+func has_google_callback() -> bool:
+	return Engine.has_singleton("CityVoice") and bool(Engine.get_singleton("CityVoice").hasGoogleCallback())
+
+func finish_google() -> Dictionary:
+	if auth_busy:
+		return failure("Подключение уже выполняется")
+	if not has_google_callback():
+		return failure("Ожидается вход через Google")
+	var callback = str(Engine.get_singleton("CityVoice").takeGoogleCallback())
+	if not callback.begins_with("code:"):
+		return failure("Вход отменён или отклонён. Попробуйте снова.")
+	var f = FileAccess.open(PENDING,FileAccess.READ)
+	if f == null:
+		return failure("Начните вход заново")
+	var pending = JSON.parse_string(f.get_as_text())
+	f.close()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(PENDING))
+	if not pending is Dictionary or int(Time.get_unix_time_from_system())-int(pending.get("created",0)) > 900:
+		return failure("Время входа истекло")
+	var verifier = str(pending.get("verifier",""))
+	if verifier.length() != 96:
+		return failure("Начните вход заново")
 	auth_busy = true
-	var result: Dictionary
-	if refresh_token != "":
-		result = await call_api("/auth/v1/token?grant_type=refresh_token",{"refresh_token":refresh_token})
-	else:
-		result = await call_api("/auth/v1/signup",{"data":{}})
+	var result = await call_api("/auth/v1/token?grant_type=pkce",{"auth_code":callback.substr(5),"code_verifier":verifier})
 	if result.ok:
 		result = store_session(result.data)
 	auth_busy = false
 	return result
 
-func send_code(email: String) -> Dictionary:
-	return await call_api("/auth/v1/otp",{"email":email,"create_user":false})
-
-func verify_code(email: String, code: String) -> Dictionary:
+func ensure_session() -> Dictionary:
 	if auth_busy:
 		return failure("Подключение уже выполняется")
+	if has_google_callback():
+		return await finish_google()
+	if access != "" and user_id != "" and expires_at > int(Time.get_unix_time_from_system())+60:
+		return {"ok":true}
+	if refresh_token == "":
+		return failure("Войдите через Google")
 	auth_busy = true
-	var result = await call_api("/auth/v1/verify",{"email":email,"token":code,"type":"email"})
+	var result = await call_api("/auth/v1/token?grant_type=refresh_token",{"refresh_token":refresh_token})
 	if result.ok:
 		result = store_session(result.data)
 	auth_busy = false
