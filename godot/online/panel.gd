@@ -638,7 +638,12 @@ func join_voice():
 	if voice_joined or voice_pending or not is_instance_valid(voice_bridge) or not begin():
 		return
 	voice_pending = true
-	var response = await api.voice_token()
+	var voice_room_id = int(ROOM_IDS.get(str(membership.city_id),0)) + 10
+	if voice_room_id <= 10:
+		voice_pending = false
+		finish(api.failure("Голосовая комната города не найдена"))
+		return
+	var response = await api.voice_token(voice_room_id)
 	if not alive():
 		return
 	finish(response)
