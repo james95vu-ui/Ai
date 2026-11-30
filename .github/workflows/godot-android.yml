@@ -60,8 +60,9 @@ jobs:
           printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME/.android/debug.keystore" > ~/.config/godot/editor_settings-4.4.tres
       - name: Import original city artwork
         run: |
-          python3 -m pip install Pillow
-          python3 - <<'PY'
+          python3 -m venv /tmp/voz-assets-env
+          /tmp/voz-assets-env/bin/pip install --disable-pip-version-check fonttools==4.55.3 Pillow==11.3.0
+          /tmp/voz-assets-env/bin/python - <<'PY'
           from PIL import Image
           from pathlib import Path
           root=Path('vozrozhdenie-chr-android/app/src/main/assets')
@@ -77,6 +78,10 @@ jobs:
           PY
           cp vozrozhdenie-chr-android/app/src/main/assets/chechnya-city-map.webp godot/map.webp
           cp vozrozhdenie-chr-android/app/src/main/assets/utro-nad-gorodom.ogg godot/music.ogg
+          /tmp/voz-assets-env/bin/python godot/tools/generate_display_font.py godot/ui/fonts/vozrozhdenie_display.ttf
+          /tmp/voz-assets-env/bin/python godot/tools/prepare_portraits.py
+          /tmp/voz-assets-env/bin/python godot/tools/prepare_stage_art.py
+          /tmp/voz-assets-env/bin/python godot/tools/verify_city_graphics.py
       - name: Import and export
         run: |
           mkdir -p godot/build

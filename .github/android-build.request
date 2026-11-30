@@ -1,1 +1,1 @@
-Build the Android debug APK including the CityVoice LiveKit plugin and installed Godot Gradle template. Device-test APK only.
+Build installable Android debug APK with Godot Gradle template, CityVoice AAR and all generated graphics assets. Device-test only.
