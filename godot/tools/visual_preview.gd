@@ -8,7 +8,10 @@ static func web() -> bool:
 
 static func active() -> bool:
 	return web() or OS.has_feature("editor") or (
-		OS.is_debug_build() and "--visual-preview" in OS.get_cmdline_user_args()
+		OS.is_debug_build() and (
+			"--visual-preview" in OS.get_cmdline_user_args()
+			or not OS.get_environment("VISUAL_MODE").is_empty()
+		)
 	)
 
 func _ready() -> void:
