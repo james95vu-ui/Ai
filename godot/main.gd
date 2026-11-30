@@ -1933,20 +1933,20 @@ func cosmetics_page(group: String = "frame"):
 	title_panel.custom_minimum_size.y = 94
 	title_panel.add_theme_stylebox_override("panel",reference_frame("header_frame") if theme_index == 0 else ornate_style())
 	title_row.add_child(title_panel)
-	var title_text = display_label("Магазин\nоформления",34,GOLD)
+	var title_text = display_label("Магазин\nоформления",29,GOLD)
 	title_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_panel.add_child(title_text)
 	var wallet = PanelContainer.new()
 	wallet.name = "ShopPersonalBalance"
-	wallet.custom_minimum_size = Vector2(98,54)
+	wallet.custom_minimum_size = Vector2(112,54)
 	wallet.add_theme_stylebox_override("panel",reference_frame("header_frame") if theme_index == 0 else ornate_style())
 	title_row.add_child(wallet)
 	var wallet_row = HBoxContainer.new()
 	wallet_row.add_theme_constant_override("separation",5)
 	wallet_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	wallet.add_child(wallet_row)
-	wallet_row.add_child(label("●",20,GOLD))
-	wallet_row.add_child(label(format_number(coins),16,Color.WHITE))
+	wallet_row.add_child(label("●",16,GOLD))
+	wallet_row.add_child(label(format_number(coins),14,Color.WHITE))
 	var hero_frame = PanelContainer.new()
 	hero_frame.add_theme_stylebox_override("panel",reference_frame("header_frame") if theme_index == 0 else ornate_style())
 	hero_frame.custom_minimum_size.y = 220
