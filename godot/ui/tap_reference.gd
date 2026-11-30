@@ -115,9 +115,19 @@ func configure(host: Control):
 	dock_income = caption(Rect2(186,1064,94,27),16,"#fff8dd")
 	managers_value = caption(Rect2(330,1064,94,27),16,"#fff8dd")
 
-	var edges = [6,94,177,253,351,437,530,599]
+	# Use the exact same live navigation buttons as every other screen.
+	# This panel covers the old baked-in tab row in the reference background.
+	var nav_panel = PanelContainer.new()
+	nav_panel.add_theme_stylebox_override("panel",game.ChatArt.surface("frame") if game.theme_index == 0 else game.style(Color("#061b20f5"),22,1))
+	place(nav_panel,Rect2(6,1105,592,112))
+	var nav_row = HBoxContainer.new()
+	nav_row.add_theme_constant_override("separation",3)
+	nav_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	nav_panel.add_child(nav_row)
 	for i in range(7):
-		navigation.append(hit(Rect2(edges[i],1110,edges[i+1]-edges[i],102),game.TABS[i],game.show_screen.bind(i)))
+		var tab = game.make_navigation_button(i)
+		navigation.append(tab)
+		nav_row.add_child(tab)
 
 	build_panel = Panel.new()
 	place(build_panel,Rect2(66,247,472,115))
