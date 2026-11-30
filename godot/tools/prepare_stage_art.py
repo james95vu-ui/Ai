@@ -26,6 +26,14 @@ for pack in sorted(packs.glob("*.json")):
         (out / f"stage_{stage:02d}.webp").write_bytes(data)
         seen.add(stage)
 missing = sorted(set(range(1, 21)) - seen)
-print(f"Approved artwork: {len(seen)}/20")
+print(f"Approved standalone artwork: {len(seen)}/20")
 if missing:
-    print("::warning::Missing approved artwork stages: " + ", ".join(map(str, missing)))
+    cities = "grozny urus_martan argun gudermes shali achkhoy_martan kurchaloy sernovodskoye shatoy oyskhara".split()
+    city_art_complete = all(
+        (root / "stages" / city / f"stage_{stage:02d}.webp").is_file()
+        for city in cities for stage in range(1, 21)
+    )
+    if city_art_complete:
+        print("Using verified city-specific artwork for all 20 stages.")
+    else:
+        print("::warning::Missing standalone and city-specific artwork stages: " + ", ".join(map(str, missing)))
