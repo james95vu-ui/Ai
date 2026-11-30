@@ -628,9 +628,11 @@ func button_press_feedback(b: Button):
 	if not is_instance_valid(b) or b.disabled:
 		return
 	b.pivot_offset = b.size * 0.5
-	var tween = create_tween()
-	tween.tween_property(b,"scale",Vector2(0.965,0.965),0.055).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	if b.get_theme_stylebox("pressed") is StyleBoxEmpty:
+	var fixed_navigation_center: bool = bool(b.get_meta("fixed_navigation_center",false))
+	if not fixed_navigation_center:
+		var tween = create_tween()
+		tween.tween_property(b,"scale",Vector2(0.965,0.965),0.055).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if not fixed_navigation_center and b.get_theme_stylebox("pressed") is StyleBoxEmpty:
 		var flash = b.get_node_or_null("FeedbackOverlay") as Panel
 		if not is_instance_valid(flash):
 			flash = Panel.new()
@@ -658,6 +660,8 @@ func button_release_feedback(b: Button):
 	if not is_instance_valid(b):
 		return
 	b.pivot_offset = b.size * 0.5
+	if bool(b.get_meta("fixed_navigation_center",false)):
+		return
 	var tween = create_tween()
 	tween.tween_property(b,"scale",Vector2.ONE,0.095).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
@@ -1118,14 +1122,19 @@ func make_navigation_button(k: int) -> Button:
 	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	b.add_theme_constant_override("icon_max_width",38)
 	b.custom_minimum_size.x = 0
-	b.modulate = Color.WHITE if k == current else Color(0.82,0.85,0.82)
 	if k == 3:
-		b.custom_minimum_size = Vector2(82,96)
-		b.size_flags_stretch_ratio = 1.22
+		# Keep the medallion centered and the same size in both navigation hosts.
+		b.custom_minimum_size = Vector2(88,96)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.icon = circular_medallion()
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
-		b.add_theme_constant_override("icon_max_width",90)
+		b.add_theme_constant_override("icon_max_width",86)
+		b.modulate = Color.WHITE
+		b.set_meta("fixed_navigation_center",true)
 		b.tooltip_text = "Тапалка"
+	else:
+		b.modulate = Color.WHITE if k == current else Color(0.82,0.85,0.82)
 	return b
 
 func circular_medallion() -> Texture2D:
