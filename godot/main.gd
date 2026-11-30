@@ -2104,7 +2104,9 @@ func cosmetics_page(group: String = "frame"):
 		var equipped = equipped_cosmetics[group] == id
 		var owned = item.price == 0 or owned_cosmetics.has(id)
 		var text = "✓ Выбрано" if equipped else ("Бесплатно" if item.price == 0 else ("Применить" if owned else format_number(item.price)))
-		var action = game_button(text,"coin",equip_cosmetic.bind(id),42,16,item.price == 0 or owned)
+		var action = button(text,equip_cosmetic.bind(id),42,16)
+		if theme_index == 0:
+			ChatArt.decorate(action,"gold" if item.price == 0 or owned else "dark")
 		if item.price > 0 and not owned:
 			action.icon = load("res://ui/icons/coin.svg")
 			action.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2894,5 +2896,3 @@ func load_game():
 	vibration = bool(d.get("vibration",true))
 	effects_enabled = bool(d.get("effects_enabled",true))
 	daily_builds = int(d.get("daily_builds",0))
-	daily_reward_day = str(d.get("daily_reward_day",""))
-	check_day()
