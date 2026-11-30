@@ -606,10 +606,10 @@ func button(t: String, action: Callable, h: int = 70, sz: int = 25) -> Button:
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.add_theme_font_size_override("font_size",sz)
 	b.add_theme_color_override("font_color",ACCENTS[theme_index])
-	b.add_theme_stylebox_override("normal",style(PALETTES[theme_index]))
-	b.add_theme_stylebox_override("hover",style(PALETTES[theme_index].lightened(0.15)))
-	b.add_theme_stylebox_override("pressed",style(Color("#715321")))
-	b.add_theme_stylebox_override("disabled",style(Color("#142329"),12,1))
+	b.add_theme_constant_override("outline_size",2)
+	b.add_theme_color_override("font_outline_color",Color("#071b15"))
+	for state in ["normal","hover","pressed","disabled","focus"]:
+		b.add_theme_stylebox_override(state,StyleBoxEmpty.new())
 	b.add_theme_color_override("font_disabled_color",Color("#8b9b93"))
 	b.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
 	# A screen change can remove the pressed button from the tree.
@@ -1096,12 +1096,7 @@ func show_screen(i: int):
 				b.add_theme_stylebox_override(state,StyleBoxEmpty.new())
 			b.tooltip_text = "Тапалка"
 			b.modulate = Color.WHITE if k == i else Color(0.85,0.87,0.82)
-		elif theme_index == 0:
-			b.add_theme_stylebox_override("normal",ChatArt.surface("gold") if k == i else StyleBoxEmpty.new())
-		elif k == i:
-			b.add_theme_stylebox_override("normal",style(PALETTES[theme_index].lightened(0.15),18,2))
-		else:
-			b.add_theme_stylebox_override("normal",style(Color("#071b20"),12,0))
+
 		nav.add_child(b)
 	if i == 1:
 		preview_stage = stage
@@ -1171,11 +1166,6 @@ func game_button(title: String, icon_name: String, action: Callable, height: int
 	var b = icon_button(title,icon_name,action,height,font_size)
 	b.clip_text = true
 	b.custom_minimum_size.x = 0
-	if theme_index == 0:
-		b.add_theme_stylebox_override("normal",ChatArt.surface("gold" if featured else "dark"))
-		b.add_theme_stylebox_override("hover",ChatArt.surface("gold"))
-	else:
-		b.add_theme_stylebox_override("normal",style(PALETTES[theme_index].lightened(0.12 if featured else 0.0),18,2))
 	return b
 
 func tap_page():
@@ -1364,10 +1354,7 @@ func city_page():
 		tile.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tile.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		tile.add_theme_constant_override("icon_max_width",110)
-		if theme_index == 0:
-			ChatArt.decorate(tile,"gold" if index == preview_stage else "dark")
-		elif index == preview_stage:
-			tile.add_theme_stylebox_override("normal",style(PALETTES[theme_index].lightened(0.18),14,3))
+		ChatArt.decorate(tile,"gold" if index == preview_stage else "dark")
 		stage_row.add_child(tile)
 	var next = button("›",preview_city.bind(1),106,28)
 	next.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -1656,17 +1643,10 @@ func map_page():
 		plaque.text = n+" · Ур. "+str(city_level)
 		plaque.add_theme_font_size_override("font_size",12)
 		plaque.add_theme_color_override("font_color",Color("#fff2ce"))
-		plaque.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
-		var plaque_style = StyleBoxFlat.new()
-		plaque_style.bg_color = Color("#17120ef5")
-		plaque_style.border_color = Color("#d9ad54")
-		plaque_style.set_border_width_all(2)
-		plaque_style.set_corner_radius_all(7)
-		plaque_style.shadow_color = Color("#e8ae3840")
-		plaque_style.shadow_size = 3
-		plaque.add_theme_stylebox_override("normal",plaque_style)
-		plaque.add_theme_stylebox_override("hover",plaque_style)
-		plaque.add_theme_stylebox_override("pressed",plaque_style)
+		plaque.add_theme_constant_override("outline_size",2)
+		plaque.add_theme_color_override("font_outline_color",Color("#071b15"))
+		for state in ["normal","hover","pressed","disabled","focus"]:
+			plaque.add_theme_stylebox_override(state,StyleBoxEmpty.new())
 		plaque.clip_text = true
 		wire_button_feedback(plaque)
 		plaque.pressed.connect(map_detail.bind(n),CONNECT_DEFERRED)
@@ -1895,10 +1875,6 @@ func quests_page():
 	body.add_child(tabs)
 	for i in range(3):
 		var b = button(["Ежедневные","Еженедельные","Достижения"][i],open_quests.bind(i),62,18)
-		if theme_index == 0:
-			ChatArt.decorate(b,"gold" if i == quest_filter else "dark")
-		elif i == quest_filter:
-			b.add_theme_stylebox_override("normal",style(Color("#715321")))
 		tabs.add_child(b)
 	if quest_filter == 0:
 		task_card("Ежедневный подарок",1,1,250,daily_reward_day == day,claim_daily)
@@ -1965,10 +1941,6 @@ func ranking_page():
 
 func setting_toggle(title: String, enabled: bool, action: Callable):
 	var b = button(title+"   "+("● ВКЛ" if enabled else "○ ВЫКЛ"),action,70,23)
-	if theme_index == 0:
-		ChatArt.decorate(b,"gold" if enabled else "dark")
-	else:
-		b.add_theme_stylebox_override("normal",style(Color("#123b34") if enabled else Color("#142329"),15,1))
 	body.add_child(b)
 
 func settings_page():
@@ -1990,7 +1962,6 @@ func settings_page():
 	body.add_child(themes)
 	for i in range(3):
 		var b = button(["Изумруд","Сапфир","Медь"][i]+(" ✓" if theme_index == i else ""),change_theme.bind(i),76,21)
-		b.add_theme_stylebox_override("normal",Visual.panel(PALETTES[i],ACCENTS[i],14,2))
 		themes.add_child(b)
 	card("Язык","Русский")
 	body.add_child(button("Об игре",about_page))
