@@ -326,8 +326,12 @@ func _ready():
 				notify("Офлайн-доход: +"+format_number(startup_offline_reward))
 			save_game()
 			resumed_local_game = true
+	var has_saved_session = not online_client.refresh_token.is_empty() or online_client.has_google_callback()
 	if not resumed_local_game:
-		login_screen()
+		if has_saved_session:
+			connection_check_screen()
+		else:
+			login_screen()
 	login_timer = Timer.new()
 	login_timer.wait_time = 1.0
 	login_timer.timeout.connect(check_login_callback)
@@ -335,8 +339,12 @@ func _ready():
 	login_timer.start()
 	if resumed_local_game:
 		call_deferred("refresh_cached_session")
-	else:
+	elif has_saved_session:
 		await restore_login()
+		if not game_unlocked:
+			var auth_message = login_status.text if is_instance_valid(login_status) else "Не удалось восстановить аккаунт"
+			login_screen()
+			login_status.text = auth_message
 
 func set_account_save_paths(account_id: String):
 	SAVE_FILE = "user://player_"+account_id+".json"
@@ -374,6 +382,21 @@ func start_spacer(height: float, expand: bool = false):
 		spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(spacer)
 
+func connection_check_screen():
+	game_unlocked = false
+	clear()
+	header_panel.hide()
+	nav_shell.hide()
+	start_background()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation",12)
+	start_spacer(0,true)
+	body.add_child(texture_view("res://assets/ui/tap_medallion.png",Vector2(0,132)))
+	body.add_child(display_label("ВОЗРОЖДЕНИЕ",38,Color("#ffe1a0")))
+	login_status = label("Восстанавливаем аккаунт…",20,Color("#e4ebdf"))
+	body.add_child(login_status)
+	start_spacer(0,true)
+
 func login_screen():
 	game_unlocked = false
 	clear()
@@ -409,7 +432,7 @@ func login_screen():
 	login_button.expand_icon = true
 	login_button.add_theme_constant_override("icon_max_width",32)
 	column.add_child(login_button)
-	login_status = label("Проверяем сохранённый аккаунт…",18,Color("#d0dfd5"))
+	login_status = label("Войдите через Google, чтобы начать игру.",18,Color("#d0dfd5"))
 	column.add_child(login_status)
 	var retry = button("Повторить подключение",restore_login,48,18)
 	ChatArt.decorate(retry,"dark")
@@ -434,23 +457,26 @@ func check_login_callback():
 	if not game_unlocked and not login_busy and online_client.has_google_callback():
 		await restore_login()
 
+func set_login_ui(busy: bool, message: String):
+	if is_instance_valid(login_button):
+		login_button.disabled = busy
+	if is_instance_valid(login_status):
+		login_status.text = message
+
 func restore_login():
 	if game_unlocked or login_busy:
 		return
 	login_busy = true
-	login_button.disabled = true
-	login_status.text = "Подключаем аккаунт…"
+	set_login_ui(true,"Подключаем аккаунт…")
 	var result = await online_client.ensure_session()
 	if not result.ok:
 		login_busy = false
-		login_button.disabled = false
-		login_status.text = str(result.get("error","Не удалось войти"))
+		set_login_ui(false,str(result.get("error","Не удалось войти")))
 		return
 	var account_id = str(online_client.user_id)
 	if account_id.is_empty():
 		login_busy = false
-		login_button.disabled = false
-		login_status.text = "Не удалось определить аккаунт"
+		set_login_ui(false,"Не удалось определить аккаунт")
 		return
 	set_account_save_paths(account_id)
 	load_game()
@@ -462,15 +488,13 @@ func restore_login():
 	var membership_result = await online_client.call_rpc("city_my_progress")
 	if not membership_result.ok or not membership_result.data is Array:
 		login_busy = false
-		login_button.disabled = false
-		login_status.text = "Не удалось проверить город. Повторите подключение."
+		set_login_ui(false,"Не удалось проверить город. Повторите подключение.")
 		return
 	if not membership_result.data.is_empty():
 		var saved_city = str(membership_result.data[0].get("city_name",""))
 		if saved_city not in CITIES:
 			login_busy = false
-			login_button.disabled = false
-			login_status.text = "Неизвестный город аккаунта"
+			set_login_ui(false,"Неизвестный город аккаунта")
 			return
 		if saved_city != city:
 			archive_and_switch_city(saved_city)
@@ -487,7 +511,6 @@ func restore_login():
 	total_earned += offline_reward
 	energy = minf(capacity,energy+offline_seconds*regen)
 	header_panel.add_theme_stylebox_override("panel",ornate_style())
-	header_panel.show()
 	load_audio_settings()
 	update_music_volume()
 	sync_music()
@@ -500,7 +523,6 @@ func restore_login():
 		if offline_reward > 0:
 			notify("Офлайн-доход: +%d монет" % offline_reward)
 	save_game()
-
 
 func restore_server_name():
 	var result = await online_client.call_rpc("game_my_nickname")
