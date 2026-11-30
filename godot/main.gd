@@ -15,9 +15,11 @@ var equipped_cosmetics: Dictionary = Cosmetics.DEFAULTS.duplicate()
 const TapReference = preload("res://ui/tap_reference.gd")
 const BUILDING_TYPES = ["Жилой дом","Школа","Парк","Больница","Дорога","Мечеть","Магазин","Стадион","Мост","Деловой центр"]
 const BUILDING_PAYMENT = 100
+const MAX_SIMULTANEOUS_TAP_TOUCHES = 5
 var tap_reference: Control
 var selected_building = ""
 var building_funds: Dictionary = {}
+var active_tap_touches: Dictionary = {}
 var quick_voice: PanelContainer
 var quick_voice_city = ""
 var quick_voice_theme = -1
@@ -680,6 +682,7 @@ func card(t: String, detail: String) -> VBoxContainer:
 
 func clear():
 	page_back_action = Callable()
+	active_tap_touches.clear()
 	root.show()
 	header_panel.show()
 	if is_instance_valid(tap_reference):
@@ -2742,8 +2745,36 @@ func _process(delta):
 		refresh_clock = 0.0
 		refresh()
 
+func handle_tap_screen_touch(event: InputEventScreenTouch) -> bool:
+	if not game_unlocked or paused_at > 0 or transfer_busy or not is_instance_valid(tap_btn) or not tap_btn.is_inside_tree() or tap_btn.is_queued_for_deletion():
+		return false
+	var touch_id = event.index
+	if not event.pressed:
+		if not active_tap_touches.has(touch_id):
+			return false
+		active_tap_touches.erase(touch_id)
+		if active_tap_touches.is_empty():
+			button_release_feedback(tap_btn)
+		get_viewport().set_input_as_handled()
+		return true
+	var local_position = tap_btn.get_global_transform_with_canvas().affine_inverse() * event.position
+	if not Rect2(Vector2.ZERO,tap_btn.size).has_point(local_position):
+		return false
+	# Consume all contacts that start on the tapper so the Button cannot count
+	# a sixth finger after the five-touch gameplay limit has been reached.
+	if not active_tap_touches.has(touch_id) and active_tap_touches.size() < MAX_SIMULTANEOUS_TAP_TOUCHES:
+		active_tap_touches[touch_id] = true
+		tap_btn.set_meta("reward_origin",local_position)
+		if active_tap_touches.size() == 1:
+			button_press_feedback(tap_btn)
+		tap()
+	get_viewport().set_input_as_handled()
+	return true
+
 func _input(event):
 	if event is InputEventScreenTouch:
+		if handle_tap_screen_touch(event):
+			return
 		if event.pressed and event.position.x <= 42:
 			back_swipe_start = event.position
 		elif not event.pressed and back_swipe_start.x >= 0:
