@@ -115,6 +115,7 @@ var tap_sparks: Control
 var profile_detail_hud: Label
 var rank_filter = 0
 var nav_shell: PanelContainer
+var nav_space: Control
 var screen_fade: Tween
 var last_click_sound = -1000
 var background_pattern: TextureRect
@@ -283,9 +284,19 @@ func _ready():
 	toast.hide()
 	nav = HBoxContainer.new()
 	nav.add_theme_constant_override("separation",3)
+	nav_space = Control.new()
+	nav_space.custom_minimum_size.y = 116
+	nav_space.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(nav_space)
 	nav_shell = PanelContainer.new()
 	nav_shell.add_theme_stylebox_override("panel",NavigationArt.panel(theme_index))
-	root.add_child(nav_shell)
+	add_child(nav_shell)
+	nav_shell.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	nav_shell.offset_left = 20
+	nav_shell.offset_right = -20
+	nav_shell.offset_top = -134
+	nav_shell.offset_bottom = -18
+	nav_shell.z_index = 50
 	nav_shell.add_child(nav)
 	click_audio = AudioStreamPlayer.new()
 	add_child(click_audio)
@@ -389,7 +400,7 @@ func connection_check_screen():
 	game_unlocked = false
 	clear()
 	header_panel.hide()
-	nav_shell.hide()
+	set_navigation_visible(false)
 	start_background()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation",12)
@@ -404,7 +415,7 @@ func login_screen():
 	game_unlocked = false
 	clear()
 	header_panel.hide()
-	nav_shell.hide()
+	set_navigation_visible(false)
 	start_background()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation",10)
@@ -520,7 +531,7 @@ func restore_login():
 	if city == "" or not Characters.valid(avatar_id):
 		onboard()
 	else:
-		nav_shell.show()
+		set_navigation_visible(true)
 		show_screen(3)
 		refresh_server_city()
 		if offline_reward > 0:
@@ -728,7 +739,7 @@ func render_wizard():
 	city_art.texture = load("res://assets/ui/city_panorama.png")
 	shade_layer.color = Color(0.01,0.07,0.05,0.78)
 	header_panel.hide()
-	nav_shell.hide()
+	set_navigation_visible(false)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation",12)
 	var logo_path = "res://ui/launcher_approved.png" if ResourceLoader.exists("res://ui/launcher_approved.png") else "res://ui/tap_medallion.svg"
@@ -864,7 +875,7 @@ func wizard_continue():
 			profile_avatar.texture = Characters.texture(avatar_id,str(online_client.user_id))
 			save_game()
 			header_panel.show()
-			nav_shell.show()
+			set_navigation_visible(true)
 			show_screen(3)
 			refresh_server_city()
 			return
@@ -1064,6 +1075,11 @@ func save_avatar_from_profile():
 	if is_instance_valid(origin) and origin.is_inside_tree() and not origin.is_queued_for_deletion():
 		profile_page()
 	notify("Аватар сохранён")
+
+func set_navigation_visible(value: bool):
+	nav_shell.visible = value
+	if is_instance_valid(nav_space):
+		nav_space.visible = value
 
 func city_server_id(n: String) -> String:
 	return str(CITY_IDS.get(n,""))
