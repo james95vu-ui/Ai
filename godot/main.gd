@@ -1945,7 +1945,12 @@ func cosmetics_page(group: String = "frame"):
 	wallet_row.add_theme_constant_override("separation",5)
 	wallet_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	wallet.add_child(wallet_row)
-	wallet_row.add_child(label("●",16,GOLD))
+	var wallet_coin = TextureRect.new()
+	wallet_coin.texture = load("res://ui/icons/coin.svg")
+	wallet_coin.custom_minimum_size = Vector2(20,20)
+	wallet_coin.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	wallet_coin.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	wallet_row.add_child(wallet_coin)
 	var balance_amount = label(format_number(coins),14,Color.WHITE)
 	balance_amount.autowrap_mode = TextServer.AUTOWRAP_OFF
 	balance_amount.custom_minimum_size.x = 96
