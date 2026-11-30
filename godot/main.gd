@@ -1701,6 +1701,10 @@ func map_detail(n: String):
 	var back_to_map = button("‹  НАЗАД К КАРТЕ",show_screen.bind(0),48,16)
 	back_to_map.name = "CityDetailBack"
 	body.add_child(back_to_map)
+	if VisualPreview.active():
+		title.text = "ПРЕДПРОСМОТР ЭТАПА %d / 20" % level
+		stats_status.text = "ТЕСТОВЫЙ ЭКРАН  •  ДАННЫЕ СЕРВЕРА ОТКЛЮЧЕНЫ"
+		return
 	var result = await online_client.call_rpc("city_leaderboard",{},false)
 	if not is_instance_valid(art) or not art.is_inside_tree() or serial != map_request_serial:
 		return
