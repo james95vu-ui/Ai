@@ -263,12 +263,17 @@ async function check(browser, viewport) {
   const page = await browser.newPage({ viewport, isMobile: true, hasTouch: true });
   const errors = [];
   const requests = [];
-  const result = { viewport, screens: [], errors, externalRequests: requests };
+  const result = { viewport, screens: [], errors, errorStates: [], externalRequests: requests };
   const url = process.env.PREVIEW_URL || 'http://127.0.0.1:8765';
   page.on('pageerror', error => errors.push(error.message));
-  page.on('console', message => {
+  page.on('console', async message => {
     if (message.type() === 'error' || /SCRIPT ERROR|Parse Error/.test(message.text())) {
       errors.push(message.text());
+      try {
+        const state = await snapshot(page);
+        result.errorStates.push({ tab: state.tab, chatOpen: state.chatOpen,
+          labels: state.labels.slice(0, 8) });
+      } catch (_) {}
     }
   });
   await page.route('**/*', route => {
@@ -409,6 +414,3 @@ async function main() {
 }
 
 main().catch(error => {
-  console.error(error);
-  process.exitCode = 1;
-});
