@@ -309,7 +309,17 @@ async function check(browser, viewport) {
         const detailPath = join(output, prefix + '-city-detail.png');
         result.screens.push({ tab: 'city detail', path: detailPath,
           sampledColors: await capture(page, detailPath) });
-        await click(page, detail.cityDetailBack, 'Назад к карте');
+        let detailBack = detail.cityDetailBack;
+        if (detailBack.y + detailBack.height > 0.93) {
+          await page.mouse.move(180, 500);
+          await page.mouse.wheel(0, 1500);
+          await page.waitForFunction(() => {
+            const rect = window.vozPreviewSnapshot().cityDetailBack;
+            return rect.y + rect.height <= 0.93;
+          }, null, { timeout: 8000 });
+          detailBack = (await snapshot(page)).cityDetailBack;
+        }
+        await click(page, detailBack, 'Назад к карте');
         await waitFor(page, state => state.activeMapCity?.width > 0);
       }
     }
