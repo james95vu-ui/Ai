@@ -1554,14 +1554,14 @@ func map_page():
 		plaque.add_theme_stylebox_override("hover",plaque_style)
 		plaque.add_theme_stylebox_override("pressed",plaque_style)
 		plaque.clip_text = true
-		plaque.pressed.connect(map_detail.bind(n))
+		plaque.pressed.connect(map_detail.bind(n),CONNECT_DEFERRED)
 		marker.add_child(plaque)
 		plaque.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		plaque.anchor_top = 0.68
 		plaque.z_index = 2
 		var hit = Button.new()
 		hit.flat = true
-		hit.pressed.connect(map_detail.bind(n))
+		hit.pressed.connect(map_detail.bind(n),CONNECT_DEFERRED)
 		marker.add_child(hit)
 		hit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		hit.anchor_bottom = 0.68
