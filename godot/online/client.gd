@@ -27,7 +27,7 @@ func _ready():
 		if local_dir:
 			var saved_accounts: Array[String] = []
 			for filename in local_dir.get_files():
-				if not filename.begins_with("player_") or not filename.ends_with(".json"):
+				if not filename.begins_with("player_") or not filename.ends_with(".json") or filename.ends_with(".backup.json") or filename.ends_with(".tmp.json"):
 					continue
 				var candidate_id = filename.substr(7,filename.length()-12)
 				if candidate_id.length() != 36 or not candidate_id.is_valid_filename():
@@ -35,7 +35,9 @@ func _ready():
 				var save = FileAccess.open("user://"+filename,FileAccess.READ)
 				if save == null:
 					continue
-				var saved_data = JSON.parse_string(save.get_as_text())
+				var saved_text = save.get_as_text()
+				save.close()
+				var saved_data = JSON.parse_string(saved_text)
 				if saved_data is Dictionary and not str(saved_data.get("city","")).is_empty() and not str(saved_data.get("avatar_id","")).is_empty():
 					saved_accounts.append(candidate_id)
 			if saved_accounts.size() == 1:
