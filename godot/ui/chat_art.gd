@@ -38,14 +38,13 @@ static func surface(kind: String) -> StyleBoxTexture:
 	return box
 
 static func decorate(button: Button, kind: String = "dark"):
-	button.add_theme_stylebox_override("normal",surface(kind))
-	button.add_theme_stylebox_override("hover",surface("gold" if kind != "red" else "red"))
-	button.add_theme_stylebox_override("pressed",surface("frame"))
-	button.add_theme_stylebox_override("disabled",surface("disabled"))
+	# Keep button labels and icons directly over the game UI without text backplates.
+	for state in ["normal","hover","pressed","disabled","focus"]:
+		button.add_theme_stylebox_override(state,StyleBoxEmpty.new())
 	button.add_theme_color_override("font_color",Color("#fff5dd"))
 	button.add_theme_color_override("font_hover_color",Color("#fff8e4"))
 	button.add_theme_color_override("font_pressed_color",Color("#eac477"))
-	button.add_theme_color_override("font_disabled_color",Color("#80928b"))
+	button.add_theme_color_override("font_disabled_color",Color("#a0aaa3"))
 	button.add_theme_constant_override("outline_size",2)
 	button.add_theme_color_override("font_outline_color",Color("#071b15"))
 
