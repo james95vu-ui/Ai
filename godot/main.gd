@@ -1703,7 +1703,7 @@ func map_detail(n: String):
 	body.add_child(back_to_map)
 	if effects_enabled:
 		art.modulate.a = 0.0
-		create_tween().tween_property(art,"modulate:a",1.0,0.25)
+		art.create_tween().tween_property(art,"modulate:a",1.0,0.25)
 	while is_instance_valid(art) and art.is_inside_tree() and serial == map_request_serial:
 		var result = await online_client.call_rpc("city_leaderboard",{},false)
 		if not is_instance_valid(art) or not art.is_inside_tree() or serial != map_request_serial:
