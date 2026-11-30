@@ -1,4 +1,4 @@
-name: Godot Android prototype
+name: Godot Android package
 on:
   workflow_dispatch:
   push:
@@ -23,7 +23,7 @@ jobs:
           java-version: '17'
       - name: Install Godot and templates
         run: |
-          V=4.4.1
+          V=4.7.2
           curl -fL "https://github.com/godotengine/godot/releases/download/$V-stable/Godot_v$V-stable_linux.x86_64.zip" -o /tmp/godot.zip
           unzip -q /tmp/godot.zip -d /tmp/godot
           sudo install /tmp/godot/Godot_v$V-stable_linux.x86_64 /usr/local/bin/godot
@@ -33,7 +33,7 @@ jobs:
           mv /tmp/godot-templates/templates ~/.local/share/godot/export_templates/$V.stable
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.1'
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
@@ -47,7 +47,7 @@ jobs:
       - name: Verify Android SDK
         run: |
           command -v sdkmanager
-          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          test -x "$ANDROID_HOME/build-tools/35.0.1/apksigner"
           test -x "$ANDROID_HOME/platform-tools/adb"
       - uses: actions/cache@v4
         with:
@@ -57,7 +57,7 @@ jobs:
         run: |
           mkdir -p ~/.config/godot ~/.android
           if [ ! -f ~/.android/debug.keystore ]; then keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"; fi
-          printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME/.android/debug.keystore" > ~/.config/godot/editor_settings-4.4.tres
+          printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME/.android/debug.keystore" > ~/.config/godot/editor_settings-4.7.tres
       - name: Import original city artwork
         run: |
           python3 -m venv /tmp/voz-assets-env
@@ -89,8 +89,8 @@ jobs:
           "$ANDROID_HOME/platform-tools/adb" start-server
           godot --headless --path godot --editor --import
           mkdir -p godot/android/build
-          unzip -oq "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_source.zip" -d godot/android/build
-          printf '4.4.1.stable\n' > godot/android/.build_version
+          unzip -oq "$HOME/.local/share/godot/export_templates/4.7.2.stable/android_source.zip" -d godot/android/build
+          printf '4.7.2.stable\n' > godot/android/.build_version
           touch godot/android/build/.gdignore
           test -f godot/android/build/build.gradle
           set -o pipefail
@@ -101,17 +101,17 @@ jobs:
           export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
           export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
           export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
-          test -s "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk"
-          test -s "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_release.apk"
+          test -s "$HOME/.local/share/godot/export_templates/4.7.2.stable/android_debug.apk"
+          test -s "$HOME/.local/share/godot/export_templates/4.7.2.stable/android_release.apk"
           sed -i "s|^keystore/debug=.*|keystore/debug=\"$HOME/.android/debug.keystore\"|" godot/export_presets.cfg
           "$ANDROID_HOME/platform-tools/adb" start-server
-          godot --headless --verbose --path godot --export-debug Android "$PWD/godot/build/vozrozhdenie-godot.apk"
-          test -s godot/build/vozrozhdenie-godot.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify godot/build/vozrozhdenie-godot.apk
+          godot --headless --verbose --path godot --export-debug Android "$PWD/godot/build/vozrozhdenie-android.apk"
+          test -s godot/build/vozrozhdenie-android.apk
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify godot/build/vozrozhdenie-android.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: vozrozhdenie-godot-test
-          path: godot/build/vozrozhdenie-godot.apk
+          name: vozrozhdenie-godot-android
+          path: godot/build/vozrozhdenie-android.apk
           retention-days: 90
           if-no-files-found: error
 
@@ -126,7 +126,7 @@ jobs:
           import json, os, urllib.request
           base = "https://api.github.com/repos/" + os.environ["GH_REPO"]
           current = int(os.environ["CURRENT_RUN"])
-          name = "vozrozhdenie-godot-test"
+          name = "vozrozhdenie-godot-android"
           headers = {"Authorization": "Bearer " + os.environ["GH_TOKEN"],
                      "Accept": "application/vnd.github+json"}
           def request(path, method="GET"):
