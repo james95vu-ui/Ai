@@ -1919,31 +1919,73 @@ func cosmetic_portrait(diameter: int, frame_id: String = "") -> Control:
 
 func cosmetics_page(group: String = "frame"):
 	clear()
-	card("Магазин оформления","Личные монеты: "+format_number(coins))
-	var tabs = HFlowContainer.new()
-	tabs.add_theme_constant_override("h_separation",6)
-	tabs.add_theme_constant_override("v_separation",6)
+	var title_row = HBoxContainer.new()
+	title_row.add_theme_constant_override("separation",8)
+	body.add_child(title_row)
+	var back = button("‹",profile_page,56,30)
+	back.custom_minimum_size.x = 48
+	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	back.tooltip_text = "Вернуться в профиль"
+	ChatArt.decorate(back,"dark")
+	title_row.add_child(back)
+	var title_panel = PanelContainer.new()
+	title_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_panel.custom_minimum_size.y = 94
+	title_panel.add_theme_stylebox_override("panel",reference_frame("header_frame") if theme_index == 0 else ornate_style())
+	title_row.add_child(title_panel)
+	var title_text = display_label("Магазин\nоформления",42,GOLD)
+	title_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_panel.add_child(title_text)
+	var hero_frame = PanelContainer.new()
+	hero_frame.add_theme_stylebox_override("panel",reference_frame("header_frame") if theme_index == 0 else ornate_style())
+	hero_frame.custom_minimum_size.y = 220
+	body.add_child(hero_frame)
+	var hero = TextureRect.new()
+	hero_frame.add_child(hero)
+	hero.texture = load("res://assets/ui/shop_city_strip.webp")
+	hero.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hero.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	hero.custom_minimum_size.y = 205
+	hero.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hero.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tabs = HBoxContainer.new()
+	tabs.add_theme_constant_override("separation",5)
 	body.add_child(tabs)
 	for key in Cosmetics.GROUPS:
-		var tab = game_button(Cosmetics.GROUPS[key],"chat" if key in ["chat","chat_bg"] else "gift",cosmetics_page.bind(key),58,18,key == group)
+		var primary_selected = key == group or (key == "tap" and group in ["chat","chat_bg"])
+		var icon = "crown" if key == "frame" else ("sparkles" if key == "tap" else "idcard")
+		var tab = game_button(Cosmetics.GROUPS[key],"gift",cosmetics_page.bind(key),64,18,primary_selected)
+		ChatArt.button_icon(tab,ChatArt.icon(icon),27)
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.name = "CosmeticGroup_"+key
 		tabs.add_child(tab)
+	if group in ["tap","chat","chat_bg"]:
+		var effect_tabs = HBoxContainer.new()
+		effect_tabs.add_theme_constant_override("separation",5)
+		body.add_child(effect_tabs)
+		for key in Cosmetics.EFFECT_GROUPS:
+			var tab = game_button(Cosmetics.EFFECT_GROUPS[key],"gift",cosmetics_page.bind(key),48,15,key == group)
+			ChatArt.button_icon(tab,ChatArt.icon("sparkles" if key == "tap" else "chat"),18)
+			tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			tab.name = "CosmeticSubgroup_"+key
+			effect_tabs.add_child(tab)
 	for id in Cosmetics.ITEMS:
 		var item: Dictionary = Cosmetics.ITEMS[id]
 		if item.group != group:
 			continue
 		var shell = PanelContainer.new()
-		shell.add_theme_stylebox_override("panel",ChatArt.surface("bubble"))
+		shell.add_theme_stylebox_override("panel",reference_frame("header_frame") if theme_index == 0 else ornate_style())
+		shell.custom_minimum_size.y = 190
 		body.add_child(shell)
 		var row = HBoxContainer.new()
-		row.add_theme_constant_override("separation",12)
+		row.add_theme_constant_override("separation",10)
 		shell.add_child(row)
 		if group == "frame":
-			row.add_child(cosmetic_portrait(94,id))
+			row.add_child(cosmetic_portrait(156,id))
 		elif group == "tap":
 			var effect = TapSparks.new()
 			effect.variant = id
-			effect.custom_minimum_size = Vector2(94,94)
+			effect.custom_minimum_size = Vector2(100,100)
 			row.add_child(effect)
 			if effects_enabled:
 				effect.burst(false)
@@ -1960,7 +2002,8 @@ func cosmetics_page(group: String = "frame"):
 		var content = VBoxContainer.new()
 		content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(content)
-		var title = label(item.title,25)
+		var title = label(item.title,28)
+		title.add_theme_font_size_override("font_size",28)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		content.add_child(title)
 		var detail = label(item.detail,19,GOLD)
@@ -1979,14 +2022,19 @@ func cosmetics_page(group: String = "frame"):
 				ChatStyles.apply(bubble,example,id,effects_enabled)
 		var equipped = equipped_cosmetics[group] == id
 		var owned = item.price == 0 or owned_cosmetics.has(id)
-		var text = "Выбрано" if equipped else ("Применить" if owned else "Купить • %s монет" % format_number(item.price))
+		var text = "✓ Выбрано" if equipped else ("Бесплатно" if item.price == 0 else ("Применить" if owned else format_number(item.price)))
 		var action = button(text,equip_cosmetic.bind(id),50,20)
+		if item.price > 0 and not owned:
+			action.icon = load("res://ui/icons/coin.svg")
+			action.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			action.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+			action.expand_icon = true
+			action.add_theme_constant_override("icon_max_width",23)
 		action.name = "Cosmetic_"+id
 		action.disabled = equipped or (not owned and coins < item.price)
 		if theme_index == 0:
 			ChatArt.decorate(action,"gold" if not action.disabled else "dark")
 		content.add_child(action)
-	body.add_child(button("Назад",profile_page))
 
 func equip_cosmetic(id: String):
 	if not game_unlocked or transfer_busy or not Cosmetics.ITEMS.has(id):

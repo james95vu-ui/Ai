@@ -64,7 +64,10 @@ static func icon(kind: String) -> Texture2D:
 		"leave":'<path d="M26 7H8v34h18M18 24h25M33 14l10 10-10 10"/>',
 		"send":'<path fill="#f3d37e" stroke="none" d="M3 19 45 4 35 44 22 31 16 40 14 26Z"/><path d="m14 26 31-22-23 27" stroke="#89622f" stroke-width="2"/>',
 		"people":'<circle cx="18" cy="15" r="7"/><path d="M4 39v-7c0-6 6-10 14-10s14 4 14 10v7Z"/><path d="M33 9c9 0 9 13 0 13M34 25c7 0 11 5 11 10v4h-8"/>',
-		"rooms":'<path d="M5 10h38v10H5zM5 28h38v10H5zM11 15h1m-1 18h1"/>'
+		"rooms":'<path d="M5 10h38v10H5zM5 28h38v10H5zM11 15h1m-1 18h1"/>',
+		"crown":'<path d="m5 15 9 8 10-15 10 15 9-8-5 25H10Z M13 35h22"/>',
+		"sparkles":'<path d="m24 4 3.5 12.5L40 20l-12.5 3.5L24 36l-3.5-12.5L8 20l12.5-3.5Z M39 32l1.5 5L45 38.5 40.5 40 39 45l-1.5-5-4.5-1.5 4.5-1.5Z"/>',
+		"idcard":'<rect x="5" y="9" width="38" height="30" rx="4"/><circle cx="16" cy="20" r="5"/><path d="M8 33c1-5 4-7 8-7s7 2 8 7M28 18h10M28 24h10M28 30h7"/>'
 	}
 	var shape = str(shapes.get(kind,shapes["rooms"]))
 	var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><g fill="none" stroke="#e9c66e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">'+shape+'</g></svg>'

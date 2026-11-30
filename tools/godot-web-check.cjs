@@ -12,13 +12,17 @@ async function snapshot(page) {
 }
 
 async function waitFor(page, predicate) {
-  await page.waitForFunction(
-    source => Function('state', 'return (' + source + ')(state)')(
-      window.vozPreviewSnapshot()
-    ),
-    predicate.toString(),
-    { timeout: 8000 },
-  );
+  try {
+    await page.waitForFunction(
+      source => Function('state', 'return (' + source + ')(state)')(
+        window.vozPreviewSnapshot()
+      ),
+      predicate.toString(),
+      { timeout: 8000 },
+    );
+  } catch (error) {
+    throw new Error('Timed out waiting for preview state: ' + predicate.toString());
+  }
 }
 
 async function click(page, rect, name) {
@@ -46,7 +50,8 @@ async function openCityChat(page) {
 }
 
 async function expectHeading(page, heading) {
-  await page.waitForFunction(text => window.vozPreviewSnapshot().labels.includes(text),
+  await page.waitForFunction(text => window.vozPreviewSnapshot().labels.some(value =>
+    String(value).replace(/\s+/g, ' ').trim() === text),
     heading, { timeout: 8000 });
 }
 
@@ -147,7 +152,9 @@ async function checkChatStyles(page, result, prefix) {
   await waitFor(page, state => state.storeButtons.CosmeticsShop?.width > 0);
   await click(page, (await snapshot(page)).storeButtons.CosmeticsShop, 'Магазин оформления');
   await expectHeading(page, 'Магазин оформления');
-  await click(page, (await snapshot(page)).storeButtons.CosmeticGroup_chat, 'Чат');
+  await click(page, (await snapshot(page)).storeButtons.CosmeticGroup_tap, 'Эффекты магазина');
+  await waitFor(page, state => state.storeButtons.CosmeticSubgroup_chat?.width > 0);
+  await click(page, (await snapshot(page)).storeButtons.CosmeticSubgroup_chat, 'Текст чата');
   await waitFor(page, state => state.storeButtons.Cosmetic_chat_gold?.width > 0);
   const before = await snapshot(page);
   assert.equal(before.cosmetics.chat, 'chat_plain');
@@ -165,7 +172,7 @@ async function checkChatStyles(page, result, prefix) {
   await click(page, (await snapshot(page)).storeButtons.Cosmetic_chat_gold, 'Применить «Золотую нить»');
   await waitFor(page, state => state.cosmetics.chat === 'chat_gold');
   assert.equal((await snapshot(page)).coins, purchased.coins, 'Re-equipping a chat style charged twice');
-  await click(page, (await snapshot(page)).storeButtons.CosmeticGroup_chat_bg, 'Фоны чата');
+  await click(page, (await snapshot(page)).storeButtons.CosmeticSubgroup_chat_bg, 'Фоны чата');
   await waitFor(page, state => state.storeButtons.Cosmetic_chat_bg_sunset?.width > 0);
   const backgroundBefore = await snapshot(page);
   assert.equal(backgroundBefore.cosmetics.chat_bg, 'chat_bg_plain');
@@ -185,7 +192,7 @@ async function checkChatStyles(page, result, prefix) {
   const backgroundShop = join(output, prefix + '-chat-background-shop.png');
   result.screens.push({ tab: 'chat backgrounds shop', path: backgroundShop,
     sampledColors: await capture(page, backgroundShop) });
-  await click(page, (await snapshot(page)).storeButtons.CosmeticGroup_chat, 'Вернуться к эффектам текста');
+  await click(page, (await snapshot(page)).storeButtons.CosmeticSubgroup_chat, 'Вернуться к эффектам текста');
   await waitFor(page, state => state.storeButtons.Cosmetic_chat_gold?.width > 0);
   const shop = join(output, prefix + '-chat-shop.png');
   result.screens.push({ tab: 'chat shop', path: shop, sampledColors: await capture(page, shop) });

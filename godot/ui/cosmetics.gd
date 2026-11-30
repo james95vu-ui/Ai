@@ -3,7 +3,8 @@ extends RefCounted
 const FRAME = preload("res://assets/ui/avatar_frame.webp")
 const FRAME_SHADER = preload("res://ui/cosmetic_frame.gdshader")
 const DEFAULTS = {"frame":"emerald","tap":"classic","name":"plain","chat":"chat_plain","chat_bg":"chat_bg_plain"}
-const GROUPS = {"frame":"Рамки","tap":"Эффекты","name":"Имя","chat":"Текст чата","chat_bg":"Фон чата"}
+const GROUPS = {"frame":"Рамки","tap":"Эффекты","name":"Имя"}
+const EFFECT_GROUPS = {"tap":"Нажатие","chat":"Текст чата","chat_bg":"Фон чата"}
 const ITEMS = {
 	"emerald":{"group":"frame","title":"Изумрудная рамка","detail":"Золото и изумрудная эмаль","price":0,"color":Color("#efd185")},
 	"ruby":{"group":"frame","title":"Рубиновое сияние","detail":"Тёплый свет и бегущий блик","price":2500,"color":Color("#ff919a")},
