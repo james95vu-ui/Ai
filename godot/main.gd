@@ -2072,9 +2072,10 @@ func cosmetics_page(group: String = "frame"):
 				effect.burst(false)
 				var timer = Timer.new()
 				timer.wait_time = 1.15
-				timer.autostart = true
 				timer.timeout.connect(effect.burst.bind(false))
 				effect.add_child(timer)
+				if timer.is_inside_tree():
+					timer.start()
 		elif group == "name":
 			var sample = label("Аа",33,item.color)
 			sample.custom_minimum_size.x = 70
@@ -2895,4 +2896,3 @@ func load_game():
 	weekly_claimed = bool(d.get("weekly_claimed",false))
 	vibration = bool(d.get("vibration",true))
 	effects_enabled = bool(d.get("effects_enabled",true))
-	daily_builds = int(d.get("daily_builds",0))
