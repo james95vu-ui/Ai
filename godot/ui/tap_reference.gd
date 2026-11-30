@@ -118,7 +118,7 @@ func configure(host: Control):
 	# Use the exact same live navigation buttons as every other screen.
 	# This panel covers the old baked-in tab row in the reference background.
 	var nav_panel = PanelContainer.new()
-	nav_panel.add_theme_stylebox_override("panel",game.ChatArt.surface("frame") if game.theme_index == 0 else game.style(Color("#061b20f5"),22,1))
+	nav_panel.add_theme_stylebox_override("panel",game.NavigationArt.panel(game.theme_index))
 	place(nav_panel,Rect2(6,1105,592,112))
 	var nav_row = HBoxContainer.new()
 	nav_row.add_theme_constant_override("separation",3)
