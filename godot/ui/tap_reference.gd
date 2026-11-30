@@ -1,11 +1,10 @@
 extends Control
 
 const ART = preload("res://assets/ui/tap_clean_background.webp")
-const UI_ART = preload("res://assets/ui/tap_ui_overlay.webp")
 const COSMETICS = preload("res://ui/cosmetics.gd")
 const TAP_SPARKS = preload("res://ui/tap_sparks.gd")
 const ART_SIZE = Vector2(604,1223)
-static var cleaned_ui_texture: Texture2D
+static var medallion_texture: Texture2D
 
 var game
 var artwork: Control
@@ -48,11 +47,7 @@ func configure(host: Control):
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_SCALE
 	place(image, Rect2(Vector2.ZERO, ART_SIZE))
-	var interface_art = TextureRect.new()
-	interface_art.texture = cleaned_ui_art()
-	interface_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	interface_art.stretch_mode = TextureRect.STRETCH_SCALE
-	place(interface_art,Rect2(Vector2.ZERO,ART_SIZE))
+	draw_static_ui()
 	for tab in game.nav.get_children():
 		if tab is Button:
 			navigation.append(tab)
@@ -140,32 +135,105 @@ func configure(host: Control):
 	notice = caption(Rect2(63,1095,477,25),18,"#ffe9a2")
 	update_values()
 
-static func cleaned_ui_art() -> Texture2D:
-	if cleaned_ui_texture != null:
-		return cleaned_ui_texture
-	var image := UI_ART.get_image()
-	if image == null:
-		return UI_ART
-	image.convert(Image.FORMAT_RGBA8)
-	# Remove empty label plates from the UI layer so live values sit directly
-	# on the existing medallion and upgrade button artwork.
-	blend_out_text_patch(image,Rect2i(206,692,190,60))
-	blend_out_text_patch(image,Rect2i(165,926,112,36))
-	blend_out_text_patch(image,Rect2i(448,922,96,39))
-	cleaned_ui_texture = ImageTexture.create_from_image(image)
-	return cleaned_ui_texture
+func draw_static_ui():
+	surface(Rect2(8,0,305,98),Color("#071a15"),19,2)
+	surface(Rect2(317,2,194,41),Color("#061611"),20,2)
+	surface(Rect2(317,46,194,41),Color("#061611"),20,2)
+	surface(Rect2(518,1,79,79),Color("#071a15"),38,2)
+	icon_at("coin",Rect2(325,8,28,28))
+	icon_at("tasks",Rect2(326,51,27,27))
+	icon_at("calendar",Rect2(536,15,42,42))
 
-static func blend_out_text_patch(image: Image, rect: Rect2i) -> void:
-	var left: int = maxi(1,rect.position.x)
-	var top: int = maxi(1,rect.position.y)
-	var right: int = mini(image.get_width()-1,rect.position.x+rect.size.x)
-	var bottom: int = mini(image.get_height()-1,rect.position.y+rect.size.y)
-	for y in range(top,bottom):
-		var left_color: Color = image.get_pixel(left-1,y)
-		var right_color: Color = image.get_pixel(right,y)
-		for x in range(left,right):
-			var blend: float = float(x-left+1)/float(right-left+1)
-			image.set_pixel(x,y,left_color.lerp(right_color,blend))
+	framed_surface(Rect2(56,110,500,133),"header_frame")
+	icon_at("city",Rect2(77,139,92,76))
+	surface(Rect2(461,450,136,107),Color("#071a15"),18,2)
+	icon_at("energy",Rect2(476,458,34,37))
+	visual_label("Энергия",Rect2(510,458,78,27),15,"#fff2c8")
+	surface(Rect2(529,517,51,34),Color("#08752e"),11,2)
+	visual_label("+",Rect2(529,515,51,34),28,"#ffffff")
+
+	for spec in [
+		[Rect2(12,451,100,110),"gift","Задания"],
+		[Rect2(14,565,100,101),"trophy","Достижения"],
+		[Rect2(13,676,102,102),"calendar","События"],
+		[Rect2(496,563,101,102),"energy","Улучшения"],
+		[Rect2(496,676,101,103),"person","Менеджеры"]
+	]:
+		tile(spec[0],spec[1],spec[2])
+	texture_at(medallion(),Rect2(126,488,352,337))
+	surface(Rect2(148,818,310,53),Color("#061610"),26,2)
+	icon_at("coin",Rect2(160,827,31,31))
+	visual_label("Доход в сек:",Rect2(193,824,136,37),18,"#fff0c1",HORIZONTAL_ALIGNMENT_LEFT)
+	framed_surface(Rect2(42,879,521,98),"green_panel")
+	icon_at("tasks",Rect2(75,894,61,60))
+	visual_label("Улучшить нажатие",Rect2(156,884,310,39),22,"#fff5d8",HORIZONTAL_ALIGNMENT_LEFT)
+	surface(Rect2(22,989,135,105),Color("#071a15"),16,2)
+	surface(Rect2(164,989,136,105),Color("#071a15"),16,2)
+	surface(Rect2(306,989,140,105),Color("#071a15"),16,2)
+	surface(Rect2(450,989,135,105),Color("#071a15"),16,2)
+	icon_at("energy",Rect2(64,997,49,43))
+	icon_at("coin",Rect2(205,997,52,43))
+	icon_at("person",Rect2(347,997,54,43))
+	icon_at("boost",Rect2(492,997,51,43))
+	visual_label("Энергия",Rect2(28,1036,123,27),14,"#fff0c1")
+	visual_label("Доход",Rect2(171,1036,123,27),14,"#fff0c1")
+	visual_label("Менеджеры",Rect2(311,1036,130,27),14,"#fff0c1")
+	visual_label("Бусты",Rect2(456,1036,123,27),14,"#fff0c1")
+
+func surface(rect: Rect2, color: Color, radius: int = 15, border: int = 2) -> Panel:
+	var panel := Panel.new()
+	panel.add_theme_stylebox_override("panel",game.style(color,radius,border))
+	place(panel,rect)
+	return panel
+
+func framed_surface(rect: Rect2, asset: String) -> Panel:
+	var panel := Panel.new()
+	panel.add_theme_stylebox_override("panel",game.reference_frame(asset))
+	place(panel,rect)
+	return panel
+
+func texture_at(texture: Texture2D, rect: Rect2) -> TextureRect:
+	var view := TextureRect.new()
+	view.texture = texture
+	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	place(view,rect)
+	return view
+
+func icon_at(icon_name: String, rect: Rect2):
+	var view := game.texture_view("res://ui/icons/%s.svg" % icon_name,Vector2.ZERO)
+	place(view,rect)
+	return view
+
+func visual_label(value: String, rect: Rect2, font_size: int, color: String, align: int = HORIZONTAL_ALIGNMENT_CENTER) -> Label:
+	var text := game.label(value,font_size,Color(color))
+	text.autowrap_mode = TextServer.AUTOWRAP_OFF
+	text.clip_text = true
+	text.horizontal_alignment = align
+	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	place(text,rect)
+	return text
+
+func tile(rect: Rect2, icon_name: String, title: String):
+	surface(rect,Color("#071a15"),17,2)
+	icon_at(icon_name,Rect2(rect.position.x+25,rect.position.y+10,rect.size.x-50,53))
+	visual_label(title,Rect2(rect.position.x+4,rect.position.y+65,rect.size.x-8,30),13,"#fff0c1")
+
+func medallion() -> Texture2D:
+	if medallion_texture != null:
+		return medallion_texture
+	var source := load("res://assets/ui/tap_medallion_glow.png") as Texture2D
+	var image := source.get_image()
+	image.convert(Image.FORMAT_RGBA8)
+	var center := Vector2(image.get_width(),image.get_height())*0.5
+	var radius := minf(center.x,center.y)*0.995
+	for y in range(image.get_height()):
+		for x in range(image.get_width()):
+			var pixel := image.get_pixel(x,y)
+			pixel.a *= clampf((radius-Vector2(x,y).distance_to(center))/2.0,0.0,1.0)
+			image.set_pixel(x,y,pixel)
+	medallion_texture = ImageTexture.create_from_image(image)
+	return medallion_texture
 
 func resize_scene():
 	artwork.scale = size / ART_SIZE
