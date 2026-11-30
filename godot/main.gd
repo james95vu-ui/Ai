@@ -1701,39 +1701,37 @@ func map_detail(n: String):
 	var back_to_map = button("‹  НАЗАД К КАРТЕ",show_screen.bind(0),48,16)
 	back_to_map.name = "CityDetailBack"
 	body.add_child(back_to_map)
-	while is_instance_valid(art) and art.is_inside_tree() and serial == map_request_serial:
-		var result = await online_client.call_rpc("city_leaderboard",{},false)
-		if not is_instance_valid(art) or not art.is_inside_tree() or serial != map_request_serial:
-			return
-		if result.ok and result.data is Array:
-			entry = {}
-			var rank = 0
-			for row in result.data:
-				rank += 1
-				var cached_row: Dictionary = row.duplicate()
-				cached_row["rank"] = rank
-				map_city_rows[str(row.city_name)] = cached_row
-				if str(row.city_name) == city:
-					server_city_level = clampi(int(cached_row.get("city_level",1)),1,20)
-					server_city_points = int(cached_row.get("total_contribution",0))
-				if str(row.city_name) == n:
-					entry = cached_row
-			if not entry.is_empty():
-				level = clampi(int(entry.get("city_level",1)),1,20)
-				map_city_rows[n] = entry
-				art.texture = map_detail_texture(n,level)
-				title.text = "ЭТАП %d / 20  •  %s" % [level,STAGES[level-1].to_upper()]
-				stat_values[0].text = str(entry.get("rank","—"))
-				stat_values[1].text = str(entry.get("member_count","нет данных"))
-				stat_values[2].text = format_number(int(entry.get("total_contribution",0)))
-				stat_values[3].text = str(entry.get("online_count","нет данных"))
-				stats_status.text = "ГОРОД В СЕТИ  •  ОБНОВЛЕНИЕ РЕЙТИНГА"
-			else:
-				title.text = "Нет подтверждённых данных города"
-				stats_status.text = "Статистика появится после регистрации жителей"
+	var result = await online_client.call_rpc("city_leaderboard",{},false)
+	if not is_instance_valid(art) or not art.is_inside_tree() or serial != map_request_serial:
+		return
+	if result.ok and result.data is Array:
+		entry = {}
+		var rank = 0
+		for row in result.data:
+			rank += 1
+			var cached_row: Dictionary = row.duplicate()
+			cached_row["rank"] = rank
+			map_city_rows[str(row.city_name)] = cached_row
+			if str(row.city_name) == city:
+				server_city_level = clampi(int(cached_row.get("city_level",1)),1,20)
+				server_city_points = int(cached_row.get("total_contribution",0))
+			if str(row.city_name) == n:
+				entry = cached_row
+		if not entry.is_empty():
+			level = clampi(int(entry.get("city_level",1)),1,20)
+			map_city_rows[n] = entry
+			art.texture = map_detail_texture(n,level)
+			title.text = "ЭТАП %d / 20  •  %s" % [level,STAGES[level-1].to_upper()]
+			stat_values[0].text = str(entry.get("rank","—"))
+			stat_values[1].text = str(entry.get("member_count","нет данных"))
+			stat_values[2].text = format_number(int(entry.get("total_contribution",0)))
+			stat_values[3].text = str(entry.get("online_count","нет данных"))
+			stats_status.text = "ГОРОД В СЕТИ  •  ОБНОВЛЕНИЕ РЕЙТИНГА"
 		else:
-			stats_status.text = "НЕТ СВЯЗИ  •  ПОВТОРНАЯ ПРОВЕРКА" if entry.is_empty() else "ПОСЛЕДНИЕ СОХРАНЁННЫЕ ДАННЫЕ"
-		await get_tree().create_timer(15.0).timeout
+			title.text = "Нет подтверждённых данных города"
+			stats_status.text = "Статистика появится после регистрации жителей"
+	else:
+		stats_status.text = "НЕТ СВЯЗИ  •  ПОВТОРНАЯ ПРОВЕРКА" if entry.is_empty() else "ПОСЛЕДНИЕ СОХРАНЁННЫЕ ДАННЫЕ"
 
 func open_quests(filter: int):
 	quest_filter = filter
