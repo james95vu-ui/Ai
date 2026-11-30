@@ -1,1 +1,1 @@
-Retry Android debug APK build after installing the required Gradle Android template. Device-test APK only.
+Build the Android debug APK including the CityVoice LiveKit plugin and installed Godot Gradle template. Device-test APK only.

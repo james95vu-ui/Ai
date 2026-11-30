@@ -34,6 +34,16 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Compile CityVoice Android library
+        working-directory: android-voice
+        run: gradle assembleRelease --no-daemon --max-workers=2
+      - name: Package CityVoice plugin
+        run: |
+          mkdir -p godot/addons/city_voice/bin
+          cp android-voice/build/outputs/aar/*.aar godot/addons/city_voice/bin/cityvoice-release.aar
       - name: Verify Android SDK
         run: |
           command -v sdkmanager
@@ -72,7 +82,11 @@ jobs:
           mkdir -p godot/build
           "$ANDROID_HOME/platform-tools/adb" start-server
           godot --headless --path godot --editor --import
-          godot --headless --editor --path godot --install-android-build-template --quit
+          mkdir -p godot/android/build
+          unzip -oq "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_source.zip" -d godot/android/build
+          printf '4.4.1.stable\n' > godot/android/.build_version
+          touch godot/android/build/.gdignore
+          test -f godot/android/build/build.gradle
           set -o pipefail
           godot --headless --path godot --script res://main.gd --check-only 2>&1 | tee /tmp/godot-check.log
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" /tmp/godot-check.log; then exit 1; fi
