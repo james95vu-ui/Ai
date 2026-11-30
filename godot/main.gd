@@ -640,7 +640,11 @@ func button_press_feedback(b: Button):
 		return
 	b.pivot_offset = b.size * 0.5
 	var fixed_navigation_center: bool = bool(b.get_meta("fixed_navigation_center",false))
-	if not fixed_navigation_center:
+	if fixed_navigation_center:
+		var pulse = create_tween()
+		pulse.tween_property(b,"modulate",Color(1.0,0.76,0.38),0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		pulse.tween_property(b,"modulate",Color.WHITE,0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	else:
 		var tween = create_tween()
 		tween.tween_property(b,"scale",Vector2(0.965,0.965),0.055).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	if not fixed_navigation_center and b.get_theme_stylebox("pressed") is StyleBoxEmpty:
@@ -1087,17 +1091,25 @@ func city_server_id(n: String) -> String:
 func show_screen(i: int):
 	if wizard_active or transfer_busy or not game_unlocked or city.is_empty() or i < 0 or i >= TABS.size():
 		return
+	if i == current and nav.get_child_count() == TABS.size():
+		return
 	body.add_theme_constant_override("separation",8)
 	nav_shell.add_theme_stylebox_override("panel",NavigationArt.panel(theme_index))
 	header_panel.add_theme_stylebox_override("panel",ornate_style())
 	current = i
 	clear()
 	header_panel.visible = i != 2
-	for c in nav.get_children():
-		nav.remove_child(c)
-		c.queue_free()
-	for k in range(7):
-		nav.add_child(make_navigation_button(k))
+	if nav.get_child_count() != TABS.size():
+		for c in nav.get_children():
+			nav.remove_child(c)
+			c.queue_free()
+		for k in range(TABS.size()):
+			nav.add_child(make_navigation_button(k))
+	else:
+		for k in range(TABS.size()):
+			if k != 3:
+				var tab := nav.get_child(k) as Button
+				tab.modulate = Color.WHITE if k == i else Color(0.82,0.85,0.82)
 	if i == 1:
 		preview_stage = stage
 	city_art.texture = load("res://assets/ui/green_texture.png") if theme_index == 0 else load("res://assets/ui/city_panorama.png")
