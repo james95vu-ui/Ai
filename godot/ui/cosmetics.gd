@@ -2,8 +2,8 @@ extends RefCounted
 
 const FRAME = preload("res://assets/ui/avatar_frame.webp")
 const FRAME_SHADER = preload("res://ui/cosmetic_frame.gdshader")
-const DEFAULTS = {"frame":"emerald","tap":"classic","name":"plain"}
-const GROUPS = {"frame":"Рамки","tap":"Эффекты","name":"Имя"}
+const DEFAULTS = {"frame":"emerald","tap":"classic","name":"plain","chat":"chat_plain"}
+const GROUPS = {"frame":"Рамки","tap":"Эффекты","name":"Имя","chat":"Чат"}
 const ITEMS = {
 	"emerald":{"group":"frame","title":"Изумрудная рамка","detail":"Золото и изумрудная эмаль","price":0,"color":Color("#efd185")},
 	"ruby":{"group":"frame","title":"Рубиновое сияние","detail":"Тёплый свет и бегущий блик","price":2500,"color":Color("#ff919a")},
@@ -14,6 +14,11 @@ const ITEMS = {
 	"plain":{"group":"name","title":"Обычное имя","detail":"Стандартный цвет имени","price":0,"color":Color.WHITE},
 	"gold_name":{"group":"name","title":"Золотое имя","detail":"Золотой цвет имени в профиле и на тапалке","price":3500,"color":Color("#ffd46e")},
 	"pearl_name":{"group":"name","title":"Лунное имя","detail":"Сиреневое свечение имени в профиле и на тапалке","price":7000,"color":Color("#d8bdff")},
+	"chat_plain":{"group":"chat","title":"Изумруд","detail":"Обычный текст сообщения","price":0},
+	"chat_gold":{"group":"chat","title":"Золотая нить","detail":"Золотой текст и бегущий блик","price":2500,"color":Color("#f0be60"),"ink":Color("#ffe2a5"),"surface":Color("#263122")},
+	"chat_ice":{"group":"chat","title":"Северный лёд","detail":"Голубой текст и мерцающая волна","price":4500,"color":Color("#66e1f0"),"ink":Color("#d3f9ff"),"surface":Color("#133441")},
+	"chat_tower":{"group":"chat","title":"Каменная печать","detail":"Светлый текст на графите и золотая метка","price":6500,"color":Color("#c5956c"),"ink":Color("#f5e5d4"),"surface":Color("#333133")},
+	"chat_fire":{"group":"chat","title":"Огненный след","detail":"Янтарный текст и искры по краю","price":9000,"color":Color("#ff974f"),"ink":Color("#ffcea7"),"surface":Color("#3b251c")},
 }
 
 static func portrait(picture: TextureRect, diameter: float, frame_id: String, animate: bool) -> Control:

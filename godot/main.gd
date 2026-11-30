@@ -8,6 +8,7 @@ const VoiceControls = preload("res://ui/city_voice_controls.gd")
 var voice_session: Node
 var medallion_texture: Texture2D
 const Cosmetics = preload("res://ui/cosmetics.gd")
+const ChatStyles = preload("res://ui/chat_styles.gd")
 const TapSparks = preload("res://ui/tap_sparks.gd")
 var owned_cosmetics: Dictionary = {}
 var equipped_cosmetics: Dictionary = Cosmetics.DEFAULTS.duplicate()
@@ -1923,7 +1924,7 @@ func cosmetics_page(group: String = "frame"):
 	tabs.add_theme_constant_override("separation",6)
 	body.add_child(tabs)
 	for key in Cosmetics.GROUPS:
-		var tab = game_button(Cosmetics.GROUPS[key],"gift",cosmetics_page.bind(key),58,19,key == group)
+		var tab = game_button(Cosmetics.GROUPS[key],"chat" if key == "chat" else "gift",cosmetics_page.bind(key),58,19,key == group)
 		tab.name = "CosmeticGroup_"+key
 		tabs.add_child(tab)
 	for id in Cosmetics.ITEMS:
@@ -1950,7 +1951,7 @@ func cosmetics_page(group: String = "frame"):
 				timer.autostart = true
 				timer.timeout.connect(effect.burst.bind(false))
 				effect.add_child(timer)
-		else:
+		elif group == "name":
 			var sample = label("Аа",33,item.color)
 			sample.custom_minimum_size.x = 94
 			Cosmetics.style_name(sample,id)
@@ -1964,6 +1965,14 @@ func cosmetics_page(group: String = "frame"):
 		var detail = label(item.detail,19,GOLD)
 		detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		content.add_child(detail)
+		if group == "chat":
+			var bubble = PanelContainer.new()
+			bubble.add_theme_stylebox_override("panel",ChatArt.surface("own"))
+			content.add_child(bubble)
+			var example = label("Сегодня строим городской парк!",21)
+			example.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			bubble.add_child(example)
+			ChatStyles.apply(bubble,example,id,effects_enabled)
 		var equipped = equipped_cosmetics[group] == id
 		var owned = item.price == 0 or owned_cosmetics.has(id)
 		var text = "Выбрано" if equipped else ("Применить" if owned else "Купить • %s монет" % format_number(item.price))

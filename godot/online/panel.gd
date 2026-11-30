@@ -1,6 +1,7 @@
 extends VBoxContainer
 
 const ChatArt = preload("res://ui/chat_art.gd")
+const ChatStyles = preload("res://ui/chat_styles.gd")
 const Emblems = preload("res://ui/player_emblems.gd")
 const Characters = preload("res://ui/character_avatars.gd")
 const VoiceControls = preload("res://ui/city_voice_controls.gd")
@@ -33,6 +34,7 @@ var message_scroll: ScrollContainer
 var rendered_room = -1
 var rendered_mode = ""
 var message_signature = ""
+var rendered_messages: Dictionary = {}
 var preview_messages: Array = [
 	{"author":"demo-2","author_name":"Мадина","avatar_id":"f_22_25_1","body":"Отлично! Когда откроется следующий этап, давайте улучшим парк в центре.","created_at":"2000-01-01T14:37"},
 	{"author":"demo-1","author_name":"Аслан","avatar_id":"m_22_25_2","body":"Строительство идёт по плану. Сейчас собираем ресурсы на второй этап.","created_at":"2000-01-01T14:31"},
@@ -342,7 +344,7 @@ func send_message():
 		finish(api.failure("Введите сообщение"))
 		return
 	if VisualPreview.web():
-		preview_messages.push_front({"author":api.user_id,"author_name":host.nickname,"avatar_id":host.avatar_id,"body":message,"created_at":Time.get_datetime_string_from_system(true)})
+		preview_messages.push_front({"message_id":preview_messages.size()+1,"author":api.user_id,"author_name":host.nickname,"avatar_id":host.avatar_id,"body":message,"created_at":Time.get_datetime_string_from_system(true)})
 		input.clear()
 		busy = false
 		refresh_page()
@@ -507,6 +509,7 @@ func render_chat(messages: Array):
 		line.add_theme_constant_override("separation",8)
 		composer.add_child(line)
 		input = LineEdit.new()
+		input.name = "ChatInput"
 		input.placeholder_text = "Написать сообщение…"
 		input.max_length = 1000
 		input.custom_minimum_size.y = 64
@@ -522,9 +525,10 @@ func render_chat(messages: Array):
 		send.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		send.custom_minimum_size.x = 72
 		send.size_flags_horizontal = Control.SIZE_SHRINK_END
+		send.name = "ChatSend"
 		send.tooltip_text = "Отправить сообщение"
 		line.add_child(send)
-	var signature = JSON.stringify([messages,muted_authors])
+	var signature = JSON.stringify([messages,muted_authors,host.equipped_cosmetics.chat])
 	if signature == message_signature:
 		return
 	message_signature = signature
@@ -535,20 +539,24 @@ func render_chat(messages: Array):
 		message_list.remove_child(child)
 		child.queue_free()
 	var shown = 0
+	var current_messages: Dictionary = {}
 	var ordered = messages.duplicate()
 	ordered.reverse()
 	for msg in ordered:
 		if str(msg.get("author","")) in muted_authors:
 			continue
-		message_card(msg)
+		var id = msg.get("message_id",JSON.stringify([msg.get("author"),msg.get("body"),msg.get("created_at")]))
+		message_card(msg,not first and not rendered_messages.has(id))
+		current_messages[id] = true
 		shown += 1
+	rendered_messages = current_messages
 	if shown == 0:
 		message_list.add_child(host.label("Пока нет сообщений. Начните общение!",20,Color("#a8bfb6")))
 	await get_tree().process_frame
 	if is_instance_valid(message_scroll):
 		message_scroll.scroll_vertical = int(message_scroll.get_v_scroll_bar().max_value) if follow else old_scroll
 
-func message_card(msg: Dictionary):
+func message_card(msg: Dictionary, animate: bool):
 	var own = str(msg.get("author","")) == str(api.user_id)
 	var row = HBoxContainer.new()
 	row.add_theme_constant_override("separation",10)
@@ -587,6 +595,7 @@ func message_card(msg: Dictionary):
 	var content = chat_left_label(str(msg.get("body","")),21)
 	bubble.add_child(content)
 	if own:
+		ChatStyles.apply(bubble,content,host.equipped_cosmetics.chat,animate and host.effects_enabled)
 		row.add_child(avatar)
 
 func show_message_actions(msg: Dictionary):

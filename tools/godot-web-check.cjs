@@ -130,6 +130,46 @@ async function checkCosmetics(page) {
   await waitFor(page, state => state.storeButtons.Cosmetic_ruby?.disabled === true);
 }
 
+async function checkChatStyles(page, result, prefix) {
+  await page.reload();
+  await page.waitForFunction(() => typeof window.vozReadPreview === 'function', null,
+    { timeout: 45000 });
+  await waitFor(page, state => state.tab === 3 && state.tap.width > 0);
+  await click(page, (await snapshot(page)).shortcuts['Профиль'][0], 'Профиль');
+  await waitFor(page, state => state.storeButtons.CosmeticsShop?.width > 0);
+  await click(page, (await snapshot(page)).storeButtons.CosmeticsShop, 'Магазин оформления');
+  await expectHeading(page, 'Магазин оформления');
+  await click(page, (await snapshot(page)).storeButtons.CosmeticGroup_chat, 'Чат');
+  await waitFor(page, state => state.storeButtons.Cosmetic_chat_gold?.width > 0);
+  const before = await snapshot(page);
+  assert.equal(before.cosmetics.chat, 'chat_plain');
+  assert.deepEqual(new Set(Object.values(before.chatStyles)), new Set([
+    'chat_gold', 'chat_ice', 'chat_tower', 'chat_fire',
+  ]));
+  await click(page, before.storeButtons.Cosmetic_chat_gold, 'Купить «Золотую нить»');
+  await waitFor(page, state => state.cosmetics.chat === 'chat_gold');
+  const purchased = await snapshot(page);
+  assert.equal(purchased.coins, before.coins - 2500);
+  assert.deepEqual(purchased.economy, before.economy, 'Chat style changed gameplay or quest progress');
+  assert.ok(purchased.storeButtons.Cosmetic_chat_fire.disabled, 'Unaffordable chat style enabled');
+  await click(page, purchased.storeButtons.Cosmetic_chat_plain, 'Применить «Изумруд»');
+  await waitFor(page, state => state.cosmetics.chat === 'chat_plain');
+  await click(page, (await snapshot(page)).storeButtons.Cosmetic_chat_gold, 'Применить «Золотую нить»');
+  await waitFor(page, state => state.cosmetics.chat === 'chat_gold');
+  assert.equal((await snapshot(page)).coins, purchased.coins, 'Re-equipping a chat style charged twice');
+  const shop = join(output, prefix + '-chat-shop.png');
+  result.screens.push({ tab: 'chat shop', path: shop, sampledColors: await capture(page, shop) });
+  await click(page, (await snapshot(page)).chatButton, 'Чат города');
+  await waitFor(page, state => state.chatOpen && state.chatInput?.width > 0);
+  await click(page, (await snapshot(page)).chatInput, 'Поле сообщения');
+  await page.keyboard.type('Chat style test');
+  await click(page, (await snapshot(page)).chatSend, 'Отправить сообщение');
+  await waitFor(page, state => state.chatStyles['Chat style test'] === 'chat_gold');
+  assert.deepEqual(Object.keys((await snapshot(page)).chatStyles), ['Chat style test']);
+  const chat = join(output, prefix + '-chat-style.png');
+  result.screens.push({ tab: 'styled chat', path: chat, sampledColors: await capture(page, chat) });
+}
+
 async function capture(page, path) {
   // Let Godot finish layout and the existing screen fade before capturing.
   await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 230)));
@@ -244,6 +284,7 @@ async function check(browser, viewport) {
     await waitFor(page, state => state.chatOpen);
     const chatPath = join(output, prefix + '-chat.png');
     result.screens.push({ tab: 'chat', path: chatPath, sampledColors: await capture(page, chatPath) });
+    await checkChatStyles(page, result, prefix);
     assert.deepEqual(requests, [], 'Preview attempted external requests');
     assert.deepEqual(errors, [], 'Browser or Godot reported errors');
     result.passed = true;

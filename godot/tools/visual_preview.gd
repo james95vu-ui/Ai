@@ -55,6 +55,12 @@ func snapshot(_args: Array) -> void:
 	if game.body.is_visible_in_tree():
 		for label in game.body.find_children("*","Label",true,false):
 			labels.append(label.text)
+	var chat_styles: Dictionary = {}
+	for bubble in game.body.find_children("*","PanelContainer",true,false):
+		if bubble.has_meta("chat_style"):
+			var message := bubble.get_child(0) as Label
+			var style: String = bubble.get_meta("chat_style")
+			chat_styles[style if not game.dedicated_voice_page else message.text] = style
 	var selected: String = game.selected_building
 	JavaScriptBridge.get_interface("window").vozPreviewState = JSON.stringify({
 		"tab": game.current,
@@ -71,6 +77,9 @@ func snapshot(_args: Array) -> void:
 		"coins": game.coins,
 		"capacity": game.capacity,
 		"chatButton": bounds(game.chat_shortcut),
+		"chatInput": bounds(game.body.find_child("ChatInput",true,false)),
+		"chatSend": bounds(game.body.find_child("ChatSend",true,false)),
+		"chatStyles": chat_styles,
 		"chatOpen": game.dedicated_voice_page and not game.body.find_children("*", "LineEdit", true, false).is_empty(),
 		"navigation": navigation,
 		"tap": bounds(game.tap_btn),
