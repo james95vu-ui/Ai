@@ -313,7 +313,7 @@ async function check(browser, viewport) {
         await waitFor(page, state => state.cityDetailLandscape?.width > 0
           && state.cityDetailStats?.width > 0);
         const detail = await snapshot(page);
-        const detailLevel = detail.cityDetailStageText.match(/ЭТАП\s*(\d+)\s*\/\s*20/i);
+        const detailLevel = detail.cityDetailStageText.match(/ЭТАПА?\s*(\d+)\s*\/\s*20/i);
         assert.ok(detailLevel,
           'City detail stage is missing: ' + JSON.stringify(detail.cityDetailStageText));
         assert.equal(Number(detailLevel[1]), map.cityMapLevel,
