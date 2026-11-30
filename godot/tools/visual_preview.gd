@@ -2,6 +2,7 @@ class_name VisualPreview
 extends Node
 
 var snapshot_callback: JavaScriptObject
+var city_level_callback: JavaScriptObject
 
 static func web() -> bool:
 	return OS.has_feature("web") and OS.has_feature("visual_preview")
@@ -16,7 +17,25 @@ static func active() -> bool:
 
 func _ready() -> void:
 	snapshot_callback = JavaScriptBridge.create_callback(snapshot)
-	JavaScriptBridge.get_interface("window").vozReadPreview = snapshot_callback
+	city_level_callback = JavaScriptBridge.create_callback(set_preview_city_level)
+	var window = JavaScriptBridge.get_interface("window")
+	window.vozReadPreview = snapshot_callback
+	window.vozSetPreviewCityLevel = city_level_callback
+
+func set_preview_city_level(args: Array) -> void:
+	if args.is_empty():
+		return
+	var game = get_parent()
+	var level: int = clampi(int(args[0]),1,20)
+	for index in range(game.CITIES.size()):
+		var city_name: String = game.CITIES[index]
+		game.map_city_rows[city_name] = {"city_level":level}
+		var art: TextureRect = game.body.find_child("MapCityArt_"+game.city_server_id(city_name),true,false)
+		if is_instance_valid(art):
+			art.texture = game.trim_map_texture(game.map_city_texture(city_name,level))
+		var plaque: Button = game.body.find_child("MapCityButton%d" % index,true,false)
+		if is_instance_valid(plaque):
+			plaque.text = city_name+" · Ур. "+str(level)
 
 func snapshot(_args: Array) -> void:
 	var game = get_parent()
@@ -104,7 +123,6 @@ func snapshot(_args: Array) -> void:
 		"picker": bounds(game.body.get_node_or_null("BuildingPicker")),
 		"activeMapCity": bounds(city_marker),
 		"mapZoomControls": bounds(game.body.get_node_or_null("MapZoomControls")),
-		"previewCityLevel": bounds(game.body.get_node_or_null("PreviewCityLevel")),
 		"cityMapLevel": game.map_city_level(game.city),
 		"cityMapTexture": own_city_texture.resource_path if own_city_texture != null else "",
 		"cityDetailStageText": city_detail_stage.text if is_instance_valid(city_detail_stage) else "",

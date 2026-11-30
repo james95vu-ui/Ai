@@ -1572,23 +1572,7 @@ func map_page():
 	status.name = "MapProgressStatus"
 	status_panel.add_child(status)
 	if VisualPreview.active():
-		var levels = HSlider.new()
-		levels.name = "PreviewCityLevel"
-		levels.min_value = 1
-		levels.max_value = 20
-		levels.step = 1
-		levels.value = 1
-		levels.custom_minimum_size = Vector2(0,42)
-		levels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		body.add_child(levels)
-		levels.value_changed.connect(func(value):
-			var level = int(value)
-			status.text = "Предпросмотр • уровень %d / 20" % level
-			for name in markers:
-				markers[name]["art"].texture = trim_map_texture(map_city_texture(name,level))
-				markers[name]["plaque"].text = name+" · Ур. "+str(level)
-				map_city_rows[name] = {"city_level":level}
-		)
+		status.text = "ПРЕДПРОСМОТР • УРОВЕНЬ %d / 20" % map_city_level(city)
 		return
 	map_request_serial += 1
 	var serial = map_request_serial

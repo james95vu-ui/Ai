@@ -304,10 +304,7 @@ async function check(browser, viewport) {
       if (tab === 0) {
         let map = await snapshot(page);
         assert.deepEqual(map.mapZoomControls, {}, 'Map still exposes zoom controls');
-        assert.ok(map.previewCityLevel?.width > 0, 'City level preview control is missing');
-        const levelTarget = Math.min(0.95, map.previewCityLevel.x + map.previewCityLevel.width * 0.27);
-        await click(page, { x: levelTarget, y: map.previewCityLevel.y + map.previewCityLevel.height / 2 },
-          'Проверка смены уровня города');
+        await page.evaluate(level => window.vozSetPreviewCityLevel(level), 6);
         await waitFor(page, state => state.cityMapLevel >= 5);
         map = await snapshot(page);
         assert.ok(map.cityMapTexture.endsWith('_05.webp') || map.cityMapTexture.endsWith('_06.webp'),
