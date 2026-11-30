@@ -13,6 +13,7 @@ var owned_cosmetics: Dictionary = {}
 var equipped_cosmetics: Dictionary = Cosmetics.DEFAULTS.duplicate()
 const TapReference = preload("res://ui/tap_reference.gd")
 const NavigationArt = preload("res://ui/navigation_art.gd")
+const NAV_ICON_ATLAS = preload("res://assets/ui/nav_approved_icons.png")
 const BUILDING_TYPES = ["Жилой дом","Школа","Парк","Больница","Дорога","Мечеть","Магазин","Стадион","Мост","Деловой центр"]
 const BUILDING_PAYMENT = 100
 const MAX_SIMULTANEOUS_TAP_TOUCHES = 5
@@ -1151,14 +1152,14 @@ func make_navigation_button(k: int) -> Button:
 	var visual := Control.new()
 	visual.name = "NavVisual"
 	visual.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	visual.position = Vector2(-29,4)
-	visual.size = Vector2(58,58)
-	visual.pivot_offset = Vector2(29,29)
+	b.add_child(visual)
 	visual.anchor_left = 0.5
 	visual.anchor_right = 0.5
-	visual.anchor_top = 0.0
-	visual.anchor_bottom = 0.0
-	b.add_child(visual)
+	visual.offset_left = -29
+	visual.offset_right = 29
+	visual.offset_top = 4
+	visual.offset_bottom = 62
+	visual.pivot_offset = Vector2(29,29)
 	var lens := Panel.new()
 	lens.name = "SelectionLens"
 	lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1175,11 +1176,15 @@ func make_navigation_button(k: int) -> Button:
 	var icon := TextureRect.new()
 	icon.name = "TabIcon"
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon.texture = load("res://nav_%d.svg" % k)
+	var icon_texture := AtlasTexture.new()
+	icon_texture.atlas = NAV_ICON_ATLAS
+	icon_texture.region = Rect2(0,124*k,192,124)
+	icon_texture.filter_clip = true
+	icon.texture = icon_texture
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.position = Vector2(10,10)
-	icon.size = Vector2(38,38)
+	icon.position = Vector2(1,7)
+	icon.size = Vector2(56,44)
 	visual.add_child(icon)
 	if k != 3:
 		var caption := Label.new()

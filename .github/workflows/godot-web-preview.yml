@@ -1,11 +1,5 @@
 name: Godot Web Preview
 on:
-  push:
-    branches: [ui-start-font-20261129]
-    paths:
-      - godot/**
-      - tools/godot-web-*
-      - .github/workflows/godot-web-preview.yml
   workflow_dispatch:
 
 permissions:
