@@ -111,7 +111,7 @@ async function checkTapperShortcuts(page) {
   return routes.length + 1;
 }
 
-async function checkCosmetics(page) {
+async function checkCosmetics(page, result, prefix) {
   await openTapper(page);
   await click(page, (await snapshot(page)).shortcuts['Профиль'][0], 'Профиль');
   await waitFor(page, state => state.storeButtons.CosmeticsShop?.width > 0);
@@ -119,7 +119,25 @@ async function checkCosmetics(page) {
   await expectHeading(page, 'Магазин оформления');
   const before = await snapshot(page);
   assert.equal(before.cosmetics.frame, 'emerald');
-  await click(page, before.storeButtons.Cosmetic_ruby, 'Купить рубиновую рамку');
+  assert.ok(before.storeButtons.Cosmetic_lunar_crescent && before.storeButtons.Cosmetic_tower_keeper
+    && before.storeButtons.Cosmetic_aurora && before.storeButtons.Cosmetic_fire_vortex,
+  'Generated frames are missing from the shop catalogue');
+  await page.mouse.move(190, 470);
+  let lowerFrameVisible = false;
+  for (let i = 0; i < 12 && !lowerFrameVisible; i += 1) {
+    await page.mouse.wheel(0, 900);
+    await page.waitForTimeout(120);
+    const lower = (await snapshot(page)).storeButtons.Cosmetic_fire_vortex;
+    lowerFrameVisible = Boolean(lower && lower.y > 0.02 && lower.y + lower.height < 0.88);
+  }
+  assert.ok(lowerFrameVisible, 'The final generated frame cannot be reached by scrolling');
+  const lowerPath = join(output, prefix + '-all-frames-scrolled.png');
+  result.screens.push({ tab: 'all frames, scrolled', path: lowerPath,
+    sampledColors: await capture(page, lowerPath) });
+  await page.mouse.wheel(0, -4500);
+  await page.waitForFunction(() => window.vozPreviewSnapshot().storeButtons.Cosmetic_emerald?.y < 0.9,
+    null, { timeout: 8000 });
+  await click(page, (await snapshot(page)).storeButtons.Cosmetic_ruby, 'Купить рубиновую рамку');
   await waitFor(page, state => state.cosmetics.frame === 'ruby');
   const bought = await snapshot(page);
   assert.equal(bought.coins, before.coins - 2500);
@@ -276,7 +294,7 @@ async function check(browser, viewport) {
       result.screens.push({ tab: name, path, sampledColors: await capture(page, path) });
     }
     result.tapperShortcuts = await checkTapperShortcuts(page);
-    await checkCosmetics(page);
+    await checkCosmetics(page, result, prefix);
     const shopPath = join(output, prefix + '-cosmetics.png');
     result.screens.push({ tab: 'cosmetics', path: shopPath, sampledColors: await capture(page, shopPath) });
     await openTapper(page);

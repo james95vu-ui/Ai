@@ -7,8 +7,11 @@ const GROUPS = {"frame":"Рамки","tap":"Эффекты","name":"Имя"}
 const EFFECT_GROUPS = {"tap":"Нажатие","chat":"Текст чата","chat_bg":"Фон чата"}
 const ITEMS = {
 	"emerald":{"group":"frame","title":"Изумрудная рамка","detail":"Золото и изумрудная эмаль","price":0,"color":Color("#efd185")},
-	"ruby":{"group":"frame","title":"Рубиновое сияние","detail":"Тёплый свет и бегущий блик","price":2500,"color":Color("#ff919a")},
-	"aurora":{"group":"frame","title":"Северное сияние","detail":"Холодное мерцание и световой перелив","price":7500,"color":Color("#8be4ff")},
+	"ruby":{"group":"frame","title":"Рубиновая корона","detail":"Рубины в резной золотой оправе","price":2500,"color":Color("#ff919a"),"texture":"res://assets/ui/cosmetic_frames/ruby_crown.webp","portrait_rect":[0.211,0.314,0.578,0.578]},
+	"lunar_crescent":{"group":"frame","title":"Лунный серп","detail":"Серебро, полумесяц и холодное сияние","price":4500,"color":Color("#bdccff"),"texture":"res://assets/ui/cosmetic_frames/lunar_crescent.webp","portrait_rect":[0.174,0.225,0.643,0.643]},
+	"tower_keeper":{"group":"frame","title":"Страж башен","detail":"Каменные башни и золотой орнамент","price":6500,"color":Color("#d3b98a"),"texture":"res://assets/ui/cosmetic_frames/tower_keeper.webp","portrait_rect":[0.178,0.178,0.645,0.645]},
+	"aurora":{"group":"frame","title":"Кристаллы Авроры","detail":"Сияющие кристаллы в серебряной оправе","price":7500,"color":Color("#8be4ff"),"texture":"res://assets/ui/cosmetic_frames/aurora_crystal.webp","portrait_rect":[0.211,0.215,0.576,0.576]},
+	"fire_vortex":{"group":"frame","title":"Огненный вихрь","detail":"Пылающее золото и рубиновые искры","price":9500,"color":Color("#ff974f"),"texture":"res://assets/ui/cosmetic_frames/fire_vortex.webp","portrait_rect":[0.213,0.215,0.553,0.553]},
 	"classic":{"group":"tap","title":"Обычные искры","detail":"Золотые искры при нажатии","price":0,"color":Color("#ffd46e")},
 	"comet":{"group":"tap","title":"Хвост кометы","detail":"Бирюзовое кольцо и расходящиеся искры","price":4000,"color":Color("#67f2ff")},
 	"sunburst":{"group":"tap","title":"Золотой фейерверк","detail":"Яркие звёзды и тёплое кольцо","price":9500,"color":Color("#ffae5a")},
@@ -41,22 +44,24 @@ static func portrait(picture: TextureRect, diameter: float, frame_id: String, an
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(picture)
 	picture.custom_minimum_size = Vector2.ZERO
-	picture.anchor_left = 0.16
-	picture.anchor_top = 0.143
-	picture.anchor_right = 0.84
-	picture.anchor_bottom = 0.823
+	var frame_item: Dictionary = ITEMS.get(frame_id,{})
+	var portrait_rect: Array = frame_item.get("portrait_rect",[0.16,0.143,0.68,0.68])
+	picture.anchor_left = portrait_rect[0]
+	picture.anchor_top = portrait_rect[1]
+	picture.anchor_right = portrait_rect[0]+portrait_rect[2]
+	picture.anchor_bottom = portrait_rect[1]+portrait_rect[3]
 	picture.offset_left = 0
 	picture.offset_top = 0
 	picture.offset_right = 0
 	picture.offset_bottom = 0
 	var frame = TextureRect.new()
-	frame.texture = FRAME
+	frame.texture = load(frame_item.texture) if frame_item.has("texture") else FRAME
 	frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	frame.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(frame)
 	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	if frame_id != DEFAULTS.frame:
+	if frame_id != DEFAULTS.frame and not frame_item.has("texture"):
 		var material = ShaderMaterial.new()
 		material.shader = FRAME_SHADER
 		material.set_shader_parameter("tint",ITEMS[frame_id].color)
