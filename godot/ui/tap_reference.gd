@@ -4,6 +4,7 @@ const ART = preload("res://assets/ui/tap_reference.webp")
 const COSMETICS = preload("res://ui/cosmetics.gd")
 const TAP_SPARKS = preload("res://ui/tap_sparks.gd")
 const ART_SIZE = Vector2(604,1223)
+static var cleaned_art_texture: Texture2D
 
 var game
 var artwork: Control
@@ -42,7 +43,7 @@ func configure(host: Control):
 	artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(artwork)
 	var image = TextureRect.new()
-	image.texture = ART
+	image.texture = cleaned_background_art()
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_SCALE
 	place(image, Rect2(Vector2.ZERO, ART_SIZE))
@@ -135,6 +136,34 @@ func configure(host: Control):
 	change_build_button.add_theme_font_size_override("font_size",16)
 	notice = caption(Rect2(63,1095,477,25),18,"#ffe9a2")
 	update_values()
+
+static func cleaned_background_art() -> Texture2D:
+	if cleaned_art_texture != null:
+		return cleaned_art_texture
+	var image := ART.get_image()
+	if image == null:
+		return ART
+	image.convert(Image.FORMAT_RGBA8)
+	# These empty bars are baked into the background art beneath live labels.
+	# Blend each row between the surrounding pixels so the number text sits
+	# directly on the medallion and green button instead of on a separate patch.
+	blend_out_text_patch(image,Rect2i(206,692,190,60))
+	blend_out_text_patch(image,Rect2i(165,926,112,36))
+	blend_out_text_patch(image,Rect2i(448,922,96,39))
+	cleaned_art_texture = ImageTexture.create_from_image(image)
+	return cleaned_art_texture
+
+static func blend_out_text_patch(image: Image, rect: Rect2i) -> void:
+	var left: int = maxi(1,rect.position.x)
+	var top: int = maxi(1,rect.position.y)
+	var right: int = mini(image.get_width()-1,rect.position.x+rect.size.x)
+	var bottom: int = mini(image.get_height()-1,rect.position.y+rect.size.y)
+	for y in range(top,bottom):
+		var left_color: Color = image.get_pixel(left-1,y)
+		var right_color: Color = image.get_pixel(right,y)
+		for x in range(left,right):
+			var blend: float = float(x-left+1)/float(right-left+1)
+			image.set_pixel(x,y,left_color.lerp(right_color,blend))
 
 func resize_scene():
 	artwork.scale = size / ART_SIZE
