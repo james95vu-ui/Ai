@@ -1998,7 +1998,7 @@ func cosmetics_page(group: String = "frame"):
 	title_panel.custom_minimum_size.y = 76
 	title_panel.add_theme_stylebox_override("panel",reference_frame("header_frame") if theme_index == 0 else ornate_style())
 	title_row.add_child(title_panel)
-	var title_text = display_label("МАГАЗИН\nОФОРМЛЕНИЯ",20,GOLD)
+	var title_text = display_label("Магазин\nоформления",20,GOLD)
 	title_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_panel.add_child(title_text)
 	var wallet = PanelContainer.new()
