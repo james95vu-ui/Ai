@@ -1938,7 +1938,7 @@ func cosmetics_page(group: String = "frame"):
 	title_panel.add_child(title_text)
 	var wallet = PanelContainer.new()
 	wallet.name = "ShopPersonalBalance"
-	wallet.custom_minimum_size = Vector2(112,54)
+	wallet.custom_minimum_size = Vector2(180,54)
 	wallet.add_theme_stylebox_override("panel",reference_frame("header_frame") if theme_index == 0 else ornate_style())
 	title_row.add_child(wallet)
 	var wallet_row = HBoxContainer.new()
