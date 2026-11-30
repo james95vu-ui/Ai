@@ -1,10 +1,11 @@
 extends Control
 
-const ART = preload("res://assets/ui/tap_reference.webp")
+const ART = preload("res://assets/ui/tap_clean_background.webp")
+const UI_ART = preload("res://assets/ui/tap_ui_overlay.webp")
 const COSMETICS = preload("res://ui/cosmetics.gd")
 const TAP_SPARKS = preload("res://ui/tap_sparks.gd")
 const ART_SIZE = Vector2(604,1223)
-static var cleaned_art_texture: Texture2D
+static var cleaned_ui_texture: Texture2D
 
 var game
 var artwork: Control
@@ -43,13 +44,15 @@ func configure(host: Control):
 	artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(artwork)
 	var image = TextureRect.new()
-	image.texture = cleaned_background_art()
+	image.texture = ART
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_SCALE
 	place(image, Rect2(Vector2.ZERO, ART_SIZE))
-	var old_navigation_cover = ColorRect.new()
-	old_navigation_cover.color = Color("#04100e")
-	place(old_navigation_cover,Rect2(0,1100,604,123))
+	var interface_art = TextureRect.new()
+	interface_art.texture = cleaned_ui_art()
+	interface_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	interface_art.stretch_mode = TextureRect.STRETCH_SCALE
+	place(interface_art,Rect2(Vector2.ZERO,ART_SIZE))
 	for tab in game.nav.get_children():
 		if tab is Button:
 			navigation.append(tab)
@@ -137,21 +140,20 @@ func configure(host: Control):
 	notice = caption(Rect2(63,1095,477,25),18,"#ffe9a2")
 	update_values()
 
-static func cleaned_background_art() -> Texture2D:
-	if cleaned_art_texture != null:
-		return cleaned_art_texture
-	var image := ART.get_image()
+static func cleaned_ui_art() -> Texture2D:
+	if cleaned_ui_texture != null:
+		return cleaned_ui_texture
+	var image := UI_ART.get_image()
 	if image == null:
-		return ART
+		return UI_ART
 	image.convert(Image.FORMAT_RGBA8)
-	# These empty bars are baked into the background art beneath live labels.
-	# Blend each row between the surrounding pixels so the number text sits
-	# directly on the medallion and green button instead of on a separate patch.
+	# Remove empty label plates from the UI layer so live values sit directly
+	# on the existing medallion and upgrade button artwork.
 	blend_out_text_patch(image,Rect2i(206,692,190,60))
 	blend_out_text_patch(image,Rect2i(165,926,112,36))
 	blend_out_text_patch(image,Rect2i(448,922,96,39))
-	cleaned_art_texture = ImageTexture.create_from_image(image)
-	return cleaned_art_texture
+	cleaned_ui_texture = ImageTexture.create_from_image(image)
+	return cleaned_ui_texture
 
 static func blend_out_text_patch(image: Image, rect: Rect2i) -> void:
 	var left: int = maxi(1,rect.position.x)
