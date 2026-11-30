@@ -1946,7 +1946,10 @@ func cosmetics_page(group: String = "frame"):
 	wallet_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	wallet.add_child(wallet_row)
 	wallet_row.add_child(label("●",16,GOLD))
-	wallet_row.add_child(label(format_number(coins),14,Color.WHITE))
+	var balance_amount = label(format_number(coins),14,Color.WHITE)
+	balance_amount.autowrap_mode = TextServer.AUTOWRAP_OFF
+	balance_amount.custom_minimum_size.x = 96
+	wallet_row.add_child(balance_amount)
 	var hero_frame = PanelContainer.new()
 	hero_frame.add_theme_stylebox_override("panel",reference_frame("header_frame") if theme_index == 0 else ornate_style())
 	hero_frame.custom_minimum_size.y = 220
