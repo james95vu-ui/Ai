@@ -23,6 +23,7 @@ fi
 "$python" godot/tools/generate_display_font.py godot/ui/fonts/vozrozhdenie_display.ttf
 "$python" godot/tools/prepare_portraits.py
 "$python" godot/tools/prepare_stage_art.py
+"$python" godot/tools/upscale_city_stage_art.py
 "$godot" --headless --path godot --editor --import
 "$godot" --headless --path godot --check-only --script res://main.gd
 "$godot" --headless --path godot --export-release "Web Preview" "$output/index.html"

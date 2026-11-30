@@ -95,6 +95,7 @@ jobs:
           test -s godot/ui/fonts/vozrozhdenie_display.ttf
           /tmp/voz-font-env/bin/python godot/tools/prepare_portraits.py
           /tmp/voz-font-env/bin/python godot/tools/prepare_stage_art.py
+          /tmp/voz-font-env/bin/python godot/tools/upscale_city_stage_art.py
           /tmp/voz-font-env/bin/python godot/tools/verify_city_graphics.py
       - name: Prepare background soundtrack
         run: |

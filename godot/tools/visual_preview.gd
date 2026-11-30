@@ -72,6 +72,11 @@ func snapshot(_args: Array) -> void:
 			chat_styles[style if not game.dedicated_voice_page else message.text] = style
 	var selected: String = game.selected_building
 	var city_marker = game.body.find_child("MapCityButton0",true,false)
+	var city_detail_stage: Label = game.body.find_child("CityDetailStage",true,false)
+	var own_city_art: TextureRect = game.body.find_child("MapCityArt_"+game.city_server_id(game.city),true,false)
+	var own_city_texture: Texture2D = own_city_art.texture if is_instance_valid(own_city_art) else null
+	if own_city_texture is AtlasTexture:
+		own_city_texture = own_city_texture.atlas
 	JavaScriptBridge.get_interface("window").vozPreviewState = JSON.stringify({
 		"tab": game.current,
 		"cosmetics": game.equipped_cosmetics,
@@ -98,6 +103,11 @@ func snapshot(_args: Array) -> void:
 		"energyButton": bounds(reference.energy_button) if is_instance_valid(reference) else {},
 		"picker": bounds(game.body.get_node_or_null("BuildingPicker")),
 		"activeMapCity": bounds(city_marker),
+		"mapZoomControls": bounds(game.body.get_node_or_null("MapZoomControls")),
+		"previewCityLevel": bounds(game.body.get_node_or_null("PreviewCityLevel")),
+		"cityMapLevel": game.map_city_level(game.city),
+		"cityMapTexture": own_city_texture.resource_path if own_city_texture != null else "",
+		"cityDetailStageText": city_detail_stage.text if is_instance_valid(city_detail_stage) else "",
 		"cityDetailLandscape": bounds(game.body.find_child("CityDetailLandscape",true,false)),
 		"cityDetailStats": bounds(game.body.find_child("CityDetailStats",true,false)),
 		"cityDetailPlaque": bounds(game.body.find_child("CityDetailPlaque",true,false)),

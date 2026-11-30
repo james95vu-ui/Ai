@@ -501,6 +501,7 @@ func label(t: String, sz: int = 26, color: Color = Color.WHITE) -> Label:
 func texture_view(path: String, minimum: Vector2) -> TextureRect:
 	var image = TextureRect.new()
 	image.texture = load(path)
+	image.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	image.custom_minimum_size = minimum
@@ -1213,6 +1214,7 @@ func city_page():
 	scene.add_theme_constant_override("separation",0)
 	stage_frame.add_child(scene)
 	var art = TextureRect.new()
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var stage_art = stage_texture(preview_stage)
 	var crop = AtlasTexture.new()
 	crop.atlas = stage_art
@@ -1472,6 +1474,14 @@ func fund_selected_building():
 var map_city_rows: Dictionary = {}
 var map_request_serial: int = 0
 
+func map_city_level(city_name: String, row: Dictionary = {}) -> int:
+	var record: Dictionary = row if not row.is_empty() else map_city_rows.get(city_name,{})
+	var level = clampi(int(record.get("city_level",1)),1,20)
+	# Show local stage progress immediately for the player's city.
+	if city_name == city:
+		level = maxi(level,stage)
+	return clampi(level,1,20)
+
 func map_page():
 	selected_map_city = ""
 	var map_path = "res://ui/region_map.webp" if ResourceLoader.exists("res://ui/region_map.webp") else "res://ui/region_scheme.svg"
@@ -1488,7 +1498,6 @@ func map_page():
 	if terrain.texture != null:
 		ratio = float(terrain.texture.get_height()) / maxf(1.0,float(terrain.texture.get_width()))
 	var base_width = maxf(320.0,body.size.x - 8.0)
-	var zoom = [1.0]
 	map_area.custom_minimum_size = Vector2(base_width,base_width * ratio)
 	viewport.add_child(map_area)
 	terrain.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -1496,21 +1505,6 @@ func map_page():
 	terrain.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	map_area.add_child(terrain)
 	terrain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var controls = HBoxContainer.new()
-	body.add_child(controls)
-	for factor in [0.8,1.25,0.0]:
-		var caption = "−" if factor < 1.0 else "+"
-		if factor == 0.0:
-			caption = "Сброс"
-		var zoom_button = Button.new()
-		zoom_button.text = caption
-		zoom_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		zoom_button.custom_minimum_size.y = 48
-		controls.add_child(zoom_button)
-		zoom_button.pressed.connect(func():
-			zoom[0] = 1.0 if factor == 0.0 else clampf(float(zoom[0]) * factor,1.0,3.0)
-			map_area.custom_minimum_size = Vector2(base_width,base_width * ratio) * float(zoom[0])
-		)
 	# Approximate west/east and north/south ordering, not a survey map.
 	var coords = {"Грозный":Vector2(0.48,0.39),"Урус-Мартан":Vector2(0.38,0.65),"Аргун":Vector2(0.61,0.48),"Гудермес":Vector2(0.70,0.24),"Шали":Vector2(0.64,0.73),"Ачхой-Мартан":Vector2(0.23,0.56),"Курчалой":Vector2(0.81,0.59),"Серноводское":Vector2(0.18,0.33),"Шатой":Vector2(0.45,0.83),"Ойсхара":Vector2(0.83,0.40)}
 	var markers: Dictionary = {}
@@ -1527,6 +1521,8 @@ func map_page():
 		map_area.resized.connect(place)
 		place.call()
 		var art = TextureRect.new()
+		art.name = "MapCityArt_"+city_server_id(n)
+		art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1534,12 +1530,13 @@ func map_page():
 		art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		art.anchor_bottom = 0.68
 		var cached: Dictionary = map_city_rows.get(n,{})
-		art.texture = map_city_texture(n,clampi(int(cached.get("city_level",1)),1,20))
+		var city_level = map_city_level(n,cached)
+		art.texture = map_city_texture(n,city_level)
 		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		art.texture = trim_map_texture(art.texture)
 		var plaque = Button.new()
 		plaque.name = "MapCityButton%d" % i
-		plaque.text = n+" · Ур. "+str(cached.get("city_level",1))
+		plaque.text = n+" · Ур. "+str(city_level)
 		plaque.add_theme_font_size_override("font_size",12)
 		plaque.add_theme_color_override("font_color",Color("#fff2ce"))
 		plaque.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
@@ -1566,10 +1563,16 @@ func map_page():
 		hit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		hit.anchor_bottom = 0.68
 		markers[n] = {"art":art,"plaque":plaque}
-	var status = label("Предпросмотр • тестовые уровни" if VisualPreview.active() else "Загрузка общего прогресса…",18,GOLD)
-	body.add_child(status)
+	var status_panel = PanelContainer.new()
+	status_panel.name = "MapProgressPlaque"
+	status_panel.add_theme_stylebox_override("panel",ChatArt.surface("dark") if theme_index == 0 else ornate_style())
+	body.add_child(status_panel)
+	var status = label("ПРЕДПРОСМОТР • ТЕСТОВЫЕ УРОВНИ" if VisualPreview.active() else "ЗАГРУЗКА ОБЩЕГО ПРОГРЕССА…",15,GOLD)
+	status.name = "MapProgressStatus"
+	status_panel.add_child(status)
 	if VisualPreview.active():
 		var levels = HSlider.new()
+		levels.name = "PreviewCityLevel"
 		levels.min_value = 1
 		levels.max_value = 20
 		levels.step = 1
@@ -1604,7 +1607,7 @@ func map_page():
 					server_city_points = int(entry.get("total_contribution",0))
 			for n in markers:
 				var entry: Dictionary = map_city_rows.get(n,{})
-				var level = clampi(int(entry.get("city_level",1)),1,20)
+				var level = map_city_level(n,entry)
 				markers[n]["plaque"].text = n+" · Ур. "+(str(level) if not entry.is_empty() else "—")
 				markers[n]["art"].texture = trim_map_texture(map_city_texture(n,level))
 			status.text = "Общий прогресс • обновляется автоматически"
@@ -1647,7 +1650,7 @@ func map_detail(n: String):
 	selected_map_city = n
 	clear()
 	var entry: Dictionary = map_city_rows.get(n,{})
-	var level = clampi(int(entry.get("city_level",1)),1,20)
+	var level = map_city_level(n,entry)
 	var title_panel = PanelContainer.new()
 	title_panel.name = "CityDetailPlaque"
 	title_panel.add_theme_stylebox_override("panel",reference_frame("header_frame") if theme_index == 0 else ornate_style())
@@ -1659,6 +1662,7 @@ func map_detail(n: String):
 	body.add_child(hero)
 	var art = TextureRect.new()
 	art.name = "CityDetailLandscape"
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	art.custom_minimum_size.y = clampf(size.y * 0.29,220.0,360.0)
@@ -1670,6 +1674,7 @@ func map_detail(n: String):
 	body.add_child(stage_plaque)
 	var title_text = "ЗАГРУЗКА ЭТАПА…" if entry.is_empty() else ("ЭТАП %d / 20  •  %s" % [level,STAGES[level-1]]).to_upper()
 	var title = display_label(title_text,19,GOLD)
+	title.name = "CityDetailStage"
 	stage_plaque.add_child(title)
 	var stats_grid = GridContainer.new()
 	stats_grid.name = "CityDetailStats"
@@ -1722,7 +1727,7 @@ func map_detail(n: String):
 			if str(row.city_name) == n:
 				entry = cached_row
 		if not entry.is_empty():
-			level = clampi(int(entry.get("city_level",1)),1,20)
+			level = map_city_level(n,entry)
 			map_city_rows[n] = entry
 			art.texture = map_detail_texture(n,level)
 			title.text = "ЭТАП %d / 20  •  %s" % [level,STAGES[level-1].to_upper()]

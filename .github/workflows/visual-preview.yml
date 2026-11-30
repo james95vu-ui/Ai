@@ -51,6 +51,7 @@ jobs:
           /tmp/visual-env/bin/python godot/tools/generate_display_font.py godot/ui/fonts/vozrozhdenie_display.ttf
           /tmp/visual-env/bin/python godot/tools/prepare_portraits.py
           /tmp/visual-env/bin/python godot/tools/prepare_stage_art.py
+          /tmp/visual-env/bin/python godot/tools/upscale_city_stage_art.py
           if [[ "$VISUAL_MODE" == full ]]; then
           /tmp/visual-env/bin/python godot/tools/verify_city_graphics.py
           if [[ ! -s godot/music.ogg && ! -s godot/music.wav ]]; then

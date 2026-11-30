@@ -302,11 +302,22 @@ async function check(browser, viewport) {
       const path = join(output, prefix + '-' + name + '.png');
       result.screens.push({ tab: name, path, sampledColors: await capture(page, path) });
       if (tab === 0) {
-        const map = await snapshot(page);
+        let map = await snapshot(page);
+        assert.deepEqual(map.mapZoomControls, {}, 'Map still exposes zoom controls');
+        assert.ok(map.previewCityLevel?.width > 0, 'City level preview control is missing');
+        const levelTarget = Math.min(0.95, map.previewCityLevel.x + map.previewCityLevel.width * 0.27);
+        await click(page, { x: levelTarget, y: map.previewCityLevel.y + map.previewCityLevel.height / 2 },
+          'Проверка смены уровня города');
+        await waitFor(page, state => state.cityMapLevel >= 5);
+        map = await snapshot(page);
+        assert.ok(map.cityMapTexture.endsWith('_05.webp') || map.cityMapTexture.endsWith('_06.webp'),
+          'City marker artwork did not switch to the selected level');
         await click(page, map.activeMapCity, 'Открыть город с карты');
         await waitFor(page, state => state.cityDetailLandscape?.width > 0
           && state.cityDetailStats?.width > 0);
         const detail = await snapshot(page);
+        assert.match(detail.cityDetailStageText, /ЭТАП [5-6] \/ 20/,
+          'City detail did not use the city level shown on the map');
         assert.ok(detail.cityDetailLandscape.y >= 0 &&
           detail.cityDetailLandscape.y + detail.cityDetailLandscape.height <= 1,
         'City landscape is clipped');
