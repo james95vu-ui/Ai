@@ -3,6 +3,24 @@ extends RefCounted
 const Cosmetics = preload("res://ui/cosmetics.gd")
 const Effect = preload("res://ui/chat_style_fx.gd")
 
+static func apply_background(bubble: PanelContainer, id: String):
+	if id == "chat_bg_plain" or not Cosmetics.ITEMS.has(id):
+		return
+	var item: Dictionary = Cosmetics.ITEMS[id]
+	if item.group != "chat_bg" or not item.has("texture"):
+		return
+	var background = TextureRect.new()
+	background.name = "ChatBubbleArtwork"
+	background.texture = load(item.texture)
+	background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	background.stretch_mode = TextureRect.STRETCH_SCALE
+	background.modulate = Color(0.78,0.82,0.86,0.92)
+	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bubble.add_child(background)
+	bubble.move_child(background,0)
+	bubble.set_meta("chat_background",id)
+
 static func apply(bubble: PanelContainer, message: Label, id: String, animate: bool):
 	if id == Cosmetics.DEFAULTS.chat or not Cosmetics.ITEMS.has(id):
 		return

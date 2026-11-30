@@ -2,8 +2,8 @@ extends RefCounted
 
 const FRAME = preload("res://assets/ui/avatar_frame.webp")
 const FRAME_SHADER = preload("res://ui/cosmetic_frame.gdshader")
-const DEFAULTS = {"frame":"emerald","tap":"classic","name":"plain","chat":"chat_plain"}
-const GROUPS = {"frame":"Рамки","tap":"Эффекты","name":"Имя","chat":"Чат"}
+const DEFAULTS = {"frame":"emerald","tap":"classic","name":"plain","chat":"chat_plain","chat_bg":"chat_bg_plain"}
+const GROUPS = {"frame":"Рамки","tap":"Эффекты","name":"Имя","chat":"Текст чата","chat_bg":"Фон чата"}
 const ITEMS = {
 	"emerald":{"group":"frame","title":"Изумрудная рамка","detail":"Золото и изумрудная эмаль","price":0,"color":Color("#efd185")},
 	"ruby":{"group":"frame","title":"Рубиновое сияние","detail":"Тёплый свет и бегущий блик","price":2500,"color":Color("#ff919a")},
@@ -19,6 +19,17 @@ const ITEMS = {
 	"chat_ice":{"group":"chat","title":"Северный лёд","detail":"Голубой текст и мерцающая волна","price":4500,"color":Color("#66e1f0"),"ink":Color("#d3f9ff"),"surface":Color("#133441")},
 	"chat_tower":{"group":"chat","title":"Каменная печать","detail":"Светлый текст на графите и золотая метка","price":6500,"color":Color("#c5956c"),"ink":Color("#f5e5d4"),"surface":Color("#333133")},
 	"chat_fire":{"group":"chat","title":"Огненный след","detail":"Янтарный текст и искры по краю","price":9000,"color":Color("#ff974f"),"ink":Color("#ffcea7"),"surface":Color("#3b251c")},
+	"chat_bg_plain":{"group":"chat_bg","title":"Изумрудная беседа","detail":"Бесплатный спокойный фон","price":0,"color":Color("#6e9b7f")},
+	"chat_bg_sunset":{"group":"chat_bg","title":"Башни на закате","detail":"Каменная кладка и горы в золотом свете","price":2500,"texture":"res://assets/chat_backgrounds/sunset.webp","color":Color("#d89b65")},
+	"chat_bg_iron":{"group":"chat_bg","title":"Железная крепость","detail":"Тёмный металл и суровые башни","price":3500,"texture":"res://assets/chat_backgrounds/iron.webp","color":Color("#a8a9a8")},
+	"chat_bg_moon":{"group":"chat_bg","title":"Лунный перевал","detail":"Ночная долина и сторожевая башня","price":4500,"texture":"res://assets/chat_backgrounds/moon.webp","color":Color("#8fc9f4")},
+	"chat_bg_citadel":{"group":"chat_bg","title":"Горная цитадель","detail":"Крепость над долиной в огнях заката","price":5500,"texture":"res://assets/chat_backgrounds/citadel.webp","color":Color("#e6ad77")},
+	"chat_bg_bridge":{"group":"chat_bg","title":"Каменный мост","detail":"Скалы и старинный арочный мост","price":6500,"texture":"res://assets/chat_backgrounds/bridge.webp","color":Color("#a8c5d4")},
+	"chat_bg_autumn":{"group":"chat_bg","title":"Осенняя стена","detail":"Золотая листва и башни в горах","price":7500,"texture":"res://assets/chat_backgrounds/autumn.webp","color":Color("#d39c63")},
+	"chat_bg_snow":{"group":"chat_bg","title":"Снежный дозор","detail":"Заснеженные вершины и тёплый маяк","price":8500,"texture":"res://assets/chat_backgrounds/snow.webp","color":Color("#b8dcff")},
+	"chat_bg_gate":{"group":"chat_bg","title":"Страж горных ворот","detail":"Тёмный замок у входа в ущелье","price":9500,"texture":"res://assets/chat_backgrounds/gate.webp","color":Color("#a7b8c5")},
+	"chat_bg_highlands":{"group":"chat_bg","title":"Зелёные высоты","detail":"Башенный город среди летних гор","price":10500,"texture":"res://assets/chat_backgrounds/highlands.webp","color":Color("#96c681")},
+	"chat_bg_firelight":{"group":"chat_bg","title":"Ночной костёр","detail":"Северное сияние и свет горного огня","price":12000,"texture":"res://assets/chat_backgrounds/firelight.webp","color":Color("#8fd9d2")},
 }
 
 static func portrait(picture: TextureRect, diameter: float, frame_id: String, animate: bool) -> Control:

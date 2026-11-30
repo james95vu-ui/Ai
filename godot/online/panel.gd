@@ -528,7 +528,7 @@ func render_chat(messages: Array):
 		send.name = "ChatSend"
 		send.tooltip_text = "Отправить сообщение"
 		line.add_child(send)
-	var signature = JSON.stringify([messages,muted_authors,host.equipped_cosmetics.chat])
+	var signature = JSON.stringify([messages,muted_authors,host.equipped_cosmetics.chat,host.equipped_cosmetics.chat_bg])
 	if signature == message_signature:
 		return
 	message_signature = signature
@@ -592,6 +592,7 @@ func message_card(msg: Dictionary, animate: bool):
 	var bubble = PanelContainer.new()
 	bubble.add_theme_stylebox_override("panel",ChatArt.surface("own" if own else "bubble"))
 	column.add_child(bubble)
+	ChatStyles.apply_background(bubble,host.equipped_cosmetics.chat_bg)
 	var content = chat_left_label(str(msg.get("body","")),21)
 	bubble.add_child(content)
 	if own:

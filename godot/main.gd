@@ -1920,11 +1920,12 @@ func cosmetic_portrait(diameter: int, frame_id: String = "") -> Control:
 func cosmetics_page(group: String = "frame"):
 	clear()
 	card("Магазин оформления","Личные монеты: "+format_number(coins))
-	var tabs = HBoxContainer.new()
-	tabs.add_theme_constant_override("separation",6)
+	var tabs = HFlowContainer.new()
+	tabs.add_theme_constant_override("h_separation",6)
+	tabs.add_theme_constant_override("v_separation",6)
 	body.add_child(tabs)
 	for key in Cosmetics.GROUPS:
-		var tab = game_button(Cosmetics.GROUPS[key],"chat" if key == "chat" else "gift",cosmetics_page.bind(key),58,19,key == group)
+		var tab = game_button(Cosmetics.GROUPS[key],"chat" if key in ["chat","chat_bg"] else "gift",cosmetics_page.bind(key),58,18,key == group)
 		tab.name = "CosmeticGroup_"+key
 		tabs.add_child(tab)
 	for id in Cosmetics.ITEMS:
@@ -1965,14 +1966,17 @@ func cosmetics_page(group: String = "frame"):
 		var detail = label(item.detail,19,GOLD)
 		detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		content.add_child(detail)
-		if group == "chat":
+		if group in ["chat","chat_bg"]:
 			var bubble = PanelContainer.new()
 			bubble.add_theme_stylebox_override("panel",ChatArt.surface("own"))
 			content.add_child(bubble)
+			if group == "chat_bg":
+				ChatStyles.apply_background(bubble,id)
 			var example = label("Сегодня строим городской парк!",21)
 			example.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			bubble.add_child(example)
-			ChatStyles.apply(bubble,example,id,effects_enabled)
+			if group == "chat":
+				ChatStyles.apply(bubble,example,id,effects_enabled)
 		var equipped = equipped_cosmetics[group] == id
 		var owned = item.price == 0 or owned_cosmetics.has(id)
 		var text = "Выбрано" if equipped else ("Применить" if owned else "Купить • %s монет" % format_number(item.price))

@@ -56,9 +56,15 @@ func snapshot(_args: Array) -> void:
 		for label in game.body.find_children("*","Label",true,false):
 			labels.append(label.text)
 	var chat_styles: Dictionary = {}
+	var chat_backgrounds: Dictionary = {}
 	for bubble in game.body.find_children("*","PanelContainer",true,false):
+		if bubble.has_meta("chat_background"):
+			chat_backgrounds[str(bubble.get_meta("chat_background"))] = true
 		if bubble.has_meta("chat_style"):
-			var message := bubble.get_child(0) as Label
+			var message_labels: Array = bubble.find_children("*","Label",true,false)
+			if message_labels.is_empty():
+				continue
+			var message: Label = message_labels[0] as Label
 			var style: String = bubble.get_meta("chat_style")
 			chat_styles[style if not game.dedicated_voice_page else message.text] = style
 	var selected: String = game.selected_building
@@ -80,6 +86,7 @@ func snapshot(_args: Array) -> void:
 		"chatInput": bounds(game.body.find_child("ChatInput",true,false)),
 		"chatSend": bounds(game.body.find_child("ChatSend",true,false)),
 		"chatStyles": chat_styles,
+		"chatBackgrounds": chat_backgrounds,
 		"chatOpen": game.dedicated_voice_page and not game.body.find_children("*", "LineEdit", true, false).is_empty(),
 		"navigation": navigation,
 		"tap": bounds(game.tap_btn),
