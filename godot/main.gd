@@ -1701,9 +1701,6 @@ func map_detail(n: String):
 	var back_to_map = button("‹  НАЗАД К КАРТЕ",show_screen.bind(0),48,16)
 	back_to_map.name = "CityDetailBack"
 	body.add_child(back_to_map)
-	if effects_enabled:
-		art.modulate.a = 0.0
-		art.create_tween().tween_property(art,"modulate:a",1.0,0.25)
 	while is_instance_valid(art) and art.is_inside_tree() and serial == map_request_serial:
 		var result = await online_client.call_rpc("city_leaderboard",{},false)
 		if not is_instance_valid(art) or not art.is_inside_tree() or serial != map_request_serial:
@@ -2896,3 +2893,6 @@ func load_game():
 	weekly_claimed = bool(d.get("weekly_claimed",false))
 	vibration = bool(d.get("vibration",true))
 	effects_enabled = bool(d.get("effects_enabled",true))
+	daily_builds = int(d.get("daily_builds",0))
+	daily_reward_day = str(d.get("daily_reward_day",""))
+	check_day()
