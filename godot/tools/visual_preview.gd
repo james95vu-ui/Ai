@@ -71,6 +71,7 @@ func snapshot(_args: Array) -> void:
 			var style: String = bubble.get_meta("chat_style")
 			chat_styles[style if not game.dedicated_voice_page else message.text] = style
 	var selected: String = game.selected_building
+	var city_marker = game.body.find_child("MapCityButton0",true,false)
 	JavaScriptBridge.get_interface("window").vozPreviewState = JSON.stringify({
 		"tab": game.current,
 		"cosmetics": game.equipped_cosmetics,
@@ -96,6 +97,13 @@ func snapshot(_args: Array) -> void:
 		"dock": bounds(reference.dock) if is_instance_valid(reference) else {},
 		"energyButton": bounds(reference.energy_button) if is_instance_valid(reference) else {},
 		"picker": bounds(game.body.get_node_or_null("BuildingPicker")),
+		"activeMapCity": bounds(city_marker),
+		"cityDetailLandscape": bounds(game.body.find_child("CityDetailLandscape",true,false)),
+		"cityDetailStats": bounds(game.body.find_child("CityDetailStats",true,false)),
+		"cityDetailPlaque": bounds(game.body.find_child("CityDetailPlaque",true,false)),
+		"cityDetailBack": bounds(game.body.find_child("CityDetailBack",true,false)),
+		"districtProgress": bounds(game.body.find_child("DistrictProgressPanel",true,false)),
+		"shopFairness": bounds(game.body.find_child("CosmeticsFairnessNote",true,false)),
 		"firstBuilding": bounds(game.body.find_child("SelectBuilding0",true,false)),
 		"selectedBuilding": selected,
 		"buildingPercent": game.building_completion(selected) if not selected.is_empty() else 0,

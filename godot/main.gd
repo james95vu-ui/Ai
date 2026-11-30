@@ -954,7 +954,7 @@ func show_screen(i: int):
 	header_panel.add_theme_stylebox_override("panel",ornate_style())
 	current = i
 	clear()
-	header_panel.visible = i not in [1,2]
+	header_panel.visible = i != 2
 	for c in nav.get_children():
 		nav.remove_child(c)
 		c.queue_free()
@@ -1198,40 +1198,35 @@ func stage_texture(index: int = 0, target_city: String = "") -> Texture2D:
 	return ChatArt.panorama()
 
 func city_page():
-	header_panel.hide()
 	if preview_stage < 1:
 		preview_stage = stage
 	var title_panel = PanelContainer.new()
-	title_panel.add_theme_stylebox_override("panel",reference_frame("header_frame"))
-	title_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	title_panel.custom_minimum_size.x = 445
+	title_panel.name = "CityStagePlaque"
+	title_panel.add_theme_stylebox_override("panel",reference_frame("header_frame") if theme_index == 0 else ornate_style())
 	body.add_child(title_panel)
-	var title_column = VBoxContainer.new()
-	title_column.add_theme_constant_override("separation",1)
-	title_panel.add_child(title_column)
-	title_column.add_child(label("Город",32,Color("#fff6dc")))
-	title_column.add_child(label(city,23))
+	title_panel.add_child(display_label(city.to_upper(),27,GOLD))
 	var stage_frame = PanelContainer.new()
+	stage_frame.name = "CityLandscapeFrame"
 	stage_frame.add_theme_stylebox_override("panel",ChatArt.surface("frame") if theme_index == 0 else ornate_style())
 	body.add_child(stage_frame)
 	var scene = VBoxContainer.new()
-	scene.add_theme_constant_override("separation",4)
+	scene.add_theme_constant_override("separation",0)
 	stage_frame.add_child(scene)
 	var art = TextureRect.new()
 	var stage_art = stage_texture(preview_stage)
 	var crop = AtlasTexture.new()
 	crop.atlas = stage_art
 	var art_size = stage_art.get_size()
-	crop.region = Rect2(0,art_size.y*0.105,art_size.x,art_size.y*0.895)
+	crop.region = Rect2(0,art_size.y*0.04,art_size.x,art_size.y*0.96)
 	art.texture = crop
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	art.custom_minimum_size.y = clampf(size.y*0.345,305,515)
+	art.custom_minimum_size.y = clampf(size.y*0.29,220,360)
 	scene.add_child(art)
-	var stage_name = label("Этап %d / 20 • %s" % [preview_stage,STAGES[preview_stage-1]],23,GOLD)
+	var stage_name = display_label(("ЭТАП %d / 20  •  %s" % [preview_stage,STAGES[preview_stage-1]]).to_upper(),19,GOLD)
 	scene.add_child(stage_name)
 	if preview_stage > stage:
-		scene.add_child(label("Предпросмотр • этап ещё закрыт",17,Color("#d4c3a0")))
+		scene.add_child(label("Предпросмотр • этап ещё закрыт",16,Color("#d4c3a0")))
 	var stage_row = HBoxContainer.new()
 	stage_row.add_theme_constant_override("separation",6)
 	body.add_child(stage_row)
@@ -1263,12 +1258,11 @@ func city_page():
 	if theme_index == 0:
 		ChatArt.decorate(next)
 	stage_row.add_child(next)
-	var invest_btn = game_button("Выбрать стройку","city",building_page,76,23,true)
+	var invest_btn = game_button("ОТКРЫТЬ СТРОИТЕЛЬСТВО","city",building_page,64,21,true)
 	invest_btn.name = "BuildingPicker"
-	invest_btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	invest_btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 	body.add_child(invest_btn)
-	var progress_card = card("Текущий вклад",format_number(contribution)+" монет")
+	var progress_card = card("ВКЛАД В ВОЗРОЖДЕНИЕ",format_number(contribution)+" личных монет")
+	progress_card.name = "CityContributionPanel"
 	server_progress_label = label("",18,GOLD)
 	progress_card.add_child(server_progress_label)
 	update_server_progress_label()
@@ -1280,12 +1274,20 @@ func city_page():
 	stage_meter.custom_minimum_size.y = 20
 	stage_meter.add_theme_stylebox_override("fill",style(Color("#36bd72"),8,0))
 	progress_card.add_child(stage_meter)
-	var actions = HBoxContainer.new()
-	actions.add_theme_constant_override("separation",8)
-	body.add_child(actions)
-	actions.add_child(game_button("Чаты объектов","chat",online_page.bind("chat_rooms"),92,18))
-	card("Доход недвижимости","+%d монет/с • объектов: %d / 100" % [building_income,buildings.size()])
-	body.add_child(label("Награды за этапы",25,GOLD))
+	var stat_row = HBoxContainer.new()
+	stat_row.add_theme_constant_override("separation",6)
+	body.add_child(stat_row)
+	for stat in [["ДОХОД", "+%d/с" % building_income],["ПОСТРОЕК", "%d / 100" % buildings.size()],["ЭТАП", "%d / 20" % stage]]:
+		var chip = PanelContainer.new()
+		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chip.add_theme_stylebox_override("panel",ChatArt.surface("bubble") if theme_index == 0 else style(Color("#082721"),14,1))
+		stat_row.add_child(chip)
+		var chip_text = VBoxContainer.new()
+		chip.add_child(chip_text)
+		chip_text.add_child(label(stat[0],13,GOLD))
+		chip_text.add_child(display_label(stat[1],19,Color.WHITE))
+	body.add_child(game_button("ЧАТ ГОРОДА","chat",online_page.bind("chat_rooms"),54,17))
+	body.add_child(display_label("НАГРАДЫ ЗА ЭТАПЫ",22,GOLD))
 	var rewards = GridContainer.new()
 	rewards.columns = 2
 	body.add_child(rewards)
@@ -1326,19 +1328,20 @@ func claim_milestone(goal: int):
 
 func building_page():
 	clear()
-	body.add_child(display_label("Выберите стройку",30,GOLD))
+	body.add_child(display_label("ВЫБЕРИТЕ СТРОЙКУ",25,GOLD))
 	var tabs = HBoxContainer.new()
+	tabs.add_theme_constant_override("separation",8)
 	body.add_child(tabs)
-	var previous = button("‹",change_group.bind(-1),60,24)
+	var previous = game_button("‹","pin",change_group.bind(-1),50,22)
 	previous.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	previous.custom_minimum_size.x = 64
 	previous.disabled = building_group == 0
 	tabs.add_child(previous)
-	var district = label("Район %d / 10" % (building_group+1),24,GOLD)
+	var district = display_label("РАЙОН %d / 10" % (building_group+1),21,GOLD)
 	district.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	district.autowrap_mode = TextServer.AUTOWRAP_OFF
 	tabs.add_child(district)
-	var next = button("›",change_group.bind(1),60,24)
+	var next = game_button("›","pin",change_group.bind(1),50,22)
 	next.size_flags_horizontal = Control.SIZE_SHRINK_END
 	next.custom_minimum_size.x = 64
 	next.disabled = building_group == 9
@@ -1350,38 +1353,57 @@ func building_page():
 		levels += lv
 		if lv > 0:
 			complete += 1
-	card("Развитие района","Объектов: %d / 10 • уровней: %d / 100 • +%d/с" % [complete,levels,levels])
+	var district_panel = PanelContainer.new()
+	district_panel.name = "DistrictProgressPanel"
+	district_panel.add_theme_stylebox_override("panel",ChatArt.surface("frame") if theme_index == 0 else ornate_style())
+	body.add_child(district_panel)
+	var district_summary = VBoxContainer.new()
+	district_panel.add_child(district_summary)
+	district_summary.add_child(label("РАЗВИТИЕ РАЙОНА",16,GOLD))
+	district_summary.add_child(display_label("Объектов %d / 10  •  уровней %d / 100" % [complete,levels],17,Color.WHITE))
+	var district_income = ProgressBar.new()
+	district_income.max_value = 100
+	district_income.value = levels
+	district_income.show_percentage = false
+	district_income.custom_minimum_size.y = 9
+	district_income.add_theme_stylebox_override("fill",style(Color("#34c878"),5,0))
+	district_summary.add_child(district_income)
 	for i in range(building_group*10,building_group*10+10):
 		var key = str(i)
 		var lv = int(buildings.get(key,0))
 		var panel = PanelContainer.new()
-		panel.add_theme_stylebox_override("panel",style(Color("#0a2528"),16,1))
+		panel.add_theme_stylebox_override("panel",ChatArt.surface("bubble") if theme_index == 0 else style(Color("#0a2528"),16,1))
+		panel.custom_minimum_size.y = 112
 		body.add_child(panel)
 		var row = HBoxContainer.new()
 		row.add_theme_constant_override("separation",10)
 		panel.add_child(row)
 		var picture = TextureRect.new()
 		picture.texture = load("res://ui/buildings/type_%d.svg" % (i%10))
-		picture.custom_minimum_size = Vector2(112,100)
+		picture.custom_minimum_size = Vector2(76,82)
 		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		row.add_child(picture)
 		var v = VBoxContainer.new()
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(v)
-		v.add_child(label(BUILDING_TYPES[i%10],23,GOLD))
-		v.add_child(label("%.1f%% • Ур. %d / 10 • +%d/с" % [building_completion(key),lv,lv],19))
+		var building_title = display_label(BUILDING_TYPES[i%10],18,GOLD)
+		building_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		v.add_child(building_title)
+		var details = label("%.1f%%  •  Ур. %d / 10  •  +%d/с" % [building_completion(key),lv,lv],14)
+		details.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		v.add_child(details)
 		var p = ProgressBar.new()
 		p.max_value = 100
 		p.value = building_completion(key)
 		p.show_percentage = false
-		p.custom_minimum_size.y = 12
+		p.custom_minimum_size.y = 8
 		p.add_theme_stylebox_override("fill",style(Color("#35b56b"),5,0))
 		v.add_child(p)
-		var btn = button("Открыть в тапалке" if key == selected_building else "Выбрать",select_building.bind(key),54,20)
+		var btn = game_button("В ТАПАЛКУ" if key == selected_building else "ВЫБРАТЬ ПОСТРОЙКУ","city",select_building.bind(key),38,14,key == selected_building)
 		btn.name = "SelectBuilding"+key
 		v.add_child(btn)
-	body.add_child(button("Назад",show_screen.bind(current)))
+	body.add_child(button("Назад к городу",show_screen.bind(1),48,17))
 
 
 func change_group(direction: int):
@@ -1516,6 +1538,7 @@ func map_page():
 		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		art.texture = trim_map_texture(art.texture)
 		var plaque = Button.new()
+		plaque.name = "MapCityButton%d" % i
 		plaque.text = n+" · Ур. "+str(cached.get("city_level",1))
 		plaque.add_theme_font_size_override("font_size",12)
 		plaque.add_theme_color_override("font_color",Color("#fff2ce"))
@@ -1623,24 +1646,61 @@ func map_detail(n: String):
 	var serial = map_request_serial
 	selected_map_city = n
 	clear()
-	body.add_child(display_label(n,32,GOLD))
 	var entry: Dictionary = map_city_rows.get(n,{})
 	var level = clampi(int(entry.get("city_level",1)),1,20)
+	var title_panel = PanelContainer.new()
+	title_panel.name = "CityDetailPlaque"
+	title_panel.add_theme_stylebox_override("panel",reference_frame("header_frame") if theme_index == 0 else ornate_style())
+	body.add_child(title_panel)
+	title_panel.add_child(display_label(n.to_upper(),26,GOLD))
+	var hero = PanelContainer.new()
+	hero.name = "CityDetailLandscapeFrame"
+	hero.add_theme_stylebox_override("panel",ChatArt.surface("frame") if theme_index == 0 else ornate_style())
+	body.add_child(hero)
 	var art = TextureRect.new()
+	art.name = "CityDetailLandscape"
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	art.custom_minimum_size.y = clampf(size.y * 0.43,320.0,600.0)
-	body.add_child(art)
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.custom_minimum_size.y = clampf(size.y * 0.29,220.0,360.0)
+	art.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hero.add_child(art)
 	art.texture = map_detail_texture(n,level)
-	var title = label("Загрузка этапа…" if entry.is_empty() else "Этап %d / 20 • %s" % [level,STAGES[level-1]],24,GOLD)
-	body.add_child(title)
-	var stats = label("Проверяем статистику…",20)
-	body.add_child(stats)
+	var stage_plaque = PanelContainer.new()
+	stage_plaque.add_theme_stylebox_override("panel",ChatArt.surface("dark") if theme_index == 0 else style(Color("#071b18"),15,1))
+	body.add_child(stage_plaque)
+	var title_text = "ЗАГРУЗКА ЭТАПА…" if entry.is_empty() else ("ЭТАП %d / 20  •  %s" % [level,STAGES[level-1]]).to_upper()
+	var title = display_label(title_text,19,GOLD)
+	stage_plaque.add_child(title)
+	var stats_grid = GridContainer.new()
+	stats_grid.name = "CityDetailStats"
+	stats_grid.columns = 2
+	stats_grid.add_theme_constant_override("h_separation",8)
+	stats_grid.add_theme_constant_override("v_separation",6)
+	body.add_child(stats_grid)
+	var stat_values: Array[Label] = []
+	var initial_values = ["—", "—", "—", "…"] if entry.is_empty() else [str(entry.get("rank","—")),str(entry.get("member_count","—")),format_number(int(entry.get("total_contribution",0))),str(entry.get("online_count","—"))]
+	for stat_index in range(4):
+		var card = PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override("panel",ChatArt.surface("bubble") if theme_index == 0 else style(Color("#0b2923"),13,1))
+		stats_grid.add_child(card)
+		var column = VBoxContainer.new()
+		column.add_theme_constant_override("separation",1)
+		card.add_child(column)
+		column.add_child(label(["МЕСТО", "ЖИТЕЛИ", "БАЛЛЫ", "ОНЛАЙН"][stat_index],12,GOLD))
+		var value_label = display_label(initial_values[stat_index],18,Color.WHITE)
+		column.add_child(value_label)
+		stat_values.append(value_label)
+	var stats_status = label("Проверяем данные города…" if entry.is_empty() else "Данные рейтинга",14,Color("#b5c7b9"))
+	stats_status.name = "CityDetailConnectionStatus"
+	body.add_child(stats_status)
 	if n == city:
-		body.add_child(button("Открыть строительство",show_screen.bind(1)))
+		body.add_child(game_button("ОТКРЫТЬ СТРОИТЕЛЬСТВО","city",show_screen.bind(1),60,19,true))
 	else:
-		body.add_child(game_button("Проверить возможность переезда","pin",transfer_page.bind(n),72,21,true))
-	body.add_child(button("Назад к карте",show_screen.bind(0)))
+		body.add_child(game_button("ВЫБРАТЬ ЭТОТ ГОРОД","pin",transfer_page.bind(n),60,19,true))
+	var back_to_map = button("‹  НАЗАД К КАРТЕ",show_screen.bind(0),48,16)
+	back_to_map.name = "CityDetailBack"
+	body.add_child(back_to_map)
 	if effects_enabled:
 		art.modulate.a = 0.0
 		create_tween().tween_property(art,"modulate:a",1.0,0.25)
@@ -1665,12 +1725,17 @@ func map_detail(n: String):
 				level = clampi(int(entry.get("city_level",1)),1,20)
 				map_city_rows[n] = entry
 				art.texture = map_detail_texture(n,level)
-				title.text = "Этап %d / 20 • %s" % [level,STAGES[level-1]]
-				stats.text = "Место в рейтинге: %d\nЖителей: %s\nБаллы: %s\nОнлайн: %s" % [int(entry.rank),str(entry.get("member_count","нет данных")),str(entry.get("total_contribution","нет данных")),str(entry.get("online_count","нет данных"))]
+				title.text = "ЭТАП %d / 20  •  %s" % [level,STAGES[level-1].to_upper()]
+				stat_values[0].text = str(entry.get("rank","—"))
+				stat_values[1].text = str(entry.get("member_count","нет данных"))
+				stat_values[2].text = format_number(int(entry.get("total_contribution",0)))
+				stat_values[3].text = str(entry.get("online_count","нет данных"))
+				stats_status.text = "ГОРОД В СЕТИ  •  ОБНОВЛЕНИЕ РЕЙТИНГА"
 			else:
 				title.text = "Нет подтверждённых данных города"
+				stats_status.text = "Статистика появится после регистрации жителей"
 		else:
-			stats.text = "Нет связи с сервером • повторяем проверку" if entry.is_empty() else "Последние полученные данные (нет связи)\nМесто: %s\nЖителей: %s\nБаллы: %s" % [str(entry.get("rank","—")),str(entry.get("member_count","—")),str(entry.get("total_contribution","—"))]
+			stats_status.text = "НЕТ СВЯЗИ  •  ПОВТОРНАЯ ПРОВЕРКА" if entry.is_empty() else "ПОСЛЕДНИЕ СОХРАНЁННЫЕ ДАННЫЕ"
 		await get_tree().create_timer(15.0).timeout
 
 func open_quests(filter: int):
@@ -1923,37 +1988,34 @@ func cosmetics_page(group: String = "frame"):
 	title_row.add_theme_constant_override("separation",8)
 	body.add_child(title_row)
 	var back = button("‹",profile_page,56,30)
-	back.custom_minimum_size.x = 48
+	back.custom_minimum_size.x = 42
 	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	back.tooltip_text = "Вернуться в профиль"
 	ChatArt.decorate(back,"dark")
 	title_row.add_child(back)
 	var title_panel = PanelContainer.new()
 	title_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_panel.custom_minimum_size.y = 94
+	title_panel.custom_minimum_size.y = 76
 	title_panel.add_theme_stylebox_override("panel",reference_frame("header_frame") if theme_index == 0 else ornate_style())
 	title_row.add_child(title_panel)
-	var title_text = display_label("Магазин\nоформления",29,GOLD)
+	var title_text = display_label("МАГАЗИН\nОФОРМЛЕНИЯ",20,GOLD)
 	title_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_panel.add_child(title_text)
 	var wallet = PanelContainer.new()
 	wallet.name = "ShopPersonalBalance"
-	wallet.custom_minimum_size = Vector2(180,54)
+	wallet.custom_minimum_size = Vector2(108,48)
 	wallet.add_theme_stylebox_override("panel",reference_frame("header_frame") if theme_index == 0 else ornate_style())
 	title_row.add_child(wallet)
 	var wallet_row = HBoxContainer.new()
 	wallet_row.add_theme_constant_override("separation",5)
 	wallet_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	wallet.add_child(wallet_row)
-	var wallet_coin = TextureRect.new()
-	wallet_coin.texture = load("res://ui/icons/coin.svg")
-	wallet_coin.custom_minimum_size = Vector2(20,20)
-	wallet_coin.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	wallet_coin.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	wallet_row.add_child(wallet_coin)
+	wallet_row.add_child(texture_view("res://ui/icons/coin.svg",Vector2(20,20)))
 	var balance_amount = label(format_number(coins),14,Color.WHITE)
 	balance_amount.autowrap_mode = TextServer.AUTOWRAP_OFF
-	balance_amount.custom_minimum_size.x = 96
+	balance_amount.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	balance_amount.clip_text = true
+	balance_amount.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	wallet_row.add_child(balance_amount)
 	var hero_frame = PanelContainer.new()
 	hero_frame.add_theme_stylebox_override("panel",reference_frame("header_frame") if theme_index == 0 else ornate_style())
@@ -1994,17 +2056,17 @@ func cosmetics_page(group: String = "frame"):
 			continue
 		var shell = PanelContainer.new()
 		shell.add_theme_stylebox_override("panel",reference_frame("header_frame") if theme_index == 0 else ornate_style())
-		shell.custom_minimum_size.y = 190
+		shell.custom_minimum_size.y = 148
 		body.add_child(shell)
 		var row = HBoxContainer.new()
 		row.add_theme_constant_override("separation",10)
 		shell.add_child(row)
 		if group == "frame":
-			row.add_child(cosmetic_portrait(156,id))
+			row.add_child(cosmetic_portrait(104,id))
 		elif group == "tap":
 			var effect = TapSparks.new()
 			effect.variant = id
-			effect.custom_minimum_size = Vector2(100,100)
+			effect.custom_minimum_size = Vector2(82,82)
 			row.add_child(effect)
 			if effects_enabled:
 				effect.burst(false)
@@ -2015,17 +2077,17 @@ func cosmetics_page(group: String = "frame"):
 				effect.add_child(timer)
 		elif group == "name":
 			var sample = label("Аа",33,item.color)
-			sample.custom_minimum_size.x = 94
+			sample.custom_minimum_size.x = 70
 			Cosmetics.style_name(sample,id)
 			row.add_child(sample)
 		var content = VBoxContainer.new()
 		content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(content)
-		var title = label(item.title,28)
-		title.add_theme_font_size_override("font_size",28)
+		var title = display_label(item.title,20,GOLD)
+		title.add_theme_font_size_override("font_size",20)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		content.add_child(title)
-		var detail = label(item.detail,19,GOLD)
+		var detail = label(item.detail,15,GOLD)
 		detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		content.add_child(detail)
 		if group in ["chat","chat_bg"]:
@@ -2034,7 +2096,7 @@ func cosmetics_page(group: String = "frame"):
 			content.add_child(bubble)
 			if group == "chat_bg":
 				ChatStyles.apply_background(bubble,id)
-			var example = label("Сегодня строим городской парк!",21)
+			var example = label("Сегодня строим городской парк!",15)
 			example.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			bubble.add_child(example)
 			if group == "chat":
@@ -2042,7 +2104,7 @@ func cosmetics_page(group: String = "frame"):
 		var equipped = equipped_cosmetics[group] == id
 		var owned = item.price == 0 or owned_cosmetics.has(id)
 		var text = "✓ Выбрано" if equipped else ("Бесплатно" if item.price == 0 else ("Применить" if owned else format_number(item.price)))
-		var action = button(text,equip_cosmetic.bind(id),50,20)
+		var action = game_button(text,"coin",equip_cosmetic.bind(id),42,16,item.price == 0 or owned)
 		if item.price > 0 and not owned:
 			action.icon = load("res://ui/icons/coin.svg")
 			action.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2059,8 +2121,13 @@ func cosmetics_page(group: String = "frame"):
 		content.add_child(action)
 	var fairness = CenterContainer.new()
 	fairness.name = "CosmeticsFairnessNote"
+	fairness.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fairness.custom_minimum_size.y = 32
-	var fairness_text = label("◇  Только оформление — без бонусов к городу",14,GOLD)
+	var fairness_text = label("◈  ТОЛЬКО ОФОРМЛЕНИЕ  •  БЕЗ БОНУСОВ К ГОРОДУ",12,GOLD)
+	fairness_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fairness_text.autowrap_mode = TextServer.AUTOWRAP_OFF
+	fairness_text.clip_text = true
+	fairness_text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	fairness.add_child(fairness_text)
 	body.add_child(fairness)
 

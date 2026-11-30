@@ -118,6 +118,10 @@ async function checkCosmetics(page, result, prefix) {
   await click(page, (await snapshot(page)).storeButtons.CosmeticsShop, 'Магазин оформления');
   await expectHeading(page, 'Магазин оформления');
   const before = await snapshot(page);
+  assert.ok(before.shopFairness?.width > 0 && before.shopFairness.height > 0,
+    'The fairness note collapsed in the cosmetics shop');
+  assert.ok(before.shopFairness.width > before.shopFairness.height,
+    'The fairness note is wrapped vertically');
   assert.equal(before.cosmetics.frame, 'emerald');
   assert.ok(before.storeButtons.Cosmetic_lunar_crescent && before.storeButtons.Cosmetic_tower_keeper
     && before.storeButtons.Cosmetic_aurora && before.storeButtons.Cosmetic_fire_vortex,
@@ -292,6 +296,22 @@ async function check(browser, viewport) {
         tab, { timeout: 8000 });
       const path = join(output, prefix + '-' + name + '.png');
       result.screens.push({ tab: name, path, sampledColors: await capture(page, path) });
+      if (tab === 0) {
+        const map = await snapshot(page);
+        await click(page, map.activeMapCity, 'Открыть город с карты');
+        await waitFor(page, state => state.cityDetailLandscape?.width > 0
+          && state.cityDetailStats?.width > 0);
+        const detail = await snapshot(page);
+        assert.ok(detail.cityDetailLandscape.y >= 0 &&
+          detail.cityDetailLandscape.y + detail.cityDetailLandscape.height <= 1,
+        'City landscape is clipped');
+        assert.ok(detail.cityDetailBack?.width > 0, 'City detail navigation is missing');
+        const detailPath = join(output, prefix + '-city-detail.png');
+        result.screens.push({ tab: 'city detail', path: detailPath,
+          sampledColors: await capture(page, detailPath) });
+        await click(page, detail.cityDetailBack, 'Назад к карте');
+        await waitFor(page, state => state.activeMapCity?.width > 0);
+      }
     }
     result.tapperShortcuts = await checkTapperShortcuts(page);
     await checkCosmetics(page, result, prefix);
@@ -302,6 +322,9 @@ async function check(browser, viewport) {
     await waitFor(page, state => state.picker.width > 0);
     await click(page, (await snapshot(page)).picker, 'Выбрать стройку');
     await waitFor(page, state => state.firstBuilding.width > 0);
+    const buildingPickerPath = join(output, prefix + '-building-picker.png');
+    result.screens.push({ tab: 'building picker', path: buildingPickerPath,
+      sampledColors: await capture(page, buildingPickerPath) });
     await click(page, (await snapshot(page)).firstBuilding, 'Выбрать жилой дом');
     await waitFor(page, state => state.tab === 3 && state.selectedBuilding === '0');
     await click(page, (await snapshot(page)).navigation[3], 'Тапалка');
