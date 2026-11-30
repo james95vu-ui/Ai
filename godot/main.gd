@@ -1076,28 +1076,7 @@ func show_screen(i: int):
 		nav.remove_child(c)
 		c.queue_free()
 	for k in range(7):
-		var b = button(TABS[k] if k != 3 else "",show_screen.bind(k),82,13 if k == 5 else 16)
-		b.clip_text = true
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.size_flags_vertical = Control.SIZE_SHRINK_END
-		b.icon = load("res://nav_%d.svg" % k)
-		b.expand_icon = true
-		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		b.add_theme_constant_override("icon_max_width",38)
-		b.custom_minimum_size.x = 0
-		if k == 3:
-			b.custom_minimum_size = Vector2(82,96)
-			b.size_flags_stretch_ratio = 1.22
-			b.icon = circular_medallion()
-			b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
-			b.add_theme_constant_override("icon_max_width",90)
-			for state in ["normal","pressed","hover","focus"]:
-				b.add_theme_stylebox_override(state,StyleBoxEmpty.new())
-			b.tooltip_text = "Тапалка"
-			b.modulate = Color.WHITE if k == i else Color(0.85,0.87,0.82)
-
-		nav.add_child(b)
+		nav.add_child(make_navigation_button(k))
 	if i == 1:
 		preview_stage = stage
 	city_art.texture = load("res://assets/ui/green_texture.png") if theme_index == 0 else load("res://assets/ui/city_panorama.png")
@@ -1126,6 +1105,27 @@ func show_screen(i: int):
 		5: settings_page()
 		6: more_page()
 	refresh()
+
+func make_navigation_button(k: int) -> Button:
+	var b = button(TABS[k] if k != 3 else "",show_screen.bind(k),82,13 if k == 5 else 16)
+	b.clip_text = true
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.size_flags_vertical = Control.SIZE_SHRINK_END
+	b.icon = load("res://nav_%d.svg" % k)
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.add_theme_constant_override("icon_max_width",38)
+	b.custom_minimum_size.x = 0
+	b.modulate = Color.WHITE if k == current else Color(0.82,0.85,0.82)
+	if k == 3:
+		b.custom_minimum_size = Vector2(82,96)
+		b.size_flags_stretch_ratio = 1.22
+		b.icon = circular_medallion()
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+		b.add_theme_constant_override("icon_max_width",90)
+		b.tooltip_text = "Тапалка"
+	return b
 
 func circular_medallion() -> Texture2D:
 	if medallion_texture != null:
