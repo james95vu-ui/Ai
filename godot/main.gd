@@ -167,6 +167,9 @@ var boost_buy_button: Button
 var login_status: Label
 var login_button: Button
 var login_timer: Timer
+var page_back_action = Callable()
+var back_swipe_start = Vector2(-1,-1)
+var silent_connect_busy = false
 const PALETTES = [Color("#123e31"),Color("#243e63"),Color("#53302e")]
 const ACCENTS = [Color("#eac477"),Color("#a8d7ff"),Color("#f4bd9b")]
 
@@ -305,13 +308,49 @@ func _ready():
 		if VisualPreview.web():
 			add_child(VisualPreview.new())
 		return
-	login_screen()
+	var resumed_local_game = false
+	var cached_account_id = str(online_client.user_id)
+	if not cached_account_id.is_empty():
+		set_account_save_paths(cached_account_id)
+		load_game()
+		if not city.is_empty() and Characters.valid(avatar_id):
+			game_unlocked = true
+			profile_avatar.texture = Characters.texture(avatar_id,cached_account_id)
+			show_screen(3)
+			resumed_local_game = true
+	if not resumed_local_game:
+		login_screen()
 	login_timer = Timer.new()
 	login_timer.wait_time = 1.0
 	login_timer.timeout.connect(check_login_callback)
 	add_child(login_timer)
 	login_timer.start()
-	await restore_login()
+	if resumed_local_game:
+		call_deferred("refresh_cached_session")
+	else:
+		await restore_login()
+
+func set_account_save_paths(account_id: String):
+	SAVE_FILE = "user://player_"+account_id+".json"
+	SAVE_BACKUP = "user://player_"+account_id+".backup.json"
+	SAVE_TEMP = "user://player_"+account_id+".tmp.json"
+
+func refresh_cached_session():
+	if silent_connect_busy or not game_unlocked or str(online_client.user_id).is_empty():
+		return
+	silent_connect_busy = true
+	var result = await online_client.ensure_session()
+	if result.ok:
+		await restore_server_name()
+		await refresh_server_city()
+		var avatar_result = await online_client.call_rpc("game_my_avatar")
+		if avatar_result.ok:
+			var saved_avatar = str(avatar_result.get("data",""))
+			if Characters.valid(saved_avatar):
+				avatar_id = saved_avatar
+				profile_avatar.texture = Characters.texture(avatar_id,str(online_client.user_id))
+				save_game()
+	silent_connect_busy = false
 
 func start_background():
 	city_art.self_modulate = Color.WHITE
@@ -328,6 +367,7 @@ func start_spacer(height: float, expand: bool = false):
 	body.add_child(spacer)
 
 func login_screen():
+	game_unlocked = false
 	clear()
 	header_panel.hide()
 	nav_shell.hide()
@@ -404,9 +444,7 @@ func restore_login():
 		login_button.disabled = false
 		login_status.text = "Не удалось определить аккаунт"
 		return
-	SAVE_FILE = "user://player_"+account_id+".json"
-	SAVE_BACKUP = "user://player_"+account_id+".backup.json"
-	SAVE_TEMP = "user://player_"+account_id+".tmp.json"
+	set_account_save_paths(account_id)
 	load_game()
 	await restore_server_name()
 	var avatar_result = await online_client.call_rpc("game_my_avatar")
@@ -543,8 +581,33 @@ func button(t: String, action: Callable, h: int = 70, sz: int = 25) -> Button:
 	b.add_theme_color_override("font_disabled_color",Color("#8b9b93"))
 	b.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
 	# A screen change can remove the pressed button from the tree.
+	if t.to_lower().contains("назад"):
+		page_back_action = action
+	wire_button_feedback(b)
 	b.pressed.connect(action, CONNECT_DEFERRED)
 	return b
+
+func wire_button_feedback(b: Button):
+	b.button_down.connect(button_press_feedback.bind(b))
+	b.button_up.connect(button_release_feedback.bind(b))
+
+func button_press_feedback(b: Button):
+	if not is_instance_valid(b) or b.disabled:
+		return
+	b.pivot_offset = b.size * 0.5
+	var tween = create_tween()
+	tween.tween_property(b,"scale",Vector2(0.965,0.965),0.055).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var now_ms = Time.get_ticks_msec()
+	if sound_on and is_instance_valid(click_audio) and click_audio.stream != null and now_ms-last_click_sound >= 55:
+		last_click_sound = now_ms
+		click_audio.play()
+
+func button_release_feedback(b: Button):
+	if not is_instance_valid(b):
+		return
+	b.pivot_offset = b.size * 0.5
+	var tween = create_tween()
+	tween.tween_property(b,"scale",Vector2.ONE,0.095).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func icon_button(t: String, icon_name: String, action: Callable, h: int = 88, sz: int = 18) -> Button:
 	var b = button(t,action,h,sz)
@@ -567,6 +630,7 @@ func card(t: String, detail: String) -> VBoxContainer:
 	return v
 
 func clear():
+	page_back_action = Callable()
 	root.show()
 	header_panel.show()
 	if is_instance_valid(tap_reference):
@@ -1552,6 +1616,7 @@ func map_page():
 		plaque.add_theme_stylebox_override("hover",plaque_style)
 		plaque.add_theme_stylebox_override("pressed",plaque_style)
 		plaque.clip_text = true
+		wire_button_feedback(plaque)
 		plaque.pressed.connect(map_detail.bind(n),CONNECT_DEFERRED)
 		marker.add_child(plaque)
 		plaque.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1559,6 +1624,7 @@ func map_page():
 		plaque.z_index = 2
 		var hit = Button.new()
 		hit.flat = true
+		wire_button_feedback(hit)
 		hit.pressed.connect(map_detail.bind(n),CONNECT_DEFERRED)
 		marker.add_child(hit)
 		hit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -2284,10 +2350,6 @@ func tap():
 		if is_instance_valid(bridge) and bridge.has_method("tapHaptic"):
 			last_haptic_ms = now_ms
 			bridge.tapHaptic()
-	# Sound is rate-limited to avoid rapid playback restarts.
-	if sound_on and is_instance_valid(click_audio) and click_audio.stream != null and now_ms-last_click_sound >= 65:
-		last_click_sound = now_ms
-		click_audio.play()
 	combo = mini(50,combo+1) if now_ms-last_tap_ms < 700 else 1
 	last_tap_ms = now_ms
 	var earned = tap_reward()
@@ -2631,7 +2693,41 @@ func _process(delta):
 		refresh_clock = 0.0
 		refresh()
 
+func _input(event):
+	if event is InputEventScreenTouch:
+		if event.pressed and event.position.x <= 42:
+			back_swipe_start = event.position
+		elif not event.pressed and back_swipe_start.x >= 0:
+			var delta = event.position-back_swipe_start
+			back_swipe_start = Vector2(-1,-1)
+			if delta.x >= 96 and absf(delta.y) <= maxf(76.0,delta.x*0.42):
+				if handle_back_action():
+					get_viewport().set_input_as_handled()
+
+func _unhandled_key_input(event):
+	if event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_BACKSPACE]:
+		if handle_back_action():
+			get_viewport().set_input_as_handled()
+
+func handle_back_action() -> bool:
+	if page_back_action.is_valid():
+		page_back_action.call_deferred()
+		return true
+	if wizard_active and wizard_step > 0:
+		wizard_jump(wizard_step-1)
+		return true
+	if game_unlocked:
+		if current != 3:
+			show_screen(3)
+		else:
+			get_tree().quit()
+		return true
+	return false
+
 func _notification(what):
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		handle_back_action()
+		return
 	if what == NOTIFICATION_APPLICATION_PAUSED:
 		music_foreground = false
 		sync_music()
