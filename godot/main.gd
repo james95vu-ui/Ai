@@ -1,5 +1,5 @@
-Warning: truncated output (original token count: 28247)
-Total output lines: 2806
+Warning: truncated output (original token count: 28459)
+Total output lines: 2823
 
 extends Control
 
@@ -1021,27 +1021,7 @@ func show_screen(i: int):
 func circular_medallion() -> Texture2D:
 	if medallion_texture != null:
 		return medallion_texture
-	var source = load("res://assets/ui/tap_medallion_glow.png") as Tex…8247 tokens truncated…r("#ffb9a2")))
-	var slider = HSlider.new()
-	slider.max_value = 100
-	slider.value = volume
-	slider.custom_minimum_size.y = 48
-	slider.value_changed.connect(change_volume)
-	volume_card.add_child(slider)
-	body.add_child(label("Оформление",25,GOLD))
-	var themes = HBoxContainer.new()
-	body.add_child(themes)
-	for i in range(3):
-		var b = button(["Изумруд","Сапфир","Медь"][i]+(" ✓" if theme_index == i else ""),change_theme.bind(i),76,21)
-		b.add_theme_stylebox_override("normal",Visual.panel(PALETTES[i],ACCENTS[i],14,2))
-		themes.add_child(b)
-	card("Язык","Русский")
-	body.add_child(button("Об игре",about_page))
-
-func about_page():
-	clear()
-	card("Возрождение ЧР","Развивай свой город вместе с жителями")
-	card("Ранняя версия","Локальный прогресс и онлайн-рейтинг пока не синхронизированы.")
+	var source = load("res://assets/ui/tap_medallion_glow.png") as Tex…8459 tokens truncated… прогресс и онлайн-рейтинг пока не синхронизированы.")
 	body.add_child(button("Политика конфиденциальности",open_privacy,60,20))
 	body.add_child(button("Назад",show_screen.bind(5)))
 
@@ -1149,9 +1129,20 @@ func cosmetics_page(group: String = "frame"):
 	title_panel.custom_minimum_size.y = 94
 	title_panel.add_theme_stylebox_override("panel",reference_frame("header_frame") if theme_index == 0 else ornate_style())
 	title_row.add_child(title_panel)
-	var title_text = display_label("Магазин\nоформления",42,GOLD)
+	var title_text = display_label("Магазин\nоформления",34,GOLD)
 	title_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_panel.add_child(title_text)
+	var wallet = PanelContainer.new()
+	wallet.name = "ShopPersonalBalance"
+	wallet.custom_minimum_size = Vector2(98,54)
+	wallet.add_theme_stylebox_override("panel",reference_frame("header_frame") if theme_index == 0 else ornate_style())
+	title_row.add_child(wallet)
+	var wallet_row = HBoxContainer.new()
+	wallet_row.add_theme_constant_override("separation",5)
+	wallet_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	wallet.add_child(wallet_row)
+	wallet_row.add_child(label("●",20,GOLD))
+	wallet_row.add_child(label(format_number(coins),16,Color.WHITE))
 	var hero_frame = PanelContainer.new()
 	hero_frame.add_theme_stylebox_override("panel",reference_frame("header_frame") if theme_index == 0 else ornate_style())
 	hero_frame.custom_minimum_size.y = 220
@@ -1254,6 +1245,12 @@ func cosmetics_page(group: String = "frame"):
 		if action.disabled:
 			action.add_theme_color_override("font_disabled_color",Color("#ffe09a"))
 		content.add_child(action)
+	var fairness = CenterContainer.new()
+	fairness.name = "CosmeticsFairnessNote"
+	fairness.custom_minimum_size.y = 32
+	var fairness_text = label("◇  Только оформление — без бонусов к городу",14,GOLD)
+	fairness.add_child(fairness_text)
+	body.add_child(fairness)
 
 func equip_cosmetic(id: String):
 	if not game_unlocked or transfer_busy or not Cosmetics.ITEMS.has(id):
