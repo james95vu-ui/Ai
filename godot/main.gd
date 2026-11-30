@@ -13,6 +13,7 @@ const TapSparks = preload("res://ui/tap_sparks.gd")
 var owned_cosmetics: Dictionary = {}
 var equipped_cosmetics: Dictionary = Cosmetics.DEFAULTS.duplicate()
 const TapReference = preload("res://ui/tap_reference.gd")
+const NavigationArt = preload("res://ui/navigation_art.gd")
 const BUILDING_TYPES = ["Жилой дом","Школа","Парк","Больница","Дорога","Мечеть","Магазин","Стадион","Мост","Деловой центр"]
 const BUILDING_PAYMENT = 100
 const MAX_SIMULTANEOUS_TAP_TOUCHES = 5
@@ -283,7 +284,7 @@ func _ready():
 	nav = HBoxContainer.new()
 	nav.add_theme_constant_override("separation",3)
 	nav_shell = PanelContainer.new()
-	nav_shell.add_theme_stylebox_override("panel",style(Color("#061b20f5"),22,1))
+	nav_shell.add_theme_stylebox_override("panel",NavigationArt.panel(theme_index))
 	root.add_child(nav_shell)
 	nav_shell.add_child(nav)
 	click_audio = AudioStreamPlayer.new()
@@ -1067,7 +1068,7 @@ func show_screen(i: int):
 	if wizard_active or transfer_busy or not game_unlocked or city.is_empty() or i < 0 or i >= TABS.size():
 		return
 	body.add_theme_constant_override("separation",8)
-	nav_shell.add_theme_stylebox_override("panel",ChatArt.surface("frame") if theme_index == 0 else style(Color("#061b20f5"),22,1))
+	nav_shell.add_theme_stylebox_override("panel",NavigationArt.panel(theme_index))
 	header_panel.add_theme_stylebox_override("panel",ornate_style())
 	current = i
 	clear()
@@ -1908,7 +1909,7 @@ func online_page(mode: String):
 		header_panel.hide()
 		body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		header_panel.add_theme_stylebox_override("panel",ChatArt.surface("frame"))
-		nav_shell.add_theme_stylebox_override("panel",ChatArt.surface("frame"))
+		nav_shell.add_theme_stylebox_override("panel",NavigationArt.panel(theme_index))
 		for i in range(nav.get_child_count()):
 			var tab = nav.get_child(i)
 			if tab is Button and i != 3:
