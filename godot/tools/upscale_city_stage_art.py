@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 STAGES = ROOT / "godot" / "stages"
 MANIFEST = ROOT / "graphics_manifest.json"
 CITY_STAGE = re.compile(r"stage_\d{2}\.webp$")
-TARGET_WIDTH = 768
+TARGET_WIDTH = 512
 
 
 def main() -> None:
@@ -27,8 +27,8 @@ def main() -> None:
                 scale = TARGET_WIDTH / image.width
                 size = (TARGET_WIDTH, round(image.height * scale))
                 image = image.resize(size, Image.Resampling.LANCZOS)
-                image = image.filter(ImageFilter.UnsharpMask(radius=1.4, percent=115, threshold=2))
-                image.save(path, "WEBP", quality=92, method=6)
+                image = image.filter(ImageFilter.UnsharpMask(radius=1.1, percent=110, threshold=2))
+                image.save(path, "WEBP", quality=90, method=6)
                 processed += 1
         data = path.read_bytes()
         with Image.open(path) as result:

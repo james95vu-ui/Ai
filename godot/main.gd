@@ -1487,18 +1487,19 @@ func map_page():
 	var map_path = "res://ui/region_map.webp" if ResourceLoader.exists("res://ui/region_map.webp") else "res://ui/region_scheme.svg"
 	var terrain = texture_view(map_path,Vector2.ZERO)
 	var viewport = ScrollContainer.new()
-	viewport.custom_minimum_size.y = maxf(480.0,body.size.x * 1.05)
 	viewport.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	viewport.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	viewport.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	viewport.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	viewport.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	viewport.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	body.add_child(viewport)
 	var map_area = Control.new()
 	var ratio = 1.0
 	if terrain.texture != null:
 		ratio = float(terrain.texture.get_height()) / maxf(1.0,float(terrain.texture.get_width()))
-	var base_width = maxf(320.0,body.size.x - 8.0)
+	var base_width = maxf(320.0,get_viewport_rect().size.x - 48.0)
 	map_area.custom_minimum_size = Vector2(base_width,base_width * ratio)
+	map_area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	viewport.custom_minimum_size.y = map_area.custom_minimum_size.y
 	viewport.add_child(map_area)
 	terrain.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	terrain.stretch_mode = TextureRect.STRETCH_SCALE
@@ -1577,7 +1578,8 @@ func map_page():
 		levels.max_value = 20
 		levels.step = 1
 		levels.value = 1
-		levels.custom_minimum_size.y = 42
+		levels.custom_minimum_size = Vector2(0,42)
+		levels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		body.add_child(levels)
 		levels.value_changed.connect(func(value):
 			var level = int(value)
