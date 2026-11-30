@@ -201,12 +201,12 @@ func texture_at(texture: Texture2D, rect: Rect2) -> TextureRect:
 	return view
 
 func icon_at(icon_name: String, rect: Rect2):
-	var view := game.texture_view("res://ui/icons/%s.svg" % icon_name,Vector2.ZERO)
+	var view: TextureRect = game.texture_view("res://ui/icons/%s.svg" % icon_name,Vector2.ZERO)
 	place(view,rect)
 	return view
 
 func visual_label(value: String, rect: Rect2, font_size: int, color: String, align: int = HORIZONTAL_ALIGNMENT_CENTER) -> Label:
-	var text := game.label(value,font_size,Color(color))
+	var text: Label = game.label(value,font_size,Color(color))
 	text.autowrap_mode = TextServer.AUTOWRAP_OFF
 	text.clip_text = true
 	text.horizontal_alignment = align
