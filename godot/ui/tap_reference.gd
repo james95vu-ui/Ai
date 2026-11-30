@@ -46,6 +46,12 @@ func configure(host: Control):
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_SCALE
 	place(image, Rect2(Vector2.ZERO, ART_SIZE))
+	var old_navigation_cover = ColorRect.new()
+	old_navigation_cover.color = Color("#04100e")
+	place(old_navigation_cover,Rect2(0,1100,604,123))
+	for tab in game.nav.get_children():
+		if tab is Button:
+			navigation.append(tab)
 	resized.connect(resize_scene)
 	resize_scene()
 
@@ -114,20 +120,6 @@ func configure(host: Control):
 	energy_level = caption(Rect2(42,1064,94,27),16,"#fff8dd")
 	dock_income = caption(Rect2(186,1064,94,27),16,"#fff8dd")
 	managers_value = caption(Rect2(330,1064,94,27),16,"#fff8dd")
-
-	# Use the exact same live navigation buttons as every other screen.
-	# This panel covers the old baked-in tab row in the reference background.
-	var nav_panel = PanelContainer.new()
-	nav_panel.add_theme_stylebox_override("panel",game.NavigationArt.panel(game.theme_index))
-	place(nav_panel,Rect2(6,1105,592,112))
-	var nav_row = HBoxContainer.new()
-	nav_row.add_theme_constant_override("separation",3)
-	nav_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	nav_panel.add_child(nav_row)
-	for i in range(7):
-		var tab = game.make_navigation_button(i)
-		navigation.append(tab)
-		nav_row.add_child(tab)
 
 	build_panel = Panel.new()
 	place(build_panel,Rect2(66,247,472,115))
