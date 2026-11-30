@@ -1,6 +1,11 @@
 name: Godot Android prototype
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - ui-start-font-20261129
+    paths:
+      - .github/android-build.request
 concurrency:
   group: godot-android-artifacts-${{ github.ref }}
   cancel-in-progress: false
