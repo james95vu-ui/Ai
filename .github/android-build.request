@@ -1,1 +1,1 @@
-Build the installable Godot Android debug APK for branch ui-start-font-20261129. This is a device-test build, not a Play Store release.
+Retry Android debug APK build after installing the required Gradle Android template. Device-test APK only.

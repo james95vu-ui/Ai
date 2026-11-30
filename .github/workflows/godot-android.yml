@@ -72,6 +72,7 @@ jobs:
           mkdir -p godot/build
           "$ANDROID_HOME/platform-tools/adb" start-server
           godot --headless --path godot --editor --import
+          godot --headless --editor --path godot --install-android-build-template --quit
           set -o pipefail
           godot --headless --path godot --script res://main.gd --check-only 2>&1 | tee /tmp/godot-check.log
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" /tmp/godot-check.log; then exit 1; fi
