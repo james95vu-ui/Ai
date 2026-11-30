@@ -314,9 +314,17 @@ func _ready():
 		set_account_save_paths(cached_account_id)
 		load_game()
 		if not city.is_empty() and Characters.valid(avatar_id):
+			var startup_offline_seconds = clampi(int(Time.get_unix_time_from_system())-last_saved,0,3600) if last_saved > 0 else 0
+			var startup_offline_reward = startup_offline_seconds*passive_income()
+			coins += startup_offline_reward
+			total_earned += startup_offline_reward
+			energy = minf(capacity,energy+startup_offline_seconds*regen)
 			game_unlocked = true
 			profile_avatar.texture = Characters.texture(avatar_id,cached_account_id)
 			show_screen(3)
+			if startup_offline_reward > 0:
+				notify("Офлайн-доход: +"+format_number(startup_offline_reward))
+			save_game()
 			resumed_local_game = true
 	if not resumed_local_game:
 		login_screen()
