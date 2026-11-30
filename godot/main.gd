@@ -497,6 +497,7 @@ func label(t: String, sz: int = 26, color: Color = Color.WHITE) -> Label:
 	l.add_theme_font_size_override("font_size",sz)
 	l.add_theme_color_override("font_color",ACCENTS[theme_index] if color == GOLD else color)
 	return l
+
 func texture_view(path: String, minimum: Vector2) -> TextureRect:
 	var image = TextureRect.new()
 	image.texture = load(path)
@@ -996,7 +997,8 @@ func show_screen(i: int):
 		screen_fade.kill()
 	body.modulate.a = 1.0
 	if effects_enabled:
-		body.modulate.a = 0.70		screen_fade = create_tween()
+		body.modulate.a = 0.70
+		screen_fade = create_tween()
 		screen_fade.tween_property(body,"modulate:a",1.0,0.18)
 	if i not in [1,3]:
 		var heading = PanelContainer.new()
@@ -1495,7 +1497,8 @@ func map_page():
 		var point: Vector2 = coords.get(n,Vector2(0.5,0.5))
 		var marker = Control.new()
 		marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		map_area.add_child(marker)		var place = func():
+		map_area.add_child(marker)
+		var place = func():
 			var w = map_area.size.x
 			marker.size = Vector2(w * 0.19,w * 0.155)
 			marker.position = map_area.size * point - marker.size * Vector2(0.5,0.85)
@@ -2005,7 +2008,8 @@ func cosmetics_page(group: String = "frame"):
 		elif group == "name":
 			var sample = label("Аа",33,item.color)
 			sample.custom_minimum_size.x = 94
-			Cosmetics.style_name(sample,id)			row.add_child(sample)
+			Cosmetics.style_name(sample,id)
+			row.add_child(sample)
 		var content = VBoxContainer.new()
 		content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(content)
@@ -2513,7 +2517,8 @@ func update_quick_voice():
 		return
 	var show_panel = game_unlocked and not city.is_empty() and not dedicated_voice_page and voice_session.active()
 	if not show_panel:
-		if is_instance_valid(quick_voice):			quick_voice.hide()
+		if is_instance_valid(quick_voice):
+			quick_voice.hide()
 		return
 	if not is_instance_valid(quick_voice) or quick_voice_city != city or quick_voice_theme != theme_index:
 		if is_instance_valid(quick_voice):
