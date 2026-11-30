@@ -6,7 +6,6 @@ const OnlinePanel = preload("res://online/panel.gd")
 const VoiceSession = preload("res://online/voice_session.gd")
 const VoiceControls = preload("res://ui/city_voice_controls.gd")
 var voice_session: Node
-var medallion_texture: Texture2D
 const Cosmetics = preload("res://ui/cosmetics.gd")
 const ChatStyles = preload("res://ui/chat_styles.gd")
 const TapSparks = preload("res://ui/tap_sparks.gd")
@@ -639,15 +638,15 @@ func button_press_feedback(b: Button):
 	if not is_instance_valid(b) or b.disabled:
 		return
 	b.pivot_offset = b.size * 0.5
-	var fixed_navigation_center: bool = bool(b.get_meta("fixed_navigation_center",false))
-	if fixed_navigation_center:
-		var pulse = create_tween()
-		pulse.tween_property(b,"modulate",Color(1.0,0.76,0.38),0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		pulse.tween_property(b,"modulate",Color.WHITE,0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var navigation_visual := b.get_node_or_null("NavVisual") as Control
+	if is_instance_valid(navigation_visual):
+		var tween = create_tween()
+		var pressed_scale := Vector2(1.02,1.02) if b.get_index() == current else Vector2(0.92,0.92)
+		tween.tween_property(navigation_visual,"scale",pressed_scale,0.055).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	else:
 		var tween = create_tween()
 		tween.tween_property(b,"scale",Vector2(0.965,0.965),0.055).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	if not fixed_navigation_center and b.get_theme_stylebox("pressed") is StyleBoxEmpty:
+	if not is_instance_valid(navigation_visual) and b.get_theme_stylebox("pressed") is StyleBoxEmpty:
 		var flash = b.get_node_or_null("FeedbackOverlay") as Panel
 		if not is_instance_valid(flash):
 			flash = Panel.new()
@@ -675,7 +674,11 @@ func button_release_feedback(b: Button):
 	if not is_instance_valid(b):
 		return
 	b.pivot_offset = b.size * 0.5
-	if bool(b.get_meta("fixed_navigation_center",false)):
+	var navigation_visual := b.get_node_or_null("NavVisual") as Control
+	if is_instance_valid(navigation_visual):
+		var nav_tween := create_tween()
+		var release_scale := Vector2(1.10,1.10) if b.get_index() == current else Vector2.ONE
+		nav_tween.tween_property(navigation_visual,"scale",release_scale,0.095).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		return
 	var tween = create_tween()
 	tween.tween_property(b,"scale",Vector2.ONE,0.095).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -1107,9 +1110,7 @@ func show_screen(i: int):
 			nav.add_child(make_navigation_button(k))
 	else:
 		for k in range(TABS.size()):
-			if k != 3:
-				var tab := nav.get_child(k) as Button
-				tab.modulate = Color.WHITE if k == i else Color(0.82,0.85,0.82)
+			set_navigation_selected(nav.get_child(k) as Button,k == i,true)
 	if i == 1:
 		preview_stage = stage
 	city_art.texture = load("res://assets/ui/green_texture.png") if theme_index == 0 else load("res://assets/ui/city_panorama.png")
@@ -1140,46 +1141,88 @@ func show_screen(i: int):
 	refresh()
 
 func make_navigation_button(k: int) -> Button:
-	var b = button(TABS[k] if k != 3 else "",show_screen.bind(k),82,13 if k == 5 else 16)
-	b.clip_text = true
+	var b = button("",show_screen.bind(k),96,9)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.size_flags_vertical = Control.SIZE_SHRINK_END
-	b.icon = load("res://nav_%d.svg" % k)
-	b.expand_icon = true
-	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-	b.add_theme_constant_override("icon_max_width",38)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.custom_minimum_size.x = 0
-	if k == 3:
-		# Keep the medallion centered and the same size in both navigation hosts.
-		b.custom_minimum_size = Vector2(88,96)
-		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		b.icon = circular_medallion()
-		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
-		b.add_theme_constant_override("icon_max_width",86)
-		b.modulate = Color.WHITE
-		b.set_meta("fixed_navigation_center",true)
-		b.tooltip_text = "Тапалка"
-	else:
-		b.modulate = Color.WHITE if k == current else Color(0.82,0.85,0.82)
+	b.custom_minimum_size.y = 96
+	b.set_meta("navigation_tab",true)
+	b.tooltip_text = TABS[k]
+	var visual := Control.new()
+	visual.name = "NavVisual"
+	visual.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	visual.position = Vector2(-29,4)
+	visual.size = Vector2(58,58)
+	visual.pivot_offset = Vector2(29,29)
+	visual.anchor_left = 0.5
+	visual.anchor_right = 0.5
+	visual.anchor_top = 0.0
+	visual.anchor_bottom = 0.0
+	b.add_child(visual)
+	var lens := Panel.new()
+	lens.name = "SelectionLens"
+	lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lens.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var lens_style := StyleBoxFlat.new()
+	lens_style.bg_color = Color("#063629")
+	lens_style.border_color = Color("#f5cb69")
+	lens_style.set_border_width_all(2)
+	lens_style.set_corner_radius_all(29)
+	lens_style.shadow_color = Color(1.0,0.62,0.12,0.52)
+	lens_style.shadow_size = 8
+	lens.add_theme_stylebox_override("panel",lens_style)
+	visual.add_child(lens)
+	var icon := TextureRect.new()
+	icon.name = "TabIcon"
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.texture = load("res://nav_%d.svg" % k)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.position = Vector2(10,10)
+	icon.size = Vector2(38,38)
+	visual.add_child(icon)
+	if k != 3:
+		var caption := Label.new()
+		caption.name = "TabCaption"
+		caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		caption.text = TABS[k]
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		caption.clip_text = true
+		caption.add_theme_font_size_override("font_size",9)
+		caption.add_theme_color_override("font_color",Color("#fff0c4"))
+		caption.add_theme_color_override("font_outline_color",Color("#071b15"))
+		caption.add_theme_constant_override("outline_size",2)
+		caption.anchor_left = 0.0
+		caption.anchor_right = 1.0
+		caption.anchor_top = 1.0
+		caption.anchor_bottom = 1.0
+		caption.offset_left = 0
+		caption.offset_right = 0
+		caption.offset_top = -28
+		caption.offset_bottom = -4
+		b.add_child(caption)
+	set_navigation_selected(b,k == current,false)
 	return b
 
-func circular_medallion() -> Texture2D:
-	if medallion_texture != null:
-		return medallion_texture
-	var source = load("res://assets/ui/tap_medallion_glow.png") as Texture2D
-	var img = source.get_image()
-	img.convert(Image.FORMAT_RGBA8)
-	var center = Vector2(img.get_width(),img.get_height()) * 0.5
-	var radius = minf(center.x,center.y) * 0.995
-	for y in range(img.get_height()):
-		for x in range(img.get_width()):
-			var c = img.get_pixel(x,y)
-			c.a *= clampf((radius - Vector2(x,y).distance_to(center)) / 2.0,0.0,1.0)
-			img.set_pixel(x,y,c)
-	medallion_texture = ImageTexture.create_from_image(img)
-	return medallion_texture
+func set_navigation_selected(tab: Button, selected: bool, animate: bool = true):
+	if not is_instance_valid(tab):
+		return
+	var visual := tab.get_node_or_null("NavVisual") as Control
+	var lens := tab.get_node_or_null("NavVisual/SelectionLens") as Panel
+	if not is_instance_valid(visual) or not is_instance_valid(lens):
+		return
+	lens.visible = selected
+	var destination := Vector2(1.10,1.10) if selected else Vector2.ONE
+	if animate and selected:
+		visual.scale = Vector2(0.72,0.72)
+		var tween := create_tween()
+		tween.tween_property(visual,"scale",destination,0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	else:
+		visual.scale = destination
+	var caption := tab.get_node_or_null("TabCaption") as Label
+	if is_instance_valid(caption):
+		caption.modulate = Color.WHITE if selected else Color(0.78,0.82,0.79)
 
 func uploaded_button_style(kind: String) -> StyleBoxTexture:
 	var box = StyleBoxTexture.new()
