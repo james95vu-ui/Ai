@@ -21,6 +21,7 @@ func _ready():
 			var data = JSON.parse_string(f.get_as_text())
 			if data is Dictionary:
 				refresh_token = str(data.get("refresh_token",""))
+				user_id = str(data.get("user_id",""))
 
 func failure(message: String) -> Dictionary:
 	return {"ok":false,"error":message}
@@ -70,7 +71,7 @@ func store_session(data: Variant) -> Dictionary:
 	var f = FileAccess.open(SESSION_GOOGLE,FileAccess.WRITE)
 	if f == null:
 		return failure("Не удалось сохранить сессию")
-	f.store_string(JSON.stringify({"refresh_token":refresh_token}))
+	f.store_string(JSON.stringify({"refresh_token":refresh_token,"user_id":user_id}))
 	f.flush()
 	return {"ok":true}
 
