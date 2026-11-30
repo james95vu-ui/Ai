@@ -605,6 +605,25 @@ func button_press_feedback(b: Button):
 	b.pivot_offset = b.size * 0.5
 	var tween = create_tween()
 	tween.tween_property(b,"scale",Vector2(0.965,0.965),0.055).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if b.get_theme_stylebox("pressed") is StyleBoxEmpty:
+		var flash = b.get_node_or_null("FeedbackOverlay") as Panel
+		if not is_instance_valid(flash):
+			flash = Panel.new()
+			flash.name = "FeedbackOverlay"
+			flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var flash_style = StyleBoxFlat.new()
+			flash_style.bg_color = Color(1.0,0.73,0.27,0.15)
+			flash_style.border_color = Color(1.0,0.82,0.43,0.9)
+			flash_style.set_border_width_all(2)
+			flash_style.set_corner_radius_all(12)
+			flash.add_theme_stylebox_override("panel",flash_style)
+			b.add_child(flash)
+			flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		flash.modulate.a = 1.0
+		flash.show()
+		var flash_tween = create_tween()
+		flash_tween.tween_property(flash,"modulate:a",0.0,0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		flash_tween.tween_callback(flash.hide)
 	var now_ms = Time.get_ticks_msec()
 	if sound_on and is_instance_valid(click_audio) and click_audio.stream != null and now_ms-last_click_sound >= 55:
 		last_click_sound = now_ms
