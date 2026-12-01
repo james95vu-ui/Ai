@@ -12,7 +12,6 @@ const ATLAS_REGIONS = [
 	Rect2(788, 805, 198, 199), Rect2(1034, 825, 235, 159), Rect2(1322, 816, 169, 164),
 ]
 
-const TAB_ICONS = [9, 8, 7, 18, 1, 10, 11]
 static var textures: Dictionary = {}
 
 static func icon(cell: int) -> AtlasTexture:
@@ -26,18 +25,19 @@ static func icon(cell: int) -> AtlasTexture:
 
 static func panel() -> StyleBoxFlat:
 	var frame := StyleBoxFlat.new()
-	frame.bg_color = Color("#042d1fec")
-	frame.border_color = Color("#dfb95d")
+	frame.bg_color = Color("#111f32")
+	frame.border_color = Color("#37607c")
 	frame.set_border_width_all(3)
-	frame.set_corner_radius_all(65)
-	frame.content_margin_left = 11
-	frame.content_margin_right = 11
+	frame.set_corner_radius_all(26)
+	frame.set_content_margin_all(10.0)
 	return frame
 
 static func selection() -> StyleBoxFlat:
 	var ring := StyleBoxFlat.new()
-	ring.bg_color = Color("#073623ec")
-	ring.border_color = Color("#dfb95d")
+	ring.bg_color = Color("#13354c")
+	ring.border_color = Color("#3edcf8")
 	ring.set_border_width_all(3)
-	ring.set_corner_radius_all(65)
+	ring.set_corner_radius_all(24)
+	ring.shadow_color = Color("#22d5fb50")
+	ring.shadow_size = 12
 	return ring
