@@ -1162,6 +1162,10 @@ func make_navigation_button(k: int) -> Button:
 	visual.offset_top = -41
 	visual.offset_bottom = 41
 	visual.pivot_offset = Vector2(41,41)
+	var backplate := texture_view("res://assets/ui/nav_jade_plate.webp",Vector2.ZERO)
+	backplate.name = "JadeBackplate"
+	visual.add_child(backplate)
+	backplate.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var lens := Panel.new()
 	lens.name = "SelectionLens"
 	lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1175,6 +1179,13 @@ func make_navigation_button(k: int) -> Button:
 	lens.add_theme_stylebox_override("panel",lens_style)
 	visual.add_child(lens)
 	lens.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var lens_texture := texture_view("res://assets/ui/nav_jade_lens.webp",Vector2.ZERO)
+	lens.add_child(lens_texture)
+	lens_texture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	lens_texture.offset_left = 3
+	lens_texture.offset_top = 3
+	lens_texture.offset_right = -3
+	lens_texture.offset_bottom = -3
 	var icon := TextureRect.new()
 	icon.name = "TabIcon"
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1200,6 +1211,8 @@ func set_navigation_selected(tab: Button, selected: bool, animate: bool = true):
 	if not is_instance_valid(visual) or not is_instance_valid(lens):
 		return
 	lens.visible = selected
+	var backplate := visual.get_node("JadeBackplate") as TextureRect
+	backplate.visible = not selected
 	visual.z_index = 1 if selected else 0
 	var destination := NAV_SELECTED_SCALE if selected else Vector2.ONE
 	var duration := (0.25 if selected else 0.13) if animate else 0.0
