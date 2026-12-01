@@ -14,6 +14,7 @@ var equipped_cosmetics: Dictionary = Cosmetics.DEFAULTS.duplicate()
 const TapReference = preload("res://ui/tap_reference.gd")
 const NavigationArt = preload("res://ui/navigation_art.gd")
 const NAV_ICON_ATLAS = preload("res://assets/ui/nav_approved_icons.png")
+const NAV_SELECTED_SCALE := Vector2(1.34,1.34)
 const BUILDING_TYPES = ["Жилой дом","Школа","Парк","Больница","Дорога","Мечеть","Магазин","Стадион","Мост","Деловой центр"]
 const BUILDING_PAYMENT = 100
 const MAX_SIMULTANEOUS_TAP_TOUCHES = 5
@@ -641,9 +642,8 @@ func button_press_feedback(b: Button):
 	b.pivot_offset = b.size * 0.5
 	var navigation_visual := b.get_node_or_null("NavVisual") as Control
 	if is_instance_valid(navigation_visual):
-		var tween = create_tween()
-		var pressed_scale := Vector2(1.02,1.02) if b.get_index() == current else Vector2(0.92,0.92)
-		tween.tween_property(navigation_visual,"scale",pressed_scale,0.055).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		var pressed_scale := Vector2(1.19,1.19) if b.get_index() == current else Vector2(0.92,0.92)
+		scale_navigation_visual(navigation_visual,pressed_scale,0.055,Tween.TRANS_QUAD)
 	else:
 		var tween = create_tween()
 		tween.tween_property(b,"scale",Vector2(0.965,0.965),0.055).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -677,9 +677,8 @@ func button_release_feedback(b: Button):
 	b.pivot_offset = b.size * 0.5
 	var navigation_visual := b.get_node_or_null("NavVisual") as Control
 	if is_instance_valid(navigation_visual):
-		var nav_tween := create_tween()
-		var release_scale := Vector2(1.10,1.10) if b.get_index() == current else Vector2.ONE
-		nav_tween.tween_property(navigation_visual,"scale",release_scale,0.095).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		var release_scale := NAV_SELECTED_SCALE if b.get_index() == current else Vector2.ONE
+		scale_navigation_visual(navigation_visual,release_scale,0.095,Tween.TRANS_QUAD)
 		return
 	var tween = create_tween()
 	tween.tween_property(b,"scale",Vector2.ONE,0.095).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -1155,24 +1154,26 @@ func make_navigation_button(k: int) -> Button:
 	b.add_child(visual)
 	visual.anchor_left = 0.5
 	visual.anchor_right = 0.5
-	visual.offset_left = -29
-	visual.offset_right = 29
-	visual.offset_top = 4
-	visual.offset_bottom = 62
-	visual.pivot_offset = Vector2(29,29)
+	visual.anchor_top = 0.5
+	visual.anchor_bottom = 0.5
+	visual.offset_left = -41
+	visual.offset_right = 41
+	visual.offset_top = -41
+	visual.offset_bottom = 41
+	visual.pivot_offset = Vector2(41,41)
 	var lens := Panel.new()
 	lens.name = "SelectionLens"
 	lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lens.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var lens_style := StyleBoxFlat.new()
 	lens_style.bg_color = Color("#063629")
 	lens_style.border_color = Color("#f5cb69")
 	lens_style.set_border_width_all(2)
-	lens_style.set_corner_radius_all(29)
+	lens_style.set_corner_radius_all(41)
 	lens_style.shadow_color = Color(1.0,0.62,0.12,0.52)
 	lens_style.shadow_size = 8
 	lens.add_theme_stylebox_override("panel",lens_style)
 	visual.add_child(lens)
+	lens.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var icon := TextureRect.new()
 	icon.name = "TabIcon"
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1183,30 +1184,10 @@ func make_navigation_button(k: int) -> Button:
 	icon.texture = icon_texture
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.position = Vector2(1,7)
-	icon.size = Vector2(56,44)
 	visual.add_child(icon)
-	if k != 3:
-		var caption := Label.new()
-		caption.name = "TabCaption"
-		caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		caption.text = TABS[k]
-		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		caption.clip_text = true
-		caption.add_theme_font_size_override("font_size",9)
-		caption.add_theme_color_override("font_color",Color("#fff0c4"))
-		caption.add_theme_color_override("font_outline_color",Color("#071b15"))
-		caption.add_theme_constant_override("outline_size",2)
-		caption.anchor_left = 0.0
-		caption.anchor_right = 1.0
-		caption.anchor_top = 1.0
-		caption.anchor_bottom = 1.0
-		caption.offset_left = 0
-		caption.offset_right = 0
-		caption.offset_top = -28
-		caption.offset_bottom = -4
-		b.add_child(caption)
+	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	icon.offset_left = 1
+	icon.offset_right = -1
 	set_navigation_selected(b,k == current,false)
 	return b
 
@@ -1218,16 +1199,46 @@ func set_navigation_selected(tab: Button, selected: bool, animate: bool = true):
 	if not is_instance_valid(visual) or not is_instance_valid(lens):
 		return
 	lens.visible = selected
-	var destination := Vector2(1.10,1.10) if selected else Vector2.ONE
-	if animate and selected:
-		visual.scale = Vector2(0.72,0.72)
-		var tween := create_tween()
-		tween.tween_property(visual,"scale",destination,0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	else:
-		visual.scale = destination
-	var caption := tab.get_node_or_null("TabCaption") as Label
-	if is_instance_valid(caption):
-		caption.modulate = Color.WHITE if selected else Color(0.78,0.82,0.79)
+	visual.z_index = 1 if selected else 0
+	var destination := NAV_SELECTED_SCALE if selected else Vector2.ONE
+	var duration := (0.25 if selected else 0.13) if animate else 0.0
+	scale_navigation_visual(visual,destination,duration,Tween.TRANS_BACK if selected else Tween.TRANS_QUAD)
+	if selected and animate and effects_enabled:
+		spawn_navigation_sparks(tab)
+
+func scale_navigation_visual(visual: Control, target: Vector2, duration: float, transition: Tween.TransitionType):
+	if visual.has_meta("nav_scale_tween"):
+		var previous := visual.get_meta("nav_scale_tween") as Tween
+		if is_instance_valid(previous):
+			previous.kill()
+		visual.remove_meta("nav_scale_tween")
+	if duration <= 0.0 or not effects_enabled:
+		visual.scale = target
+		return
+	var tween := visual.create_tween()
+	visual.set_meta("nav_scale_tween",tween)
+	tween.tween_property(visual,"scale",target,duration).set_trans(transition).set_ease(Tween.EASE_OUT)
+
+func spawn_navigation_sparks(tab: Button):
+	var burst := Node2D.new()
+	burst.position = tab.size * 0.5
+	burst.z_index = 2
+	tab.add_child(burst)
+	var tween := burst.create_tween().set_parallel(true)
+	for i in range(8):
+		var angle := TAU * float(i) / 8.0 + 0.18
+		var direction := Vector2.from_angle(angle)
+		var spark := Polygon2D.new()
+		spark.polygon = PackedVector2Array([Vector2(-3,0),Vector2(0,-1.6),Vector2(4,0),Vector2(0,1.6)])
+		spark.color = Color("#fff1bf") if i % 2 == 0 else Color("#ffb735")
+		spark.position = direction * (40.0 + float(i % 3) * 2.0)
+		spark.rotation = angle
+		burst.add_child(spark)
+		var lifetime := 0.29 + float(i % 3) * 0.03
+		tween.tween_property(spark,"position",direction * (61.0 + float(i % 3) * 4.0),lifetime).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tween.tween_property(spark,"modulate:a",0.0,lifetime).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tween.tween_property(spark,"scale",Vector2(0.3,0.3),lifetime)
+	tween.chain().tween_callback(burst.queue_free)
 
 func uploaded_button_style(kind: String) -> StyleBoxTexture:
 	var box = StyleBoxTexture.new()
