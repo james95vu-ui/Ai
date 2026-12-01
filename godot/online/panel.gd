@@ -139,7 +139,7 @@ func refresh_page():
 			for row in city_rows:
 				rank += 1
 				var mine = str(row.city_name) == str(host.city)
-				rank_card(rank,str(row.city_name),"Этап %s • Игроков %s" % [str(row.city_level),str(row.member_count)],str(row.total_contribution),mine)
+				rank_card(rank,str(row.city_name),"Этап %d • Игроков %d" % [int(row.city_level),int(row.member_count)],str(row.total_contribution),mine)
 			if city_rows.is_empty():
 				note("Пока нет данных","Рейтинг обновляется автоматически.")
 		elif results.get_child_count() == 0:

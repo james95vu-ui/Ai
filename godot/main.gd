@@ -734,10 +734,10 @@ func update_shared_hud_bounds():
 	if not is_instance_valid(layer):
 		return
 	var viewport_size := shared_hud.size
-	var current_factor := minf(viewport_size.x / 1024.0, viewport_size.y / 1536.0)
 	var content_scale := minf(viewport_size.x / 941.0, viewport_size.y / 1672.0)
 	var panel_scale := (872.0 * content_scale) / 968.0
-	var top_edge := (viewport_size.y - 1536.0 * current_factor) * 0.5 + 34.0 * current_factor
+	var top_edge := root.offset_top
+	header_panel.custom_minimum_size.y = ceilf(112.0 * panel_scale)
 	layer.scale = Vector2.ONE * panel_scale
 	layer.position = Vector2((viewport_size.x - 1024.0 * panel_scale) * 0.5, top_edge - 34.0 * panel_scale)
 
@@ -1299,7 +1299,7 @@ func city_server_id(n: String) -> String:
 func show_screen(i: int):
 	if wizard_active or transfer_busy or not game_unlocked or city.is_empty() or i < 0 or i >= TABS.size():
 		return
-	if i == current and nav.get_child_count() == TABS.size() and (i != 0 or selected_map_city.is_empty()) and (i != 3 or (is_instance_valid(tap_reference) and is_instance_valid(tap_btn) and tap_btn.is_inside_tree())):
+	if i == 3 and i == current and is_instance_valid(tap_reference) and is_instance_valid(tap_btn) and tap_btn.is_inside_tree():
 		return
 	body.add_theme_constant_override("separation",5 if i == 5 else 8)
 	if is_instance_valid(scroll_view):
@@ -1307,7 +1307,7 @@ func show_screen(i: int):
 	header_panel.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
 	current = i
 	clear()
-	set_header_visible(i != 2)
+	set_header_visible(true)
 	for index in range(TABS.size()):
 		set_navigation_selected(nav.get_child(index) as Button, index == i)
 	if i == 1:
@@ -1328,9 +1328,6 @@ func show_screen(i: int):
 		if i == 5:
 			var title_gap := Control.new()
 			title_gap.custom_minimum_size.y = 6
-			if is_instance_valid(shared_hud):
-				var hud_scale := minf(shared_hud.size.x / 1024.0, shared_hud.size.y / 1536.0)
-				title_gap.custom_minimum_size.y += maxf(0.0, (shared_hud.size.y - 1536.0 * hud_scale) * 0.5)
 			title_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			body.add_child(title_gap)
 		var heading = PanelContainer.new()
@@ -1359,7 +1356,7 @@ func update_navigation_bounds():
 	nav_layout_scale = minf(viewport_size.x / 941.0, viewport_size.y / 1672.0)
 	var content_scale := minf(viewport_size.x / 941.0, viewport_size.y / 1672.0)
 	var bar_size := Vector2(872.0 * content_scale, 135 * nav_layout_scale)
-	var bar_top := (viewport_size.y - 1672.0 * nav_layout_scale) * 0.5 + 1496.0 * nav_layout_scale
+	var bar_top := viewport_size.y - 18.0 - bar_size.y
 	nav_shell.position = Vector2((viewport_size.x - bar_size.x) * 0.5, bar_top)
 	nav_shell.size = bar_size
 	nav_space.custom_minimum_size.y = viewport_size.y - bar_top + 8.0
