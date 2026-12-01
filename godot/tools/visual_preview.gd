@@ -66,13 +66,20 @@ func snapshot(_args: Array) -> void:
 			button_rect.disabled = button.disabled
 			store_buttons[name] = button_rect
 	var shortcuts: Dictionary = {}
+	var shortcut_roots: Array[Control] = []
 	if is_instance_valid(reference):
-		for button in reference.find_children("*","Button",true,false):
+		shortcut_roots.append(reference)
+	if is_instance_valid(game.shared_hud):
+		shortcut_roots.append(game.shared_hud)
+	for shortcut_root in shortcut_roots:
+		for button in shortcut_root.find_children("*","Button",true,false):
 			var title: String = button.tooltip_text
-			if not title.is_empty():
-				if not shortcuts.has(title):
-					shortcuts[title] = []
-				shortcuts[title].append(bounds(button))
+			var rect := bounds(button)
+			if title.is_empty() or rect.is_empty():
+				continue
+			if not shortcuts.has(title):
+				shortcuts[title] = []
+			shortcuts[title].append(rect)
 	var labels: Array = []
 	if game.body.is_visible_in_tree():
 		for label in game.body.find_children("*","Label",true,false):
