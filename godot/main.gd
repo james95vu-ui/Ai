@@ -14,8 +14,6 @@ var owned_cosmetics: Dictionary = {}
 var equipped_cosmetics: Dictionary = Cosmetics.DEFAULTS.duplicate()
 const TapReference = preload("res://ui/tap_reference.gd")
 const NavigationArt = preload("res://ui/navigation_art.gd")
-const NAV_ICON_ATLAS = preload("res://assets/ui/nav_approved_icons.png")
-const NAV_SELECTED_SCALE := Vector2(1.34,1.34)
 const BUILDING_TYPES = ["Жилой дом","Школа","Парк","Больница","Дорога","Мечеть","Магазин","Стадион","Мост","Деловой центр"]
 const BUILDING_PAYMENT = 100
 const MAX_SIMULTANEOUS_TAP_TOUCHES = 5
@@ -28,6 +26,10 @@ var quick_voice_city = ""
 var quick_voice_theme = -1
 var chat_shortcut: Button
 var dedicated_voice_page = false
+var text_chat_enabled = true
+var microphone_enabled = true
+var header_voice_join: Button
+var header_voice_mic: Button
 const ChatArt = preload("res://ui/chat_art.gd")
 const START_ART = preload("res://ui/start_landscape.svg")
 const Emblems = preload("res://ui/player_emblems.gd")
@@ -58,10 +60,17 @@ var daily_taps = 0
 var daily_spent = 0
 var music_on = true
 var sound_on = true
+var voice_chat_enabled = true
+var daily_notifications_enabled = true
+var city_notifications_enabled = true
+var effects_volume = 50
 var current = 3
 var root: VBoxContainer
 var body: VBoxContainer
 var hud: Label
+var taps_hud: Label
+var income_hud: Label
+var settings_content: VBoxContainer
 var meter: ProgressBar
 var energy_label: Label
 var nav: HBoxContainer
@@ -71,6 +80,7 @@ var passive = 0.0
 var toast: Label
 var audio: AudioStreamPlayer
 const AUDIO_SETTINGS = "user://audio_settings.json"
+const GAMEPLAY_SETTINGS = "user://gameplay_settings.json"
 var music_foreground = true
 var music_check_clock = 0.0
 var click_audio: AudioStreamPlayer
@@ -80,7 +90,7 @@ var boost_until = 0
 var achievements: Array = []
 var buildings: Dictionary = {}
 var last_saved = 0
-var theme_index = 0
+const theme_index = 0
 var building_group = 0
 var boost_label: Label
 var scroll_view: ScrollContainer
@@ -103,7 +113,7 @@ var combo = 0
 var last_tap_ms = 0
 var building_income = 0
 var milestones: Array = []
-var volume = 65
+var volume = 50
 var total_earned = 0
 var total_spent = 0
 var quest_filter = 0
@@ -118,6 +128,7 @@ var profile_detail_hud: Label
 var rank_filter = 0
 var nav_shell: PanelContainer
 var nav_space: Control
+var nav_layout_scale := 1.0
 var screen_fade: Tween
 var last_click_sound = -1000
 var background_pattern: TextureRect
@@ -126,6 +137,7 @@ var effects_count = 0
 var paused_at = 0
 var effects_enabled = true
 var header_panel: PanelContainer
+var shared_hud: Control
 var SAVE_FILE = ""
 var SAVE_BACKUP = ""
 var SAVE_TEMP = ""
@@ -174,12 +186,15 @@ var login_status: Label
 var login_button: Button
 var login_timer: Timer
 var page_back_action = Callable()
-var back_swipe_start = Vector2(-1,-1)
+var back_swipe_start := Vector2.ZERO
+var back_swipe_index := -1
+var back_swipe_direction := 0.0
 var silent_connect_busy = false
 const PALETTES = [Color("#123e31"),Color("#243e63"),Color("#53302e")]
 const ACCENTS = [Color("#eac477"),Color("#a8d7ff"),Color("#f4bd9b")]
 
 func _ready():
+	get_tree().set_quit_on_go_back(false)
 	if ResourceLoader.exists("res://ui/fonts/vozrozhdenie_display.ttf"):
 		display_font = load("res://ui/fonts/vozrozhdenie_display.ttf") as Font
 	online_client = OnlineClient.new()
@@ -215,63 +230,171 @@ func _ready():
 	root.add_theme_constant_override("separation",8)
 	var header = PanelContainer.new()
 	header_panel = header
-	header.add_theme_stylebox_override("panel",ornate_style())
+	var header_style = ornate_style()
+	header_style.set_content_margin(SIDE_TOP,7)
+	header_style.set_content_margin(SIDE_BOTTOM,7)
+	header.add_theme_stylebox_override("panel",header_style)
 	root.add_child(header)
 	var header_row = HBoxContainer.new()
-	header_row.add_theme_constant_override("separation",10)
+	header_row.add_theme_constant_override("separation",6)
 	header.add_child(header_row)
 	var identity = PanelContainer.new()
+	identity.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
 	identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_row.add_child(identity)
+	header_separator(header_row)
 	var identity_row = HBoxContainer.new()
 	identity_row.add_theme_constant_override("separation",10)
 	identity.add_child(identity_row)
+	var avatar_frame = PanelContainer.new()
+	avatar_frame.custom_minimum_size = Vector2(70,70)
+	avatar_frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	avatar_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var avatar_style = StyleBoxFlat.new()
+	avatar_style.bg_color = Color("#041a13")
+	avatar_style.border_color = ACCENTS[theme_index]
+	avatar_style.set_border_width_all(3)
+	avatar_style.set_corner_radius_all(35)
+	avatar_style.set_content_margin_all(0)
+	avatar_frame.add_theme_stylebox_override("panel",avatar_style)
+	identity_row.add_child(avatar_frame)
 	profile_avatar = Emblems.view("",70)
-	identity_row.add_child(profile_avatar)
+	profile_avatar.custom_minimum_size = Vector2(60,60)
+	profile_avatar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	profile_avatar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	avatar_frame.add_child(profile_avatar)
 	var profile_column = VBoxContainer.new()
 	profile_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	profile_column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	profile_column.add_theme_constant_override("separation",1)
 	identity_row.add_child(profile_column)
-	profile_hud = label("",22)
+	profile_hud = label("",26)
 	profile_hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	profile_hud.autowrap_mode = TextServer.AUTOWRAP_OFF
 	profile_hud.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	profile_hud.clip_text = true
 	profile_column.add_child(profile_hud)
-	profile_detail_hud = label("",16,GOLD)
+	profile_detail_hud = label("",18,GOLD)
 	profile_detail_hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	profile_detail_hud.autowrap_mode = TextServer.AUTOWRAP_OFF
 	profile_detail_hud.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	profile_detail_hud.clip_text = true
 	profile_column.add_child(profile_detail_hud)
+	var profile_voice_row = HBoxContainer.new()
+	profile_voice_row.add_theme_constant_override("separation",4)
+	profile_column.add_child(profile_voice_row)
+	header_voice_join = button("",toggle_header_voice,26,12)
+	header_voice_join.icon = ChatArt.icon("headphones")
+	header_voice_join.expand_icon = true
+	header_voice_join.add_theme_constant_override("icon_max_width",25)
+	header_voice_join.custom_minimum_size = Vector2(34,30)
+	header_voice_join.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var active = is_instance_valid(voice_session) and voice_session.active()
+	header_voice_join.tooltip_text = "Leave voice chat" if active else "Join voice chat"
+	ChatArt.decorate(header_voice_join)
+	profile_voice_row.add_child(header_voice_join)
+	header_voice_mic = button("",toggle_header_mic,26,12)
+	header_voice_mic.icon = ChatArt.icon("mic")
+	header_voice_mic.expand_icon = true
+	header_voice_mic.add_theme_constant_override("icon_max_width",25)
+	header_voice_mic.custom_minimum_size = Vector2(34,30)
+	header_voice_mic.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	header_voice_mic.tooltip_text = "Включить микрофон"
+	ChatArt.decorate(header_voice_mic)
+	profile_voice_row.add_child(header_voice_mic)
 	var profile_hit = button("",func(): open_profile(current),1,18)
 	profile_hit.tooltip_text = "Профиль"
 	for state in ["normal","hover","pressed","hover_pressed"]:
 		profile_hit.add_theme_stylebox_override(state,StyleBoxEmpty.new())
 	identity.add_child(profile_hit)
 	var wallet = PanelContainer.new()
-	wallet.add_theme_stylebox_override("panel",ChatArt.surface("dark"))
+	wallet.add_theme_stylebox_override("panel",Visual.panel(Color("#08281d"),Color("#a98243"),14,1))
 	wallet.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	wallet.custom_minimum_size.x = 220
 	header_row.add_child(wallet)
-	var wallet_row = HBoxContainer.new()
-	wallet.add_child(wallet_row)
-	wallet_row.add_child(icon_view("res://ui/icons/coin.svg",Vector2(30,30)))
-	hud = label("0",24,GOLD)
+	var wallet_rows = VBoxContainer.new()
+	wallet_rows.add_theme_constant_override("separation",1)
+	wallet.add_child(wallet_rows)
+	var coin_row = HBoxContainer.new()
+	coin_row.add_theme_constant_override("separation",5)
+	wallet_rows.add_child(coin_row)
+	coin_row.add_child(resource_icon("res://ui/icons/coin.svg",Vector2(32,32)))
+	var coin_caption = label("Монеты",15,Color("#e8dcc0"))
+	coin_caption.autowrap_mode = TextServer.AUTOWRAP_OFF
+	coin_caption.custom_minimum_size.x = 50
+	coin_caption.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	coin_caption.clip_text = true
+	coin_row.add_child(coin_caption)
+	hud = label("0",20,GOLD)
 	hud.autowrap_mode = TextServer.AUTOWRAP_OFF
 	apply_display_font(hud)
-	wallet_row.add_child(hud)
-	chat_shortcut = icon_button("","chat",online_page.bind("chat"),56,20)
+	hud.custom_minimum_size.x = 78
+	hud.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	coin_row.add_child(hud)
+	var taps_row = HBoxContainer.new()
+	taps_row.add_theme_constant_override("separation",5)
+	wallet_rows.add_child(taps_row)
+	taps_row.add_child(resource_icon("res://ui/icons/tap_hand.svg",Vector2(32,32)))
+	var taps_caption = label("Тапы",15,Color("#e8dcc0"))
+	taps_caption.autowrap_mode = TextServer.AUTOWRAP_OFF
+	taps_caption.custom_minimum_size.x = 34
+	taps_caption.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	taps_row.add_child(taps_caption)
+	taps_hud = label("0",20,GOLD)
+	taps_hud.autowrap_mode = TextServer.AUTOWRAP_OFF
+	apply_display_font(taps_hud)
+	taps_hud.custom_minimum_size.x = 70
+	taps_hud.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	taps_hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	taps_row.add_child(taps_hud)
+	var wallet_separator = ColorRect.new()
+	wallet_separator.color = Color("#c89e4a")
+	wallet_separator.custom_minimum_size = Vector2(1,64)
+	wallet_separator.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	wallet_separator.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header_row.add_child(wallet_separator)
+	var income_panel = PanelContainer.new()
+	income_panel.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+	income_panel.custom_minimum_size.x = 145
+	income_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header_row.add_child(income_panel)
+	var income_line = HBoxContainer.new()
+	income_line.add_theme_constant_override("separation",5)
+	income_line.alignment = BoxContainer.ALIGNMENT_CENTER
+	income_panel.add_child(income_line)
+	income_line.add_child(resource_icon("res://ui/icons/income.svg",Vector2(36,36)))
+	income_hud = label("+0 /с",20,GOLD)
+	income_hud.custom_minimum_size.x = 78
+	income_hud.autowrap_mode = TextServer.AUTOWRAP_OFF
+	income_hud.clip_text = true
+	apply_display_font(income_hud)
+	income_line.add_child(income_hud)
+	var income_separator = ColorRect.new()
+	income_separator.color = Color("#c89e4a")
+	income_separator.custom_minimum_size = Vector2(1,64)
+	income_separator.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	income_separator.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header_row.add_child(income_separator)
+	chat_shortcut = icon_button("","chat",online_page.bind("chat"),52,20)
 	chat_shortcut.tooltip_text = "Чат города"
-	chat_shortcut.custom_minimum_size.x = 56
+	chat_shortcut.custom_minimum_size = Vector2(44,52)
 	chat_shortcut.size_flags_horizontal = Control.SIZE_SHRINK_END
+	chat_shortcut.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 	header_row.add_child(chat_shortcut)
-	var bell = icon_button("","calendar",notifications_page,56,20)
-	bell.custom_minimum_size.x = 56
+	var bell = icon_button("","calendar",notifications_page,52,20)
+	bell.icon = NavigationArt.icon(12)
+	bell.add_theme_constant_override("icon_max_width",40)
+	bell.custom_minimum_size = Vector2(44,52)
 	if theme_index == 0:
 		ChatArt.decorate(bell,"dark")
 	bell.size_flags_horizontal = Control.SIZE_SHRINK_END
+	bell.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 	header_row.add_child(bell)
+	header_panel.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+	header_panel.custom_minimum_size.y = 80
+	header_row.hide()
+	build_shared_hud()
 	var scroll = ScrollContainer.new()
 	scroll_view = scroll
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -285,25 +408,24 @@ func _ready():
 	root.add_child(toast)
 	toast.hide()
 	nav = HBoxContainer.new()
-	nav.add_theme_constant_override("separation",3)
+	nav.add_theme_constant_override("separation", 0)
 	nav_space = Control.new()
-	nav_space.custom_minimum_size.y = 116
 	nav_space.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(nav_space)
 	nav_shell = PanelContainer.new()
-	nav_shell.add_theme_stylebox_override("panel",NavigationArt.panel(theme_index))
-	add_child(nav_shell)
-	nav_shell.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	nav_shell.offset_left = 20
-	nav_shell.offset_right = -20
-	nav_shell.offset_top = -134
-	nav_shell.offset_bottom = -18
+	nav_shell.add_theme_stylebox_override("panel", NavigationArt.panel())
 	nav_shell.z_index = 50
+	add_child(nav_shell)
 	nav_shell.add_child(nav)
+	for index in range(TABS.size()):
+		nav.add_child(make_navigation_button(index))
+	update_navigation_bounds()
+	resized.connect(update_navigation_bounds)
 	click_audio = AudioStreamPlayer.new()
 	add_child(click_audio)
 	click_audio.stream = make_click()
 	click_audio.volume_db = -15
+	update_effects_volume()
 	audio = AudioStreamPlayer.new()
 	add_child(audio)
 	if VisualPreview.web():
@@ -313,11 +435,12 @@ func _ready():
 		load_audio_settings()
 		setup_music()
 		sync_music()
+	load_gameplay_settings()
 	if VisualPreview.active():
 		city = "Урус-Мартан"
-		nickname = "Предпросмотр"
+		nickname = "Игрок"
 		avatar_id = "m_22_25_1"
-		profile_avatar.texture = Characters.texture(avatar_id)
+		profile_avatar.texture = null
 		coins = 10000
 		game_unlocked = true
 		show_screen(3)
@@ -336,7 +459,7 @@ func _ready():
 			total_earned += startup_offline_reward
 			energy = minf(capacity,energy+startup_offline_seconds*regen)
 			game_unlocked = true
-			profile_avatar.texture = Characters.texture(avatar_id,cached_account_id)
+			profile_avatar.texture = null
 			show_screen(3)
 			if startup_offline_reward > 0:
 				notify("Офлайн-доход: +"+format_number(startup_offline_reward))
@@ -380,7 +503,7 @@ func refresh_cached_session():
 			var saved_avatar = str(avatar_result.get("data",""))
 			if Characters.valid(saved_avatar):
 				avatar_id = saved_avatar
-				profile_avatar.texture = Characters.texture(avatar_id,str(online_client.user_id))
+				profile_avatar.texture = null
 				save_game()
 	silent_connect_busy = false
 
@@ -401,7 +524,7 @@ func start_spacer(height: float, expand: bool = false):
 func connection_check_screen():
 	game_unlocked = false
 	clear()
-	header_panel.hide()
+	set_header_visible(false)
 	set_navigation_visible(false)
 	start_background()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -416,7 +539,7 @@ func connection_check_screen():
 func login_screen():
 	game_unlocked = false
 	clear()
-	header_panel.hide()
+	set_header_visible(false)
 	set_navigation_visible(false)
 	start_background()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -517,7 +640,7 @@ func restore_login():
 	elif not city.is_empty():
 		archive_and_switch_city("")
 	login_busy = false
-	profile_avatar.texture = Characters.texture(avatar_id,account_id)
+	profile_avatar.texture = null
 	game_unlocked = true
 	login_timer.stop()
 	paused_at = 0
@@ -526,7 +649,7 @@ func restore_login():
 	coins += offline_reward
 	total_earned += offline_reward
 	energy = minf(capacity,energy+offline_seconds*regen)
-	header_panel.add_theme_stylebox_override("panel",ornate_style())
+	header_panel.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
 	load_audio_settings()
 	update_music_volume()
 	sync_music()
@@ -582,6 +705,76 @@ func label(t: String, sz: int = 26, color: Color = Color.WHITE) -> Label:
 	l.add_theme_color_override("font_color",ACCENTS[theme_index] if color == GOLD else color)
 	return l
 
+func build_shared_hud():
+	shared_hud = TapReference.new()
+	shared_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shared_hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shared_hud.z_index = 60
+	add_child(shared_hud)
+	shared_hud.set("game", self)
+	var screen_font: SystemFont = shared_hud.get("screen_font")
+	screen_font.font_names = PackedStringArray(["Georgia", "Noto Serif", "DejaVu Serif"])
+	var headline_font: SystemFont = shared_hud.get("headline_font")
+	headline_font.font_names = screen_font.font_names
+	headline_font.font_weight = 700
+	var layer := Control.new()
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.size = Vector2(1024, 1536)
+	shared_hud.add_child(layer)
+	shared_hud.set("header_layer", layer)
+	shared_hud.call("setup_header")
+	resized.connect(update_shared_hud_bounds)
+	update_shared_hud_bounds()
+	update_shared_hud_values()
+
+func update_shared_hud_bounds():
+	if not is_instance_valid(shared_hud):
+		return
+	var layer: Control = shared_hud.get("header_layer")
+	if not is_instance_valid(layer):
+		return
+	var viewport_size := shared_hud.size
+	var current_factor := minf(viewport_size.x / 1024.0, viewport_size.y / 1536.0)
+	var content_scale := minf(viewport_size.x / 941.0, viewport_size.y / 1672.0)
+	var panel_scale := (872.0 * content_scale) / 968.0
+	var top_edge := (viewport_size.y - 1536.0 * current_factor) * 0.5 + 34.0 * current_factor
+	layer.scale = Vector2.ONE * panel_scale
+	layer.position = Vector2((viewport_size.x - 1024.0 * panel_scale) * 0.5, top_edge - 34.0 * panel_scale)
+
+func update_shared_hud_values():
+	if not is_instance_valid(shared_hud):
+		return
+	var fields: Dictionary = shared_hud.get("fields")
+	if not fields.has("player"):
+		return
+	shared_hud.call("fitted_field", "player", nickname if not nickname.is_empty() and not VisualPreview.active() else "Игрок")
+	shared_hud.call("fitted_field", "city", city)
+	fields.level.text = "• Ур. %d" % player_level()
+	shared_hud.call("fitted_field", "coins", format_number(coins))
+	shared_hud.call("fitted_field", "taps", format_number(taps))
+	shared_hud.call("fitted_field", "income", "+" + format_number(passive_income()) + " /с")
+	var voice_join: Button = shared_hud.get("voice_join")
+	var voice_mic: Button = shared_hud.get("voice_mic")
+	var voice_active: bool = is_instance_valid(voice_session) and voice_session.active()
+	voice_join.tooltip_text = "Выйти из голосового чата" if voice_active else "Войти в голосовой чат"
+	voice_join.disabled = not voice_chat_enabled or not voice_session.available()
+	voice_mic.disabled = not voice_chat_enabled or not voice_session.connected()
+	var mic_on: bool = voice_session.mic_enabled() if voice_session.connected() else microphone_enabled
+	voice_mic.tooltip_text = "Выключить микрофон" if mic_on else "Включить микрофон"
+
+func set_header_visible(value: bool):
+	if is_instance_valid(header_panel):
+		header_panel.visible = value
+	if is_instance_valid(shared_hud):
+		shared_hud.visible = value
+func header_separator(parent: HBoxContainer):
+	var separator = ColorRect.new()
+	separator.color = Color("#c89e4a")
+	separator.custom_minimum_size = Vector2(1,64)
+	separator.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	separator.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(separator)
+
 func texture_view(path: String, minimum: Vector2) -> TextureRect:
 	var image = TextureRect.new()
 	image.texture = load(path)
@@ -590,6 +783,11 @@ func texture_view(path: String, minimum: Vector2) -> TextureRect:
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	image.custom_minimum_size = minimum
 	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return image
+
+func resource_icon(path: String, minimum: Vector2) -> TextureRect:
+	var image := texture_view(path,minimum)
+	image.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return image
 
 func icon_view(path: String, minimum: Vector2) -> TextureRect:
@@ -648,7 +846,7 @@ func button_press_feedback(b: Button):
 	b.pivot_offset = b.size * 0.5
 	var navigation_visual := b.get_node_or_null("NavVisual") as Control
 	if is_instance_valid(navigation_visual):
-		var pressed_scale := Vector2(1.19,1.19) if b.get_index() == current else Vector2(0.92,0.92)
+		var pressed_scale := Vector2(0.94, 0.94)
 		scale_navigation_visual(navigation_visual,pressed_scale,0.055,Tween.TRANS_QUAD)
 	else:
 		var tween = create_tween()
@@ -684,8 +882,7 @@ func button_release_feedback(b: Button):
 	b.pivot_offset = b.size * 0.5
 	var navigation_visual := b.get_node_or_null("NavVisual") as Control
 	if is_instance_valid(navigation_visual):
-		var release_scale := NAV_SELECTED_SCALE if b.get_index() == current else Vector2.ONE
-		scale_navigation_visual(navigation_visual,release_scale,0.095,Tween.TRANS_QUAD)
+		scale_navigation_visual(navigation_visual,Vector2.ONE,0.095,Tween.TRANS_QUAD)
 		return
 	var tween = create_tween()
 	tween.tween_property(b,"scale",Vector2.ONE,0.095).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -713,8 +910,9 @@ func card(t: String, detail: String) -> VBoxContainer:
 func clear():
 	page_back_action = Callable()
 	active_tap_touches.clear()
+	settings_content = null
 	root.show()
-	header_panel.show()
+	set_header_visible(true)
 	if is_instance_valid(tap_reference):
 		remove_child(tap_reference)
 		tap_reference.queue_free()
@@ -740,7 +938,7 @@ func clear():
 func onboard():
 	wizard_active = true
 	wizard_step = 0
-	wizard_name = nickname if nickname != "Игрок" else ""
+	wizard_name = nickname if nickname != "Предпросмотр" else ""
 	wizard_avatar = avatar_id if Characters.valid(avatar_id) else ""
 	wizard_city = ""
 	wizard_choices = []
@@ -752,7 +950,7 @@ func render_wizard():
 	start_background()
 	city_art.texture = load("res://assets/ui/city_panorama.png")
 	shade_layer.color = Color(0.01,0.07,0.05,0.78)
-	header_panel.hide()
+	set_header_visible(false)
 	set_navigation_visible(false)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation",12)
@@ -886,9 +1084,9 @@ func wizard_continue():
 			archive_and_switch_city(wizard_city)
 			server_city_name = city
 			wizard_active = false
-			profile_avatar.texture = Characters.texture(avatar_id,str(online_client.user_id))
+			profile_avatar.texture = null
 			save_game()
-			header_panel.show()
+			set_header_visible(true)
 			set_navigation_visible(true)
 			show_screen(3)
 			refresh_server_city()
@@ -1084,7 +1282,7 @@ func save_avatar_from_profile():
 		notify(str(result.get("error","Не удалось сохранить аватар")))
 		return
 	avatar_id = candidate
-	profile_avatar.texture = Characters.texture(avatar_id,str(online_client.user_id))
+	profile_avatar.texture = null
 	save_game()
 	if is_instance_valid(origin) and origin.is_inside_tree() and not origin.is_queued_for_deletion():
 		profile_page()
@@ -1101,30 +1299,24 @@ func city_server_id(n: String) -> String:
 func show_screen(i: int):
 	if wizard_active or transfer_busy or not game_unlocked or city.is_empty() or i < 0 or i >= TABS.size():
 		return
-	if i == current and nav.get_child_count() == TABS.size():
+	if i == current and nav.get_child_count() == TABS.size() and (i != 3 or is_instance_valid(tap_reference)):
 		return
-	body.add_theme_constant_override("separation",8)
-	nav_shell.add_theme_stylebox_override("panel",NavigationArt.panel(theme_index))
-	header_panel.add_theme_stylebox_override("panel",ornate_style())
+	body.add_theme_constant_override("separation",5 if i == 5 else 8)
+	if is_instance_valid(scroll_view):
+		scroll_view.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	header_panel.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
 	current = i
 	clear()
-	header_panel.visible = i != 2
-	if nav.get_child_count() != TABS.size():
-		for c in nav.get_children():
-			nav.remove_child(c)
-			c.queue_free()
-		for k in range(TABS.size()):
-			nav.add_child(make_navigation_button(k))
-	else:
-		for k in range(TABS.size()):
-			set_navigation_selected(nav.get_child(k) as Button,k == i,true)
+	set_header_visible(i != 2)
+	for index in range(TABS.size()):
+		set_navigation_selected(nav.get_child(index) as Button, index == i)
 	if i == 1:
 		preview_stage = stage
-	city_art.texture = load("res://assets/ui/green_texture.png") if theme_index == 0 else load("res://assets/ui/city_panorama.png")
+	city_art.texture = load("res://assets/ui/settings_background.png") if i == 5 else (load("res://assets/ui/green_texture.png") if theme_index == 0 else load("res://assets/ui/city_panorama.png"))
 	city_art.self_modulate = Color(0.56,0.57,0.53) if i == 3 and theme_index == 0 else Color.WHITE
 	var shade_color: Color = PALETTES[theme_index]*0.25
-	shade_layer.color = Color(shade_color.r,shade_color.g,shade_color.b,0.16 if i == 3 else 0.90)
-	background_pattern.modulate.a = 0.0 if i == 3 else 0.12
+	shade_layer.color = Color(shade_color.r,shade_color.g,shade_color.b,0.16 if i == 3 else (0.10 if i == 5 else 0.90))
+	background_pattern.modulate.a = 0.0 if i == 3 else (0.02 if i == 5 else 0.12)
 	if is_instance_valid(screen_fade):
 		screen_fade.kill()
 	body.modulate.a = 1.0
@@ -1133,9 +1325,24 @@ func show_screen(i: int):
 		screen_fade = create_tween()
 		screen_fade.tween_property(body,"modulate:a",1.0,0.18)
 	if i not in [1,3]:
+		if i == 5:
+			var title_gap := Control.new()
+			title_gap.custom_minimum_size.y = 6
+			if is_instance_valid(shared_hud):
+				var hud_scale := minf(shared_hud.size.x / 1024.0, shared_hud.size.y / 1536.0)
+				title_gap.custom_minimum_size.y += maxf(0.0, (shared_hud.size.y - 1536.0 * hud_scale) * 0.5)
+			title_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			body.add_child(title_gap)
 		var heading = PanelContainer.new()
-		heading.add_theme_stylebox_override("panel",reference_frame("header_frame") if i == 2 else ornate_style())
-		heading.add_child(label(TABS[i],32,Color("#fff6dc")) if i == 2 else display_label(TABS[i],30,GOLD))
+		var title_style = reference_frame("header_frame") if i == 2 else ornate_style()
+		if i == 5:
+			title_style.set_content_margin(SIDE_TOP,8)
+			title_style.set_content_margin(SIDE_BOTTOM,8)
+		heading.add_theme_stylebox_override("panel",title_style)
+		heading.add_child(label(TABS[i],32,Color("#fff6dc")) if i == 2 else display_label(TABS[i],36 if i == 5 else 30,GOLD))
+		if i == 5:
+			heading.custom_minimum_size.x = 360
+			heading.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		body.add_child(heading)
 	match i:
 		0: map_page()
@@ -1147,71 +1354,60 @@ func show_screen(i: int):
 		6: more_page()
 	refresh()
 
-func make_navigation_button(k: int) -> Button:
-	var b = button("",show_screen.bind(k),96,9)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	b.custom_minimum_size.x = 0
-	b.custom_minimum_size.y = 96
-	b.set_meta("navigation_tab",true)
-	b.tooltip_text = TABS[k]
+func update_navigation_bounds():
+	var viewport_size := get_viewport_rect().size
+	nav_layout_scale = minf(viewport_size.x / 941.0, viewport_size.y / 1672.0)
+	var content_scale := minf(viewport_size.x / 941.0, viewport_size.y / 1672.0)
+	var bar_size := Vector2(872.0 * content_scale, 135 * nav_layout_scale)
+	var bar_top := (viewport_size.y - 1672.0 * nav_layout_scale) * 0.5 + 1496.0 * nav_layout_scale
+	nav_shell.position = Vector2((viewport_size.x - bar_size.x) * 0.5, bar_top)
+	nav_shell.size = bar_size
+	nav_space.custom_minimum_size.y = viewport_size.y - bar_top + 8.0
+	for index in range(nav.get_child_count()):
+		set_navigation_selected(nav.get_child(index) as Button, index == current)
+
+func make_navigation_button(index: int) -> Button:
+	var tab := button("", show_screen.bind(index), 0, 9)
+	tab.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tab.tooltip_text = TABS[index]
 	var visual := Control.new()
 	visual.name = "NavVisual"
 	visual.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(visual)
-	visual.anchor_left = 0.5
-	visual.anchor_right = 0.5
-	visual.anchor_top = 0.5
-	visual.anchor_bottom = 0.5
-	visual.offset_left = -41
-	visual.offset_right = 41
-	visual.offset_top = -41
-	visual.offset_bottom = 41
-	visual.pivot_offset = Vector2(41,41)
+	tab.add_child(visual)
+	visual.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	var lens := Panel.new()
 	lens.name = "SelectionLens"
 	lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var lens_style := StyleBoxFlat.new()
-	lens_style.bg_color = Color("#063629")
-	lens_style.border_color = Color("#f5cb69")
-	lens_style.set_border_width_all(2)
-	lens_style.set_corner_radius_all(41)
-	lens_style.shadow_color = Color(1.0,0.62,0.12,0.52)
-	lens_style.shadow_size = 8
-	lens.add_theme_stylebox_override("panel",lens_style)
+	lens.add_theme_stylebox_override("panel", NavigationArt.selection())
 	visual.add_child(lens)
 	lens.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var icon := TextureRect.new()
 	icon.name = "TabIcon"
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var icon_texture := AtlasTexture.new()
-	icon_texture.atlas = NAV_ICON_ATLAS
-	icon_texture.region = Rect2(0,124*k,192,124)
-	icon_texture.filter_clip = true
-	icon.texture = icon_texture
+	icon.texture = NavigationArt.icon(NavigationArt.TAB_ICONS[index])
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	visual.add_child(icon)
-	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	icon.offset_left = 1
-	icon.offset_right = -1
-	set_navigation_selected(b,k == current,false)
-	return b
+	icon.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	return tab
 
-func set_navigation_selected(tab: Button, selected: bool, animate: bool = true):
-	if not is_instance_valid(tab):
-		return
-	var visual := tab.get_node_or_null("NavVisual") as Control
-	var lens := tab.get_node_or_null("NavVisual/SelectionLens") as Panel
-	if not is_instance_valid(visual) or not is_instance_valid(lens):
-		return
+func set_navigation_selected(tab: Button, selected: bool):
+	var visual := tab.get_node("NavVisual") as Control
+	var lens := visual.get_node("SelectionLens") as Panel
 	lens.visible = selected
 	visual.z_index = 1 if selected else 0
-	var destination := NAV_SELECTED_SCALE if selected else Vector2.ONE
-	var duration := (0.25 if selected else 0.13) if animate else 0.0
-	scale_navigation_visual(visual,destination,duration,Tween.TRANS_BACK if selected else Tween.TRANS_QUAD)
-	if selected and animate and effects_enabled:
-		spawn_navigation_sparks(tab)
+	var radius := 65.0 * nav_layout_scale
+	visual.offset_left = -radius
+	visual.offset_right = radius
+	visual.offset_top = -radius
+	visual.offset_bottom = radius
+	visual.pivot_offset = Vector2(radius, radius)
+	var icon := visual.get_node("TabIcon") as TextureRect
+	var half_icon := (Vector2(58.5, 57) if selected else Vector2(38.5, 37)) * nav_layout_scale
+	icon.offset_left = -half_icon.x
+	icon.offset_right = half_icon.x
+	icon.offset_top = -half_icon.y
+	icon.offset_bottom = half_icon.y
 
 func scale_navigation_visual(visual: Control, target: Vector2, duration: float, transition: Tween.TransitionType):
 	if visual.has_meta("nav_scale_tween"):
@@ -1225,27 +1421,6 @@ func scale_navigation_visual(visual: Control, target: Vector2, duration: float, 
 	var tween := visual.create_tween()
 	visual.set_meta("nav_scale_tween",tween)
 	tween.tween_property(visual,"scale",target,duration).set_trans(transition).set_ease(Tween.EASE_OUT)
-
-func spawn_navigation_sparks(tab: Button):
-	var burst := Node2D.new()
-	burst.position = tab.size * 0.5
-	burst.z_index = 2
-	tab.add_child(burst)
-	var tween := burst.create_tween().set_parallel(true)
-	for i in range(8):
-		var angle := TAU * float(i) / 8.0 + 0.18
-		var direction := Vector2.from_angle(angle)
-		var spark := Polygon2D.new()
-		spark.polygon = PackedVector2Array([Vector2(-3,0),Vector2(0,-1.6),Vector2(4,0),Vector2(0,1.6)])
-		spark.color = Color("#fff1bf") if i % 2 == 0 else Color("#ffb735")
-		spark.position = direction * (40.0 + float(i % 3) * 2.0)
-		spark.rotation = angle
-		burst.add_child(spark)
-		var lifetime := 0.29 + float(i % 3) * 0.03
-		tween.tween_property(spark,"position",direction * (61.0 + float(i % 3) * 4.0),lifetime).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tween.tween_property(spark,"modulate:a",0.0,lifetime).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tween.tween_property(spark,"scale",Vector2(0.3,0.3),lifetime)
-	tween.chain().tween_callback(burst.queue_free)
 
 func uploaded_button_style(kind: String) -> StyleBoxTexture:
 	var box = StyleBoxTexture.new()
@@ -1278,6 +1453,9 @@ func tap_page():
 	add_child(tap_reference)
 	tap_reference.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	tap_reference.configure(self)
+	var duplicate_hud: Control = tap_reference.get("header_layer")
+	if is_instance_valid(duplicate_hud):
+		duplicate_hud.hide()
 
 func income_page():
 	clear()
@@ -2006,18 +2184,19 @@ func change_rank_filter(index: int):
 	show_screen(4)
 
 func online_page(mode: String):
+	if mode in ["chat","chat_rooms"] and not text_chat_enabled:
+		notify("Текстовый чат выключен в настройках")
+		return
+	if mode == "voice" and not voice_chat_enabled:
+		notify("Голосовой чат выключен в настройках")
+		return
 	clear()
 	var is_chat = mode in ["chat","chat_rooms","voice"]
 	dedicated_voice_page = mode in ["chat","voice"]
 	if is_chat:
-		header_panel.hide()
+		set_header_visible(false)
 		body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		header_panel.add_theme_stylebox_override("panel",ChatArt.surface("frame"))
-		nav_shell.add_theme_stylebox_override("panel",NavigationArt.panel(theme_index))
-		for i in range(nav.get_child_count()):
-			var tab = nav.get_child(i)
-			if tab is Button and i != 3:
-				ChatArt.decorate(tab,"gold" if i == 6 else "dark")
+		header_panel.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
 		shade_layer.color.a = 0.94
 		background_pattern.modulate.a = 0.07
 	else:
@@ -2044,55 +2223,274 @@ func ranking_page():
 	p.configure(online_client,self,"cities" if rank_filter == 0 else "players")
 	body.add_child(label("Рейтинг показывает серверные результаты. Локальный прогресс пока не включён.",17,Color("#c1cdbf")))
 
-func setting_toggle(title: String, enabled: bool, action: Callable):
-	var b = button(title+"   "+("● ВКЛ" if enabled else "○ ВЫКЛ"),action,70,23)
-	body.add_child(b)
+func settings_heading(title: String, subtitle: String = ""):
+	var column = VBoxContainer.new()
+	column.add_theme_constant_override("separation",0)
+	var heading = display_label(title,21,GOLD)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	column.add_child(heading)
+	if not subtitle.is_empty():
+		var note = label(subtitle,13,Color("#c7c6ad"))
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		column.add_child(note)
+	settings_content.add_child(column)
+
+func setting_toggle(title: String, detail: String, enabled: bool, action: Callable, icon_path: String = ""):
+	var shell = PanelContainer.new()
+	shell.custom_minimum_size.y = 42
+	shell.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var row_style = Visual.panel(Color("#092a20f0"),Color("#8c7040"),12,1)
+	row_style.content_margin_top = 1
+	row_style.content_margin_bottom = 1
+	row_style.shadow_color = Color(0.05,0.34,0.23,0.44)
+	row_style.shadow_size = 4
+	shell.add_theme_stylebox_override("panel",row_style)
+	settings_content.add_child(shell)
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation",6)
+	shell.add_child(row)
+	if not icon_path.is_empty():
+		row.add_child(icon_view(icon_path,Vector2(22,22)))
+	var copy = VBoxContainer.new()
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	copy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	copy.add_theme_constant_override("separation",0)
+	row.add_child(copy)
+	var title_label = label(title,15,Color("#fff3d4"))
+	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	copy.add_child(title_label)
+	if not detail.is_empty():
+		var detail_label = label(detail,11,Color("#c7c6ad"))
+		detail_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		copy.add_child(detail_label)
+	var switch = PanelContainer.new()
+	switch.custom_minimum_size = Vector2(72,24)
+	switch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var switch_style = Visual.panel(Color("#28794d") if enabled else Color("#252f2c"),Color("#f4cc68") if enabled else Color("#66756b"),12,2)
+	switch_style.content_margin_top = 1
+	switch_style.content_margin_bottom = 1
+	switch_style.shadow_color = Color(0.85,0.56,0.15,0.55) if enabled else Color(0,0,0,0.4)
+	switch_style.shadow_size = 4 if enabled else 2
+	switch.add_theme_stylebox_override("panel",switch_style)
+	row.add_child(switch)
+	var state = button("ВКЛ" if enabled else "ВЫКЛ",action,24,13)
+	state.tooltip_text = "Выключить" if enabled else "Включить"
+	ChatArt.decorate(state,"dark")
+	switch.add_child(state)
+	return state
+
+func settings_volume_control(caption: String, amount: int, action: Callable, available: bool = true, note_text: String = ""):
+	var shell = PanelContainer.new()
+	shell.custom_minimum_size.y = 40
+	shell.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var slider_style = Visual.panel(Color("#092a20f0"),Color("#8c7040"),12,1)
+	slider_style.content_margin_top = 2
+	slider_style.content_margin_bottom = 2
+	slider_style.shadow_color = Color(0.05,0.34,0.23,0.40)
+	slider_style.shadow_size = 4
+	shell.add_theme_stylebox_override("panel",slider_style)
+	settings_content.add_child(shell)
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation",6)
+	shell.add_child(row)
+	var title = label("%s  %d%%" % [caption,amount],14,GOLD)
+	title.custom_minimum_size.x = 110
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(title)
+	var slider = HSlider.new()
+	slider.min_value = 0
+	slider.max_value = 100
+	slider.value = amount
+	slider.custom_minimum_size = Vector2(0,20)
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.editable = available
+	var track = StyleBoxFlat.new()
+	track.bg_color = Color("#8a8066")
+	track.border_color = Color("#e9c66e")
+	track.set_border_width_all(1)
+	track.set_corner_radius_all(5)
+	var fill = StyleBoxFlat.new()
+	fill.bg_color = Color("#e8c66d")
+	fill.set_corner_radius_all(5)
+	slider.add_theme_stylebox_override("slider",track)
+	slider.add_theme_stylebox_override("grabber_area",fill)
+	slider.add_theme_stylebox_override("grabber_area_highlight",fill)
+	slider.add_theme_color_override("grabber_color",Color("#fff0bb"))
+	slider.add_theme_color_override("grabber_highlight_color",Color("#fff7d5"))
+	slider.value_changed.connect(action.bind(title))
+	row.add_child(slider)
+	if not note_text.is_empty():
+		slider.tooltip_text = note_text
+
+func refresh_settings():
+	current = -1
+	show_screen(5)
+
+func change_settings_music_volume(value: float, title: Label):
+	change_volume(value)
+	if is_instance_valid(title):
+		title.text = "Музыка  %d%%" % volume
+
+func change_effects_volume(value: float, title: Label):
+	effects_volume = clampi(int(value),0,100)
+	update_effects_volume()
+	save_audio_settings()
+	if is_instance_valid(title):
+		title.text = "Звуки  %d%%" % effects_volume
+
+func toggle_daily_notifications():
+	daily_notifications_enabled = not daily_notifications_enabled
+	save_gameplay_settings()
+	refresh_settings()
+
+func toggle_city_notifications():
+	city_notifications_enabled = not city_notifications_enabled
+	save_gameplay_settings()
+	refresh_settings()
+
+func toggle_text_chat():
+	text_chat_enabled = not text_chat_enabled
+	save_gameplay_settings()
+	refresh_settings()
+
+func toggle_voice_chat():
+	voice_chat_enabled = not voice_chat_enabled
+	if not voice_chat_enabled and is_instance_valid(voice_session):
+		voice_session.leave()
+	save_gameplay_settings()
+	refresh_settings()
+
+func toggle_settings_mic():
+	microphone_enabled = not microphone_enabled
+	if is_instance_valid(voice_session) and voice_session.connected() and voice_session.mic_enabled() != microphone_enabled:
+		voice_session.toggle_mic()
+	save_gameplay_settings()
+	refresh_settings()
+
+func toggle_header_voice():
+	if not voice_chat_enabled:
+		notify("Голосовой чат выключен в настройках")
+	elif not voice_session.available():
+		notify("Голосовой чат недоступен на этом устройстве")
+	elif voice_session.active():
+		voice_session.leave()
+	else:
+		voice_session.join(city_server_id(city))
+	refresh_header_voice()
+
+func toggle_header_mic():
+	microphone_enabled = not microphone_enabled
+	if is_instance_valid(voice_session) and voice_session.connected() and voice_session.mic_enabled() != microphone_enabled:
+		voice_session.toggle_mic()
+	save_gameplay_settings()
+	refresh_header_voice()
+
+func refresh_header_voice():
+	if not is_instance_valid(header_voice_join) or not is_instance_valid(header_voice_mic):
+		return
+	var connected = is_instance_valid(voice_session) and voice_session.connected()
+	header_voice_join.disabled = not voice_chat_enabled
+	var active = is_instance_valid(voice_session) and voice_session.active()
+	header_voice_join.tooltip_text = "Leave voice chat" if active else "Join voice chat"
+	header_voice_mic.disabled = not voice_chat_enabled
+	var mic_on = voice_session.mic_enabled() if connected else microphone_enabled
+	header_voice_mic.tooltip_text = "Выключить микрофон" if mic_on else "Включить микрофон"
 
 func settings_page():
-	setting_toggle("Музыка",music_on,toggle_music)
-	setting_toggle("Звуки",sound_on,toggle_sound)
-	setting_toggle("Вибрация",vibration,toggle_vibration)
-	setting_toggle("Анимации",effects_enabled,toggle_effects)
-	var volume_card = card("Громкость музыки","")
-	if not is_instance_valid(audio) or audio.stream == null:
-		volume_card.add_child(label("Музыкальный файл отсутствует в этой сборке",18,Color("#ffb9a2")))
-	var slider = HSlider.new()
-	slider.max_value = 100
-	slider.value = volume
-	slider.custom_minimum_size.y = 48
-	slider.value_changed.connect(change_volume)
-	volume_card.add_child(slider)
-	body.add_child(label("Оформление",25,GOLD))
-	var themes = HBoxContainer.new()
-	body.add_child(themes)
-	for i in range(3):
-		var b = button(["Изумруд","Сапфир","Медь"][i]+(" ✓" if theme_index == i else ""),change_theme.bind(i),76,21)
-		themes.add_child(b)
-	card("Язык","Русский")
-	body.add_child(button("Об игре",about_page))
+	if is_instance_valid(scroll_view):
+		scroll_view.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	var frame = PanelContainer.new()
+	frame.name = "SettingsOuterFrame"
+	frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	frame.custom_minimum_size.y = 705
+	var frame_style = Visual.panel(Color("#041d16f2"),Color("#a98243"),22,2)
+	frame_style.content_margin_top = 1
+	frame_style.content_margin_bottom = 1
+	frame_style.shadow_color = Color(0,0,0,0.78)
+	frame_style.shadow_size = 10
+	frame.add_theme_stylebox_override("panel",frame_style)
+	var backdrop_gap = Control.new()
+	backdrop_gap.custom_minimum_size.y = 145
+	body.add_child(backdrop_gap)
+	body.add_child(frame)
+	settings_content = VBoxContainer.new()
+	settings_content.add_theme_constant_override("separation",8)
+	frame.add_child(settings_content)
+	settings_heading("Звук")
+	setting_toggle("Музыка", "Фоновая музыка", music_on, toggle_music)
+	setting_toggle("Звуки", "Нажатия и игровые действия", sound_on, toggle_sound)
+	settings_volume_control("Музыка",volume,change_settings_music_volume,is_instance_valid(audio) and audio.stream != null,"Саундтрек пока не подключён")
+	settings_volume_control("Звуки",effects_volume,change_effects_volume,is_instance_valid(click_audio) and click_audio.stream != null)
+	settings_heading("Игровой отклик")
+	setting_toggle("Вибрация", "Отклик при нажатии", vibration, toggle_vibration)
+	settings_heading("Уведомления")
+	setting_toggle("Ежедневные награды", "", daily_notifications_enabled, toggle_daily_notifications)
+	setting_toggle("Прогресс города", "", city_notifications_enabled, toggle_city_notifications)
+	settings_heading("Чаты")
+	setting_toggle("Текстовый чат", "", text_chat_enabled, toggle_text_chat)
+	setting_toggle("Голосовой чат", "", voice_chat_enabled, toggle_voice_chat)
+	setting_toggle("Микрофон", "", microphone_enabled, toggle_settings_mic, "res://ui/icons/mic.svg")
+	var status_shell = PanelContainer.new()
+	var status_style = Visual.panel(Color("#08281e"),Color("#a98243"),12,1)
+	status_style.content_margin_top = 6
+	status_style.content_margin_bottom = 6
+	status_shell.add_theme_stylebox_override("panel",status_style)
+	settings_content.add_child(status_shell)
+	var status_row = HBoxContainer.new()
+	status_row.add_theme_constant_override("separation",8)
+	status_shell.add_child(status_row)
+	status_row.add_child(icon_view("res://ui/icons/coin.svg",Vector2(28,28)))
+	var status_copy = VBoxContainer.new()
+	status_copy.add_theme_constant_override("separation",0)
+	status_copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status_row.add_child(status_copy)
+	var status = label("Сохранение: локально",14,Color("#fff3d4"))
+	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	status_copy.add_child(status)
+	status_copy.add_child(label("Версия 0.5.0",12,Color("#c7c6ad")))
+	var divider = VSeparator.new()
+	status_row.add_child(divider)
+	var actions = HBoxContainer.new()
+	actions.add_theme_constant_override("separation",8)
+	status_row.add_child(actions)
+	var about = button("Об игре",about_page,32,14)
+	var privacy = button("Конфиденциальность",open_privacy,32,14)
+	ChatArt.decorate(about)
+	ChatArt.decorate(privacy)
+	var about_shell = PanelContainer.new()
+	var about_style = Visual.panel(Color("#0a2b20"),Color("#8c7040"),10,1)
+	about_style.content_margin_top = 1
+	about_style.content_margin_bottom = 1
+	about_shell.custom_minimum_size.x = 124
+	about_shell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	about_shell.add_theme_stylebox_override("panel",about_style)
+	actions.add_child(about_shell)
+	about_shell.add_child(about)
+	var privacy_shell = PanelContainer.new()
+	var privacy_style = Visual.panel(Color("#0a2b20"),Color("#8c7040"),10,1)
+	privacy_style.content_margin_top = 1
+	privacy_style.content_margin_bottom = 1
+	privacy_shell.custom_minimum_size.x = 185
+	privacy_shell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	privacy_shell.add_theme_stylebox_override("panel",privacy_style)
+	actions.add_child(privacy_shell)
+	privacy_shell.add_child(privacy)
 
 func about_page():
 	clear()
 	card("Возрождение ЧР","Развивай свой город вместе с жителями")
 	card("Ранняя версия","Локальный прогресс и онлайн-рейтинг пока не синхронизированы.")
 	body.add_child(button("Политика конфиденциальности",open_privacy,60,20))
-	body.add_child(button("Назад",show_screen.bind(5)))
+	body.add_child(button("Назад",refresh_settings))
 
 
 func toggle_effects():
 	effects_enabled = not effects_enabled
 	save_game()
-	show_screen(5)
-
-func change_theme(i: int):
-	theme_index = i
-	if is_instance_valid(shade_layer):
-		shade_layer.color = Color(PALETTES[i].r*0.25,PALETTES[i].g*0.25,PALETTES[i].b*0.25,0.65)
-	header_panel.add_theme_stylebox_override("panel",ornate_style())
-	hud.add_theme_color_override("font_color",ACCENTS[i])
-	toast.add_theme_color_override("font_color",ACCENTS[i])
-	save_game()
-	show_screen(5)
+	refresh_settings()
 
 func more_page():
 	var account_card = card("Аккаунт",city+" • "+nickname)
@@ -2106,8 +2504,12 @@ func more_page():
 	grid.add_theme_constant_override("v_separation",10)
 	body.add_child(grid)
 	grid.add_child(game_button("Профиль","person",open_profile.bind(6),126,22))
-	grid.add_child(game_button("Чат города","chat",online_page.bind("chat"),126,22))
-	grid.add_child(game_button("Голосовой чат","mic",online_page.bind("voice"),126,22))
+	var chat_entry = game_button("Чат города","chat",online_page.bind("chat"),126,22)
+	chat_entry.disabled = not text_chat_enabled
+	grid.add_child(chat_entry)
+	var voice_entry = game_button("Голосовой чат","mic",online_page.bind("voice"),126,22)
+	voice_entry.disabled = not voice_chat_enabled
+	grid.add_child(voice_entry)
 	grid.add_child(game_button("Мэр города","crown",online_page.bind("mayor"),126,22))
 	grid.add_child(game_button("Сервисы","more",services_page,126,22))
 	grid.add_child(game_button("Админ-панель","shield",online_page.bind("admin"),126,22))
@@ -2492,50 +2894,15 @@ func tap():
 	daily_taps += 1
 	weekly_taps += 1
 	if effects_enabled:
-		spawn_tap_reward(earned, critical)
+		pulse_tap_button()
 		if is_instance_valid(tap_sparks):
 			tap_sparks.burst(critical)
 
 	refresh()
 
-func remember_tap_position(event: InputEvent):
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		tap_btn.set_meta("reward_origin", event.position)
-	elif event is InputEventScreenTouch and event.pressed:
-		tap_btn.set_meta("reward_origin", event.position)
-
-func spawn_tap_reward(earned: int, critical: bool):
+func pulse_tap_button():
 	if not is_instance_valid(tap_btn):
 		return
-	var reward_color: Color = Cosmetics.ITEMS[equipped_cosmetics.tap].color
-	var floating = label(("+%d" % earned), 44 if critical else 36, reward_color.lightened(0.3) if critical else reward_color)
-	floating.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	floating.autowrap_mode = TextServer.AUTOWRAP_OFF
-	floating.add_theme_constant_override("outline_size", 7)
-	floating.add_theme_color_override("font_outline_color", Color("#40250d"))
-	floating.z_index = 30
-	var active_rewards = 0
-	for child in tap_btn.get_children():
-		if child.is_in_group("floating_tap_reward"):
-			active_rewards += 1
-			if active_rewards > 40:
-				child.queue_free()
-	if active_rewards > 40:
-		floating.free()
-		return
-	tap_btn.add_child(floating)
-	floating.add_to_group("floating_tap_reward")
-	floating.size = Vector2(180, 62)
-	var origin: Vector2 = tap_btn.get_meta("reward_origin", tap_btn.get_local_mouse_position())
-	if tap_btn.has_meta("reward_origin"):
-		tap_btn.remove_meta("reward_origin")
-	if not Rect2(Vector2.ZERO, tap_btn.size).has_point(origin):
-		origin = tap_btn.size * 0.5
-	floating.position = origin - floating.size * 0.5
-	var motion = floating.create_tween().set_parallel(true)
-	motion.tween_property(floating, "position", floating.position + Vector2(randf_range(-42, 42), -190), 0.95).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	motion.tween_property(floating, "modulate:a", 0.0, 0.40).set_delay(0.55)
-	motion.chain().tween_callback(floating.queue_free)
 	if not tap_btn.has_meta("reward_pulse") or not is_instance_valid(tap_btn.get_meta("reward_pulse")) or not tap_btn.get_meta("reward_pulse").is_running():
 		tap_btn.pivot_offset = tap_btn.size * 0.5
 		var pulse = tap_btn.create_tween()
@@ -2613,6 +2980,7 @@ func claim_daily():
 	daily_reward_day = day
 	coins += 250
 	save_game()
+	notify("Ежедневная награда получена: +250 монет")
 	show_screen(2)
 
 func claim(id: int, reward: int):
@@ -2670,22 +3038,49 @@ func setup_music():
 
 func load_audio_settings():
 	if not FileAccess.file_exists(AUDIO_SETTINGS):
+		update_effects_volume()
 		return
 	var f = FileAccess.open(AUDIO_SETTINGS,FileAccess.READ)
 	if f == null:
+		update_effects_volume()
 		return
 	var settings = JSON.parse_string(f.get_as_text())
 	f.close()
 	if settings is Dictionary:
 		music_on = bool(settings.get("music",music_on))
 		volume = clampi(int(settings.get("volume",volume)),0,100)
+		effects_volume = clampi(int(settings.get("effects_volume",effects_volume)),0,100)
+	update_effects_volume()
+
+func load_gameplay_settings():
+	if not FileAccess.file_exists(GAMEPLAY_SETTINGS):
+		return
+	var f = FileAccess.open(GAMEPLAY_SETTINGS,FileAccess.READ)
+	if f == null:
+		return
+	var settings = JSON.parse_string(f.get_as_text())
+	f.close()
+	if settings is Dictionary:
+		daily_notifications_enabled = bool(settings.get("daily_notifications",daily_notifications_enabled))
+		city_notifications_enabled = bool(settings.get("city_notifications",city_notifications_enabled))
+		text_chat_enabled = bool(settings.get("text_chat",text_chat_enabled))
+		voice_chat_enabled = bool(settings.get("voice_chat",voice_chat_enabled))
+		microphone_enabled = bool(settings.get("microphone",microphone_enabled))
+
+func save_gameplay_settings():
+	if VisualPreview.web():
+		return
+	var f = FileAccess.open(GAMEPLAY_SETTINGS,FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify({"daily_notifications":daily_notifications_enabled,"city_notifications":city_notifications_enabled,"text_chat":text_chat_enabled,"voice_chat":voice_chat_enabled,"microphone":microphone_enabled}))
+		f.close()
 
 func save_audio_settings():
 	if VisualPreview.web():
 		return
 	var f = FileAccess.open(AUDIO_SETTINGS,FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"music":music_on,"volume":volume}))
+		f.store_string(JSON.stringify({"music":music_on,"volume":volume,"effects_volume":effects_volume}))
 		f.close()
 
 func update_music_volume():
@@ -2719,25 +3114,34 @@ func change_volume(value: float):
 	volume = clampi(int(value),0,100)
 	update_music_volume()
 	save_audio_settings()
+	save_game()
+
+func update_effects_volume():
+	if is_instance_valid(click_audio):
+		click_audio.volume_db = -80.0 if effects_volume == 0 else linear_to_db(effects_volume/100.0)-15.0
 
 func toggle_vibration():
 	vibration = not vibration
 	save_game()
-	show_screen(5)
+	refresh_settings()
 
 func toggle_music():
 	music_on = not music_on
 	save_audio_settings()
 	sync_music()
 	save_game()
-	show_screen(5)
+	refresh_settings()
 
 func toggle_sound():
 	sound_on = not sound_on
 	save_game()
-	show_screen(5)
+	refresh_settings()
 
 func notify(t: String):
+	if t.begins_with("Ежедневная награда") and not daily_notifications_enabled:
+		return
+	if t.begins_with("Новый этап города") and not city_notifications_enabled:
+		return
 	toast.text = t
 	toast.show()
 	notice_until = Time.get_ticks_msec()+3000
@@ -2745,6 +3149,14 @@ func notify(t: String):
 func refresh():
 	if not is_instance_valid(hud):
 		return
+	if is_instance_valid(chat_shortcut):
+		chat_shortcut.visible = text_chat_enabled
+	update_shared_hud_values()
+	if is_instance_valid(taps_hud):
+		taps_hud.text = format_number(taps)
+	if is_instance_valid(income_hud):
+		income_hud.text = "+%s /с" % format_number(passive_income())
+	refresh_header_voice()
 	hud.text = format_number(coins)
 	if is_instance_valid(profile_hud):
 		profile_hud.text = nickname if nickname != "" else "Игрок"
@@ -2840,7 +3252,6 @@ func handle_tap_screen_touch(event: InputEventScreenTouch) -> bool:
 	# a sixth finger after the five-touch gameplay limit has been reached.
 	if not active_tap_touches.has(touch_id) and active_tap_touches.size() < MAX_SIMULTANEOUS_TAP_TOUCHES:
 		active_tap_touches[touch_id] = true
-		tap_btn.set_meta("reward_origin",local_position)
 		if active_tap_touches.size() == 1:
 			button_press_feedback(tap_btn)
 		tap()
@@ -2848,35 +3259,53 @@ func handle_tap_screen_touch(event: InputEventScreenTouch) -> bool:
 	return true
 
 func _input(event):
-	if event is InputEventScreenTouch:
-		if handle_tap_screen_touch(event):
+	if not event is InputEventScreenTouch:
+		return
+	if handle_tap_screen_touch(event) or OS.has_feature("android"):
+		# Android's system gesture is delivered as NOTIFICATION_WM_GO_BACK_REQUEST.
+		return
+	if event.pressed:
+		if back_swipe_index != -1:
 			return
-		if event.pressed and event.position.x <= 42:
+		var edge := get_viewport_rect().size.x
+		if event.position.x <= 42 or event.position.x >= edge - 42:
+			back_swipe_index = event.index
 			back_swipe_start = event.position
-		elif not event.pressed and back_swipe_start.x >= 0:
-			var delta = event.position-back_swipe_start
-			back_swipe_start = Vector2(-1,-1)
-			if delta.x >= 96 and absf(delta.y) <= maxf(76.0,delta.x*0.42):
-				if handle_back_action():
-					get_viewport().set_input_as_handled()
+			back_swipe_direction = 1.0 if event.position.x <= 42 else -1.0
+	elif event.index == back_swipe_index:
+		back_swipe_index = -1
+		var delta: Vector2 = event.position - back_swipe_start
+		var inward := delta.x * back_swipe_direction
+		if not event.canceled and inward >= 96 and absf(delta.y) <= maxf(76.0, inward * 0.42):
+			if handle_back_action():
+				get_viewport().set_input_as_handled()
 
 func _unhandled_key_input(event):
-	if event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_BACKSPACE]:
+	if event.pressed and not event.echo and event.keycode in [KEY_ESCAPE, KEY_BACKSPACE]:
 		if handle_back_action():
 			get_viewport().set_input_as_handled()
 
 func handle_back_action() -> bool:
-	if page_back_action.is_valid():
-		page_back_action.call_deferred()
-		return true
-	if wizard_active and wizard_step > 0:
-		wizard_jump(wizard_step-1)
-		return true
+	if wizard_active:
+		if wizard_step > 0:
+			wizard_jump(wizard_step - 1)
+			return true
+		return false
+
 	if game_unlocked:
-		if current != 3:
+		if current != 3 or not is_instance_valid(tap_reference):
 			show_screen(3)
 		else:
+			var focused := get_viewport().gui_get_focus_owner()
+			if focused is LineEdit:
+				focused.release_focus()
+				return true
+			save_game()
 			get_tree().quit()
+		return true
+
+	if page_back_action.is_valid():
+		page_back_action.call_deferred()
 		return true
 	return false
 
@@ -3054,7 +3483,7 @@ func save_game() -> bool:
 	var f = FileAccess.open(SAVE_TEMP,FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string(JSON.stringify({"city":city,"city_archive":city_archive,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"building_funds":building_funds,"selected_building":selected_building,"achievements":achievements,"boost_until":boost_until,"theme_index":theme_index,"nickname":nickname,"avatar_id":avatar_id,"manager_level":manager_level,"milestones":milestones,"volume":volume,"total_earned":total_earned,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system()),"effects_enabled":effects_enabled,"owned_cosmetics":owned_cosmetics.keys(),"equipped_cosmetics":equipped_cosmetics}))
+	f.store_string(JSON.stringify({"city":city,"city_archive":city_archive,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"building_funds":building_funds,"selected_building":selected_building,"achievements":achievements,"boost_until":boost_until,"nickname":nickname,"avatar_id":avatar_id,"manager_level":manager_level,"milestones":milestones,"volume":volume,"total_earned":total_earned,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system()),"effects_enabled":effects_enabled,"owned_cosmetics":owned_cosmetics.keys(),"equipped_cosmetics":equipped_cosmetics}))
 	f.flush()
 	var write_error = f.get_error()
 	f.close()
@@ -3118,7 +3547,7 @@ func load_game():
 	for value in buildings.values():
 		building_income += clampi(int(value),0,10)
 	milestones = d.get("milestones",[])
-	volume = clampi(int(d.get("volume",65)),0,100)
+	volume = clampi(int(d.get("volume",50)),0,100)
 	total_earned = int(d.get("total_earned",0))
 	total_spent = int(d.get("total_spent",0))
 	critical_level = clampi(int(d.get("critical_level",0)),0,15)
@@ -3126,7 +3555,6 @@ func load_game():
 	achievements = d.get("achievements",[])
 	boost_until = int(d.get("boost_until",0))
 	last_saved = int(d.get("last_saved",0))
-	theme_index = clampi(int(d.get("theme_index",0)),0,2)
 	nickname = str(d.get("nickname","Игрок"))
 	var saved_avatar = str(d.get("avatar_id",""))
 	avatar_id = saved_avatar if Characters.valid(saved_avatar) else ""

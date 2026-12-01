@@ -41,7 +41,7 @@ func snapshot(_args: Array) -> void:
 	var game = get_parent()
 	var navigation: Array = []
 	var reference = game.tap_reference
-	var nav_buttons = reference.navigation if is_instance_valid(reference) else game.nav.get_children()
+	var nav_buttons = game.nav.get_children()
 	for child in nav_buttons:
 		var button := child as Button
 		var rect := bounds(button)

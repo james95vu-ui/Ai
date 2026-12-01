@@ -1,4 +1,4 @@
-extends VBoxContainer
+﻿extends VBoxContainer
 
 const ChatArt = preload("res://ui/chat_art.gd")
 const ChatStyles = preload("res://ui/chat_styles.gd")
@@ -401,7 +401,7 @@ func filter_projects(query: String):
 		project_list.add_child(host.button(title,open_project_chat.bind(int(project.project_id)),58,20))
 
 func open_city_chat():
-	if busy:
+	if busy or not host.text_chat_enabled:
 		return
 	active_room = 0
 	room_title = ""
@@ -444,6 +444,8 @@ func chat_tabs(voice_selected: bool):
 	results.add_child(tabs)
 	var text_button = host.button("Текстовый чат",open_city_chat,62,20)
 	var voice_button = host.button("Голосовой чат",open_voice_page,62,20)
+	text_button.disabled = not host.text_chat_enabled
+	voice_button.disabled = not host.voice_chat_enabled
 	ChatArt.decorate(text_button,"dark" if voice_selected else "gold")
 	ChatArt.decorate(voice_button,"gold" if voice_selected else "dark")
 	ChatArt.button_icon(text_button,load("res://ui/icons/chat.svg"),28)
@@ -453,7 +455,7 @@ func chat_tabs(voice_selected: bool):
 		tabs.add_child(tab)
 
 func open_voice_page():
-	if busy:
+	if busy or not host.voice_chat_enabled:
 		return
 	mode = "voice"
 	refresh_page()

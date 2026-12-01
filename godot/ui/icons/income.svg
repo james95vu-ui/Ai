@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64">
+  <defs><linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff5c3"/><stop offset=".4" stop-color="#f3c760"/><stop offset="1" stop-color="#a96820"/></linearGradient></defs>
+  <g stroke="#251708" stroke-width="4" stroke-linejoin="round" opacity=".82" transform="translate(0 2)">
+    <path d="M6 39v9c0 5 8 8 17 8s17-3 17-8v-9"/><ellipse cx="23" cy="39" rx="17" ry="7"/>
+    <path d="M10 28v8c0 4 6 7 13 7s13-3 13-7v-8"/><ellipse cx="23" cy="28" rx="13" ry="6"/>
+    <path d="M14 18v6c0 3 4 5 9 5s9-2 9-5v-6"/><ellipse cx="23" cy="18" rx="9" ry="4"/>
+  </g>
+  <g fill="url(#gold)" stroke="#93601e" stroke-width="1.7" stroke-linejoin="round">
+    <path d="M6 37v9c0 5 8 8 17 8s17-3 17-8v-9"/><ellipse cx="23" cy="37" rx="17" ry="7"/>
+    <path d="M10 26v8c0 4 6 7 13 7s13-3 13-7v-8"/><ellipse cx="23" cy="26" rx="13" ry="6"/>
+    <path d="M14 16v6c0 3 4 5 9 5s9-2 9-5v-6"/><ellipse cx="23" cy="16" rx="9" ry="4"/>
+  </g>
+  <path d="m31 34 10-10 7 6 10-14" fill="none" stroke="#2b1a08" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="m31 32 10-10 7 6 10-14" fill="none" stroke="#fff0a7" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M48 14h10v10" fill="none" stroke="#fff0a7" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

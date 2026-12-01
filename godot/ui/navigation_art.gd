@@ -1,37 +1,43 @@
 extends RefCounted
 
-static var panels: Dictionary = {}
+const ICON_ATLAS = preload("res://assets/ui/tap_gold_icons.png")
+const ATLAS_REGIONS = [
+	Rect2(34, 42, 205, 211), Rect2(286, 57, 222, 196), Rect2(542, 47, 200, 205),
+	Rect2(825, 31, 142, 222), Rect2(1041, 31, 216, 222), Rect2(1315, 42, 191, 211),
+	Rect2(37, 311, 191, 196), Rect2(300, 295, 174, 214), Rect2(526, 308, 232, 192),
+	Rect2(784, 304, 211, 198), Rect2(1049, 308, 201, 196), Rect2(1316, 317, 182, 175),
+	Rect2(44, 552, 176, 196), Rect2(279, 556, 212, 196), Rect2(553, 552, 169, 200),
+	Rect2(821, 552, 136, 200), Rect2(1042, 566, 214, 171), Rect2(1298, 564, 204, 171),
+	Rect2(16, 789, 237, 207), Rect2(268, 825, 237, 161), Rect2(524, 830, 232, 156),
+	Rect2(788, 805, 198, 199), Rect2(1034, 825, 235, 159), Rect2(1322, 816, 169, 164),
+]
 
-static func panel(theme_index: int) -> StyleBoxTexture:
-	if panels.has(theme_index):
-		return panels[theme_index]
-	var palette: Array = [
-		["#0c3625", "#041d15", "#f2d38a", "#82571e", "#fff0bd"],
-		["#29466c", "#091a30", "#b8dcff", "#5476a6", "#e2f1ff"],
-		["#563a30", "#211411", "#f1bd98", "#936141", "#ffe1c1"]
-	]
-	var colors: Array = palette[clampi(theme_index, 0, palette.size() - 1)]
-	var svg = """
-<svg xmlns="http://www.w3.org/2000/svg" width="604" height="112" viewBox="0 0 604 112">
-  <defs>
-    <linearGradient id="base" x1="0" y1="0" x2="0" y2="1">
-      <stop stop-color="%s"/><stop offset="0.52" stop-color="%s"/><stop offset="1" stop-color="#030d0c"/>
-    </linearGradient>
-    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="%s"/><stop offset="0.5" stop-color="%s"/><stop offset="1" stop-color="%s"/>
-    </linearGradient>
-  </defs>
-  <rect x="2" y="2" width="600" height="108" rx="54" fill="url(#base)" stroke="url(#metal)" stroke-width="3"/>
-</svg>
-	""" % [colors[0], colors[1], colors[2], colors[3], colors[4]]
-	var image := Image.new()
-	if image.load_svg_from_string(svg) != OK:
-		push_error("Could not generate navigation panel art")
-		return StyleBoxTexture.new()
-	var box := StyleBoxTexture.new()
-	box.texture = ImageTexture.create_from_image(image)
-	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
-		box.set_texture_margin(side, 56 if side in [SIDE_LEFT, SIDE_RIGHT] else 55)
-		box.set_content_margin(side, 22 if side in [SIDE_LEFT, SIDE_RIGHT] else 10)
-	panels[theme_index] = box
-	return box
+const TAB_ICONS = [9, 8, 7, 18, 1, 10, 11]
+static var textures: Dictionary = {}
+
+static func icon(cell: int) -> AtlasTexture:
+	if not textures.has(cell):
+		var cropped := AtlasTexture.new()
+		cropped.atlas = ICON_ATLAS
+		cropped.filter_clip = true
+		cropped.region = ATLAS_REGIONS[cell]
+		textures[cell] = cropped
+	return textures[cell]
+
+static func panel() -> StyleBoxFlat:
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = Color("#042d1fec")
+	frame.border_color = Color("#dfb95d")
+	frame.set_border_width_all(3)
+	frame.set_corner_radius_all(65)
+	frame.content_margin_left = 11
+	frame.content_margin_right = 11
+	return frame
+
+static func selection() -> StyleBoxFlat:
+	var ring := StyleBoxFlat.new()
+	ring.bg_color = Color("#073623ec")
+	ring.border_color = Color("#dfb95d")
+	ring.set_border_width_all(3)
+	ring.set_corner_radius_all(65)
+	return ring

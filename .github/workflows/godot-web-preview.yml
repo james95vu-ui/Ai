@@ -1,5 +1,8 @@
 name: Godot Web Preview
 on:
+  push:
+    branches:
+      - ui-start-font-20261129
   workflow_dispatch:
 
 permissions:
@@ -14,7 +17,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
-      GODOT_VERSION: 4.4.1
+      GODOT_VERSION: 4.7.2
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
