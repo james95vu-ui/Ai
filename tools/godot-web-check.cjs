@@ -360,12 +360,12 @@ async function check(browser, viewport) {
       sampledColors: await capture(page, buildingPickerPath) });
     await click(page, (await snapshot(page)).firstBuilding, 'Выбрать жилой дом');
     await waitFor(page, state => state.tab === 3 && state.selectedBuilding === '0');
-    await click(page, (await snapshot(page)).navigation[3], 'Тапалка');
     await waitFor(page, state => state.tab === 3 && state.tap.width > 0);
     const before = await snapshot(page);
-    assert.ok(before.dock.height > 0, 'Tapper shortcuts are missing');
+    const tapShortcut = before.shortcuts['Улучшить нажатие']?.[0];
+    assert.ok(tapShortcut?.height > 0, 'Tapper shortcuts are missing');
     const navigationTop = Math.min(...before.navigation.map(button => button.y));
-    assert.ok(before.dock.y + before.dock.height <= navigationTop, 'Tapper shortcuts overlap navigation');
+    assert.ok(tapShortcut.y + tapShortcut.height <= navigationTop, 'Tapper shortcuts overlap navigation');
     await click(page, before.tap, 'Начисление монет');
     await page.waitForFunction(taps => window.vozPreviewSnapshot().taps === taps + 1,
       before.taps, { timeout: 8000 });
