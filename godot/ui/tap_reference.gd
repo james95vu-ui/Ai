@@ -134,7 +134,7 @@ func setup_progress():
 	field("contribute", Rect2(710, 325, 139, 34), 20)
 
 func setup_actions():
-	tile(Rect2(34, 686, 173, 119), 0, "Задания", game.open_quests.bind(0))
+	tile(Rect2(34, 686, 173, 119), 0, "Ежедневные задания", game.open_quests.bind(0))
 	tile(Rect2(34, 822, 173, 119), 1, "Достижения", game.open_quests.bind(2))
 	tile(Rect2(34, 956, 173, 119), 2, "События", game.events_page)
 	tile(Rect2(713, 822, 193, 119), 4, "Улучшения", game.critical_page)
