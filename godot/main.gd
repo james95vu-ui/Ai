@@ -44,7 +44,10 @@ const CITY_IDS = {"Грозный":"grozny","Урус-Мартан":"urus_martan
 const TABS = ["Карта","Город","Задания","Тапалка","Рейтинг","Настройки","Ещё","Улучшения","Профиль"]
 const NAV_TABS = [3, 7, 0, 2, 8]
 const NAV_LABELS = ["Тапалка", "Улучшения", "Города", "Задания", "Профиль"]
-const NAV_ICONS = ["tap_hand", "income", "pin", "tasks", "person"]
+const NAV_ICONS = ["tap", "upgrades", "cities", "tasks", "profile"]
+const REDESIGN_ASSETS = "res://assets/redesign/"
+const CONSTRUCTION_ART = preload("res://assets/redesign/ui/construction-cards.webp")
+const CONSTRUCTION_CELLS = {0: Vector2i(0,1), 2: Vector2i(1,1), 4: Vector2i(0,0), 5: Vector2i(1,0)}
 const ICONS = ["◆","▥","☷","✦","★","⚙","•••"]
 const STAGES = ["Руины","Расчистка","Фундамент","Первые дома","Новые улицы","Инфраструктура","Школы","Парки","Больницы","Жилые кварталы","Деловой центр","Транспорт","Промышленность","Культура","Высотки","Умный город","Чистая энергия","Наука","Мегаполис","Город будущего"]
 var city = ""
@@ -892,7 +895,9 @@ func button_release_feedback(b: Button):
 
 func icon_button(t: String, icon_name: String, action: Callable, h: int = 88, sz: int = 18) -> Button:
 	var b = button(t,action,h,sz)
-	b.icon = IconArt.badge(load("res://ui/icons/%s.svg" % icon_name))
+	var redesign_names = {"city":"cities","person":"profile","chat":"text-chat","mic":"voice","gear":"settings"}
+	var redesign_path = REDESIGN_ASSETS+"icons/%s.svg" % redesign_names.get(icon_name,icon_name)
+	b.icon = load(redesign_path) if ResourceLoader.exists(redesign_path) else IconArt.badge(load("res://ui/icons/%s.svg" % icon_name))
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	b.expand_icon = true
@@ -1386,7 +1391,7 @@ func make_navigation_button(index: int) -> Button:
 	var icon := TextureRect.new()
 	icon.name = "TabIcon"
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon.texture = load("res://ui/nav/%s.svg" % NAV_ICONS[index])
+	icon.texture = load(REDESIGN_ASSETS+"icons/%s.svg" % NAV_ICONS[index])
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	visual.add_child(icon)
@@ -1607,18 +1612,14 @@ func activate_boost():
 func stage_texture(index: int = 0, target_city: String = "") -> Texture2D:
 	var number = clampi(stage if index == 0 else index,1,20)
 	var city_name = city if target_city.is_empty() else target_city
-	if not city_name.is_empty():
-		var city_path = "res://stages/%s/stage_%02d.webp" % [city_server_id(city_name),number]
-		if ResourceLoader.exists(city_path):
-			return load(city_path)
-	for extension in ["webp","png","jpg"]:
-		var detailed = "res://stages/stage_%02d.%s" % [number,extension]
-		if ResourceLoader.exists(detailed):
-			return load(detailed)
-	var path = "res://stages/stage_%02d.svg" % number
-	if ResourceLoader.exists(path):
-		return load(path)
-	return ChatArt.panorama()
+	var panorama := load(REDESIGN_ASSETS+"city_panoramas/%s.webp" % city_server_id(city_name)) as Texture2D
+	var layer := load(REDESIGN_ASSETS+"restoration_layers/stage_%02d.webp" % number) as Texture2D
+	var scene := panorama.get_image()
+	var foreground := layer.get_image()
+	scene.convert(Image.FORMAT_RGBA8)
+	foreground.convert(Image.FORMAT_RGBA8)
+	scene.blend_rect(foreground,Rect2i(Vector2i.ZERO,foreground.get_size()),Vector2i(120,scene.get_height()-foreground.get_height()))
+	return ImageTexture.create_from_image(scene)
 
 func city_page():
 	if preview_stage < 1:
@@ -1665,7 +1666,7 @@ func city_page():
 	for index in range(start,start+3):
 		var tile = button(str(index),select_preview.bind(index),106,18)
 		tile.clip_text = true
-		tile.icon = stage_texture(index)
+		tile.icon = load(REDESIGN_ASSETS+"map_markers/stage_%02d.webp" % index)
 		tile.expand_icon = true
 		tile.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tile.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
@@ -1800,7 +1801,14 @@ func building_page():
 		row.add_theme_constant_override("separation",10)
 		panel.add_child(row)
 		var picture = TextureRect.new()
-		picture.texture = IconArt.badge(load("res://ui/buildings/type_%d.svg" % (i%10)))
+		if CONSTRUCTION_CELLS.has(i%10):
+			var thumbnail := AtlasTexture.new()
+			thumbnail.atlas = CONSTRUCTION_ART
+			thumbnail.region = Rect2(Vector2(CONSTRUCTION_CELLS[i%10])*192,Vector2(192,192))
+			thumbnail.filter_clip = true
+			picture.texture = thumbnail
+		else:
+			picture.texture = IconArt.badge(load("res://ui/buildings/type_%d.svg" % (i%10)))
 		picture.custom_minimum_size = Vector2(76,82)
 		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -2035,19 +2043,10 @@ func trim_map_texture(texture: Texture2D) -> Texture2D:
 	cropped.region = Rect2(bounds)
 	return cropped
 
-func map_city_texture(n: String, level: int) -> Texture2D:
-	var path = "res://ui/city_markers/%s_%02d.webp" % [city_server_id(n),level]
-	if ResourceLoader.exists(path):
-		return load(path)
-	var emblem = city_emblem(n,48)
-	var texture = emblem.texture
-	emblem.free()
-	return texture
+func map_city_texture(_city_name: String, level: int) -> Texture2D:
+	return load(REDESIGN_ASSETS+"map_markers/stage_%02d.webp" % clampi(level,1,20))
 
 func map_detail_texture(n: String, level: int) -> Texture2D:
-	var path = "res://stages/%s/stage_%02d.webp" % [city_server_id(n),level]
-	if ResourceLoader.exists(path):
-		return load(path)
 	return stage_texture(level,n)
 
 func map_detail(n: String):

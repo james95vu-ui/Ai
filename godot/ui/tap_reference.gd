@@ -1,7 +1,7 @@
 extends Control
 
-const ART = preload("res://assets/ui/tap_landscape_final.jpg")
-const MEDALLION = preload("res://assets/ui/tap_reference_medallion.png")
+const ART = preload("res://assets/redesign/ui/tapper-background.webp")
+const MEDALLION = preload("res://assets/redesign/ui/urus-martan-medallion.webp")
 const NavigationArt = preload("res://ui/navigation_art.gd")
 const ICON_CELLS = [0, 1, 2, 3, 3, 4, 5, 6, 7, 19, 9, 8, 7, 1, 10, 11, 6, 7, 12, 16, 17, 13, 14, 3]
 const SPARKS = preload("res://ui/tap_sparks.gd")
