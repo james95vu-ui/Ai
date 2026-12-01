@@ -647,7 +647,8 @@ func button_press_feedback(b: Button):
 	else:
 		var tween = create_tween()
 		tween.tween_property(b,"scale",Vector2(0.965,0.965),0.055).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	if not is_instance_valid(navigation_visual) and b.get_theme_stylebox("pressed") is StyleBoxEmpty:
+	# The tap medallion has its own circular pulse in TapSparks.
+	if b != tap_btn and not is_instance_valid(navigation_visual) and b.get_theme_stylebox("pressed") is StyleBoxEmpty:
 		var flash = b.get_node_or_null("FeedbackOverlay") as Panel
 		if not is_instance_valid(flash):
 			flash = Panel.new()
