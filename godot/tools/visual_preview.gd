@@ -45,12 +45,12 @@ func snapshot(_args: Array) -> void:
 	for child in nav_buttons:
 		var button := child as Button
 		var rect := bounds(button)
-		var font := button.get_theme_font("font")
-		var size := button.get_theme_font_size("font_size")
-		var padding := button.get_theme_stylebox("normal").get_minimum_size().x
-		rect.textFits = button.text.is_empty() or font.get_string_size(
-			button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size
-		).x + padding <= button.size.x
+		var caption := button.get_node("NavVisual/Caption") as Label
+		var text_width := caption.get_theme_font("font").get_string_size(
+			caption.text, HORIZONTAL_ALIGNMENT_LEFT, -1, caption.get_theme_font_size("font_size")
+		).x
+		rect.textFits = text_width <= minf(button.size.x, caption.size.x)
+		rect.tab = game.NAV_TABS[button.get_index()]
 		navigation.append(rect)
 	var store_buttons: Dictionary = {}
 	var capacity_button: Button
@@ -117,16 +117,16 @@ func snapshot(_args: Array) -> void:
 		"taps": game.taps,
 		"coins": game.coins,
 		"capacity": game.capacity,
-		"chatButton": bounds(game.chat_shortcut),
+		"chatButton": shortcuts.get("Чат города",[{}])[0],
 		"chatInput": bounds(game.body.find_child("ChatInput",true,false)),
 		"chatSend": bounds(game.body.find_child("ChatSend",true,false)),
 		"chatStyles": chat_styles,
 		"chatBackgrounds": chat_backgrounds,
 		"chatOpen": game.dedicated_voice_page and not game.body.find_children("*", "LineEdit", true, false).is_empty(),
 		"navigation": navigation,
+		"myCity": bounds(game.body.find_child("MyCityShortcut", true, false)),
 		"tap": bounds(game.tap_btn),
-		"dock": bounds(reference.dock) if is_instance_valid(reference) else {},
-		"energyButton": bounds(reference.energy_button) if is_instance_valid(reference) else {},
+		"energyButton": shortcuts.get("Запас энергии",[{}])[0],
 		"picker": bounds(game.body.get_node_or_null("BuildingPicker")),
 		"activeMapCity": bounds(city_marker),
 		"mapZoomControls": bounds(game.body.get_node_or_null("MapZoomControls")),

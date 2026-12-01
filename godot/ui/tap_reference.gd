@@ -134,7 +134,7 @@ func setup_progress():
 	field("contribute", Rect2(710, 325, 139, 34), 20)
 
 func setup_actions():
-	tile(Rect2(34, 686, 173, 119), 0, "Задания", game.open_quests.bind(0))
+	tile(Rect2(34, 686, 173, 119), 0, "Ежедневные задания", game.open_quests.bind(0))
 	tile(Rect2(34, 822, 173, 119), 1, "Достижения", game.open_quests.bind(2))
 	tile(Rect2(34, 956, 173, 119), 2, "События", game.events_page)
 	tile(Rect2(713, 822, 193, 119), 4, "Улучшения", game.critical_page)
@@ -279,6 +279,9 @@ func texture_at(texture: Texture2D, rect: Rect2) -> TextureRect:
 
 func text_at(value: String, rect: Rect2, font_size: int, color: Color = IVORY, alignment: int = HORIZONTAL_ALIGNMENT_CENTER):
 	var caption := make_caption(rect, font_size, color, alignment)
+	var width := caption.get_theme_font("font").get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	if width > rect.size.x - 4:
+		caption.add_theme_font_size_override("font_size", maxi(1, floori(font_size * (rect.size.x - 4) / width)))
 	caption.text = value
 
 func tile(rect: Rect2, icon: int, title: String, action: Callable, centered: bool = true):
@@ -287,7 +290,7 @@ func tile(rect: Rect2, icon: int, title: String, action: Callable, centered: boo
 	var icon_top := rect.position.y + (9 if centered else 7)
 	reference_icon(icon, Rect2(Vector2(rect.get_center().x - icon_slot.x * 0.5, icon_top), icon_slot))
 	var label_top := rect.position.y + (70 if centered else 51)
-	text_at(title, Rect2(rect.position.x + 5, label_top, rect.size.x - 10, 29), 25)
+	text_at("Задания" if title == "Ежедневные задания" else title, Rect2(rect.position.x + 5, label_top, rect.size.x - 10, 29), 25)
 	hit(rect, title, action)
 
 func field(key: String, rect: Rect2, font_size: int, color: Color = IVORY, alignment: int = HORIZONTAL_ALIGNMENT_CENTER):

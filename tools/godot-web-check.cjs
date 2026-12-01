@@ -3,7 +3,8 @@ const { mkdir, writeFile } = require('node:fs/promises');
 const { join } = require('node:path');
 const { chromium } = require('playwright');
 
-const screens = ['map', 'city', 'quests', 'tap', 'ranking', 'settings', 'more'];
+const screens = [[3, 'tap'], [7, 'upgrades'], [0, 'map'], [2, 'quests'], [8, 'profile']];
+const navButton = (state, tab) => state.navigation.find(button => button.tab === tab);
 const sizes = [{ width: 360, height: 640 }, { width: 412, height: 915 }];
 const output = process.env.PREVIEW_REPORT || '.preview/report';
 
@@ -37,13 +38,19 @@ async function click(page, rect, name) {
     canvas.y + (y + height / 2) * canvas.height);
 }
 
-async function openTapper(page) {
-  await click(page, (await snapshot(page)).navigation[3], 'Тапалка');
-  await waitFor(page, state => state.tab === 3 && state.tap.width > 0);
+async function openTapper(page, context = '') {
+  await click(page, navButton(await snapshot(page), 3), 'Тапалка');
+  try {
+    await waitFor(page, state => state.tab === 3 && state.tap.width > 0);
+  } catch (error) {
+    const state = await snapshot(page);
+    throw new Error('Opening tapper before ' + context + ' failed: ' +
+      JSON.stringify({ tab: state.tab, tap: state.tap, shortcuts: Object.keys(state.shortcuts || {}) }));
+  }
 }
 
 async function openCityChat(page) {
-  await click(page, (await snapshot(page)).navigation[0], 'Карта для открытия чата');
+  await click(page, navButton(await snapshot(page), 0), 'Карта для открытия чата');
   await waitFor(page, state => state.tab === 0);
   await waitFor(page, state => state.chatButton?.width > 0);
   await click(page, (await snapshot(page)).chatButton, 'Чат города');
@@ -85,14 +92,15 @@ async function checkTapperShortcuts(page) {
     ['Менеджеры', 0, 'Менеджеры закрыты'],
     ['Доход в секунду', 0, 'Доход города'],
     ['Энергия', 0, 'Запас энергии'],
-    ['Доход', 0, 'Доход города'],
-    ['Менеджеры', 1, 'Менеджеры закрыты'],
+    ['Доход в секунду', 0, 'Доход города'],
+    ['Менеджеры', 0, 'Менеджеры закрыты'],
     ['Бусты', 0, 'Ускорители'],
   ];
   for (const [name, index, heading, filter] of routes) {
-    await openTapper(page);
+    await openTapper(page, name);
     const state = await snapshot(page);
     const rect = state.shortcuts[name]?.[index];
+    assert.ok(rect, name + ' is missing; found: ' + Object.keys(state.shortcuts).join(', '));
     assert.ok(rect, name + ' is missing');
     await click(page, rect, name);
     await expectHeading(page, heading);
@@ -288,15 +296,15 @@ async function check(browser, viewport) {
     await page.goto(url);
     await page.waitForFunction(() => typeof window.vozReadPreview === 'function', null,
       { timeout: 45000 });
-    await waitFor(page, state => state.tab === 3 && state.navigation[6]?.width > 0);
+    await waitFor(page, state => state.tab === 3 && navButton(state, 8)?.width > 0);
     const canvas = await page.locator('#canvas').boundingBox();
     assert.deepEqual(canvas, { x: 0, y: 0, ...viewport }, 'Canvas must fill the portrait viewport');
-    assert.equal((await snapshot(page)).navigation.length, 7);
-    for (const [tab, name] of screens.entries()) {
+    assert.equal((await snapshot(page)).navigation.length, 5);
+    for (const [tab, name] of screens) {
       await openTapper(page);
       const before = await snapshot(page);
-      assert.ok(before.navigation[tab].textFits, name + " label is clipped");
-      await click(page, before.navigation[tab], name);
+      assert.ok(navButton(before, tab).textFits, name + " label is clipped");
+      await click(page, navButton(before, tab), name);
       await page.waitForFunction(index => window.vozPreviewSnapshot().tab === index,
         tab, { timeout: 8000 });
       const path = join(output, prefix + '-' + name + '.png');
@@ -344,7 +352,9 @@ async function check(browser, viewport) {
     const shopPath = join(output, prefix + '-cosmetics.png');
     result.screens.push({ tab: 'cosmetics', path: shopPath, sampledColors: await capture(page, shopPath) });
     await openTapper(page);
-    await click(page, (await snapshot(page)).navigation[1], 'Город');
+    await click(page, navButton(await snapshot(page), 0), 'Города');
+    await waitFor(page, state => state.myCity?.width > 0);
+    await click(page, (await snapshot(page)).myCity, 'Мой город');
     await waitFor(page, state => state.picker.width > 0);
     await click(page, (await snapshot(page)).picker, 'Выбрать стройку');
     await waitFor(page, state => state.firstBuilding.width > 0);
@@ -353,12 +363,12 @@ async function check(browser, viewport) {
       sampledColors: await capture(page, buildingPickerPath) });
     await click(page, (await snapshot(page)).firstBuilding, 'Выбрать жилой дом');
     await waitFor(page, state => state.tab === 3 && state.selectedBuilding === '0');
-    await click(page, (await snapshot(page)).navigation[3], 'Тапалка');
     await waitFor(page, state => state.tab === 3 && state.tap.width > 0);
     const before = await snapshot(page);
-    assert.ok(before.dock.height > 0, 'Tapper shortcuts are missing');
+    const tapShortcut = before.shortcuts['Улучшить нажатие']?.[0];
+    assert.ok(tapShortcut?.height > 0, 'Tapper shortcuts are missing');
     const navigationTop = Math.min(...before.navigation.map(button => button.y));
-    assert.ok(before.dock.y + before.dock.height <= navigationTop, 'Tapper shortcuts overlap navigation');
+    assert.ok(tapShortcut.y + tapShortcut.height <= navigationTop, 'Tapper shortcuts overlap navigation');
     await click(page, before.tap, 'Начисление монет');
     await page.waitForFunction(taps => window.vozPreviewSnapshot().taps === taps + 1,
       before.taps, { timeout: 8000 });
@@ -369,6 +379,7 @@ async function check(browser, viewport) {
     await click(page, afterTap.contribute, 'Внести монеты в стройку');
     await waitFor(page, state => state.buildingPercent === 4);
     const afterPayment = await snapshot(page);
+    assert.equal(afterPayment.taps, before.taps + 1, 'One touch must credit exactly one tap');
     assert.equal(afterPayment.coins, afterTap.coins - 100, 'Payment did not debit the personal wallet');
     assert.equal(afterPayment.cityContribution, afterTap.cityContribution + 100, 'City contribution did not record the payment');
     const constructionPath = join(output, prefix + '-construction.png');
