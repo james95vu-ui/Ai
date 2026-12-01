@@ -26,7 +26,7 @@ async function waitFor(page, predicate) {
 }
 
 async function click(page, rect, name) {
-  assert.ok(rect, name + ' is missing from the preview snapshot');
+  assert.ok(rect, name + ' is missing from the preview snapshot; found: ' + Object.keys(state.shortcuts).join(', '));
   const canvas = await page.locator('#canvas').boundingBox();
   assert.ok(canvas, 'Godot canvas is missing');
   assert.ok(rect.width > 0 && rect.height > 0, name + ' has no visible area');
