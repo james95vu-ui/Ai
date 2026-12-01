@@ -41,7 +41,10 @@ const GOLD = Color("#eac477")
 const GREEN = Color("#123e31")
 const CITIES = ["Грозный","Урус-Мартан","Аргун","Гудермес","Шали","Ачхой-Мартан","Курчалой","Серноводское","Шатой","Ойсхара"]
 const CITY_IDS = {"Грозный":"grozny","Урус-Мартан":"urus_martan","Аргун":"argun","Гудермес":"gudermes","Шали":"shali","Ачхой-Мартан":"achkhoy_martan","Курчалой":"kurchaloy","Серноводское":"sernovodskoye","Шатой":"shatoy","Ойсхара":"oyskhara"}
-const TABS = ["Карта","Город","Задания","Тапалка","Рейтинг","Настройки","Ещё"]
+const TABS = ["Карта","Город","Задания","Тапалка","Рейтинг","Настройки","Ещё","Улучшения","Профиль"]
+const NAV_TABS = [3, 7, 0, 2, 8]
+const NAV_LABELS = ["Тапалка", "Улучшения", "Города", "Задания", "Профиль"]
+const NAV_ICONS = ["tap_hand", "income", "pin", "tasks", "person"]
 const ICONS = ["◆","▥","☷","✦","★","⚙","•••"]
 const STAGES = ["Руины","Расчистка","Фундамент","Первые дома","Новые улицы","Инфраструктура","Школы","Парки","Больницы","Жилые кварталы","Деловой центр","Транспорт","Промышленность","Культура","Высотки","Умный город","Чистая энергия","Наука","Мегаполис","Город будущего"]
 var city = ""
@@ -417,7 +420,7 @@ func _ready():
 	nav_shell.z_index = 50
 	add_child(nav_shell)
 	nav_shell.add_child(nav)
-	for index in range(TABS.size()):
+	for index in range(NAV_TABS.size()):
 		nav.add_child(make_navigation_button(index))
 	update_navigation_bounds()
 	resized.connect(update_navigation_bounds)
@@ -1308,15 +1311,14 @@ func show_screen(i: int):
 	current = i
 	clear()
 	set_header_visible(true)
-	for index in range(TABS.size()):
-		set_navigation_selected(nav.get_child(index) as Button, index == i)
+	update_navigation_bounds()
 	if i == 1:
 		preview_stage = stage
 	city_art.texture = load("res://assets/ui/settings_background.png") if i == 5 else (load("res://assets/ui/green_texture.png") if theme_index == 0 else load("res://assets/ui/city_panorama.png"))
 	city_art.self_modulate = Color(0.56,0.57,0.53) if i == 3 and theme_index == 0 else Color.WHITE
 	var shade_color: Color = PALETTES[theme_index]*0.25
-	shade_layer.color = Color(shade_color.r,shade_color.g,shade_color.b,0.16 if i == 3 else (0.10 if i == 5 else 0.90))
-	background_pattern.modulate.a = 0.0 if i == 3 else (0.02 if i == 5 else 0.12)
+	shade_layer.color = Color("#091322f5") if i in [2,7,8] else Color(shade_color.r,shade_color.g,shade_color.b,0.16 if i == 3 else (0.10 if i == 5 else 0.90))
+	background_pattern.modulate.a = 0.0 if i == 3 else (0.0 if i in [2,7,8] else (0.02 if i == 5 else 0.12))
 	if is_instance_valid(screen_fade):
 		screen_fade.kill()
 	body.modulate.a = 1.0
@@ -1324,14 +1326,14 @@ func show_screen(i: int):
 		body.modulate.a = 0.70
 		screen_fade = create_tween()
 		screen_fade.tween_property(body,"modulate:a",1.0,0.18)
-	if i not in [1,3]:
+	if i not in [1,3,7,8]:
 		if i == 5:
 			var title_gap := Control.new()
 			title_gap.custom_minimum_size.y = 6
 			title_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			body.add_child(title_gap)
 		var heading = PanelContainer.new()
-		var title_style = reference_frame("header_frame") if i == 2 else ornate_style()
+		var title_style = NavigationArt.panel() if i == 2 else ornate_style()
 		if i == 5:
 			title_style.set_content_margin(SIDE_TOP,8)
 			title_style.set_content_margin(SIDE_BOTTOM,8)
@@ -1349,6 +1351,8 @@ func show_screen(i: int):
 		4: ranking_page()
 		5: settings_page()
 		6: more_page()
+		7: upgrades_page()
+		8: open_profile(3)
 	refresh()
 
 func update_navigation_bounds():
@@ -1361,12 +1365,13 @@ func update_navigation_bounds():
 	nav_shell.size = bar_size
 	nav_space.custom_minimum_size.y = viewport_size.y - bar_top + 8.0
 	for index in range(nav.get_child_count()):
-		set_navigation_selected(nav.get_child(index) as Button, index == current)
+		set_navigation_selected(nav.get_child(index) as Button, NAV_TABS[index] == current or (NAV_TABS[index] == 0 and current in [1,4]) or (NAV_TABS[index] == 8 and current in [5,6]))
 
 func make_navigation_button(index: int) -> Button:
-	var tab := button("", show_screen.bind(index), 0, 9)
+	var tab := button("", show_screen.bind(NAV_TABS[index]), 0, 9)
 	tab.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	tab.tooltip_text = TABS[index]
+	tab.tooltip_text = NAV_LABELS[index]
+	tab.add_theme_stylebox_override("focus", NavigationArt.selection())
 	var visual := Control.new()
 	visual.name = "NavVisual"
 	visual.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1381,11 +1386,17 @@ func make_navigation_button(index: int) -> Button:
 	var icon := TextureRect.new()
 	icon.name = "TabIcon"
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon.texture = NavigationArt.icon(NavigationArt.TAB_ICONS[index])
+	icon.texture = load("res://ui/nav/%s.svg" % NAV_ICONS[index])
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	visual.add_child(icon)
 	icon.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	var caption := label(NAV_LABELS[index], 19)
+	caption.name = "Caption"
+	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	visual.add_child(caption)
+	caption.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	caption.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	return tab
 
 func set_navigation_selected(tab: Button, selected: bool):
@@ -1393,18 +1404,23 @@ func set_navigation_selected(tab: Button, selected: bool):
 	var lens := visual.get_node("SelectionLens") as Panel
 	lens.visible = selected
 	visual.z_index = 1 if selected else 0
-	var radius := 65.0 * nav_layout_scale
-	visual.offset_left = -radius
-	visual.offset_right = radius
-	visual.offset_top = -radius
-	visual.offset_bottom = radius
-	visual.pivot_offset = Vector2(radius, radius)
+	var half_size := Vector2(79, 58) * nav_layout_scale
+	visual.offset_left = -half_size.x
+	visual.offset_right = half_size.x
+	visual.offset_top = -half_size.y
+	visual.offset_bottom = half_size.y
+	visual.pivot_offset = half_size
+	var tint := Color("#4ae9ff") if selected else Color("#dbe7f6")
 	var icon := visual.get_node("TabIcon") as TextureRect
-	var half_icon := (Vector2(58.5, 57) if selected else Vector2(38.5, 37)) * nav_layout_scale
-	icon.offset_left = -half_icon.x
-	icon.offset_right = half_icon.x
-	icon.offset_top = -half_icon.y
-	icon.offset_bottom = half_icon.y
+	icon.offset_left = -25.0 * nav_layout_scale
+	icon.offset_right = 25.0 * nav_layout_scale
+	icon.offset_top = -39.0 * nav_layout_scale
+	icon.offset_bottom = 11.0 * nav_layout_scale
+	icon.modulate = tint
+	var caption := visual.get_node("Caption") as Label
+	caption.offset_bottom = -12.0 * nav_layout_scale
+	caption.add_theme_font_size_override("font_size", roundi(23.0 * nav_layout_scale))
+	caption.add_theme_color_override("font_color", tint)
 
 func scale_navigation_visual(visual: Control, target: Vector2, duration: float, transition: Tween.TransitionType):
 	if visual.has_meta("nav_scale_tween"):
@@ -1469,7 +1485,7 @@ func boost_page():
 	boost_buy_button = game_button("Активировать ×2 • 500 монет","boost",activate_boost,74,21,true)
 	body.add_child(boost_buy_button)
 	refresh()
-	body.add_child(button("Назад",show_screen.bind(3)))
+	body.add_child(button("Назад",upgrade_back))
 
 func events_page():
 	clear()
@@ -1507,7 +1523,7 @@ func energy_page():
 	energy_refill_button = game_button("Восстановить • %s монет" % format_number(capacity*2),"energy",refill_energy,76,21,true)
 	body.add_child(energy_refill_button)
 	refresh()
-	body.add_child(button("Назад",show_screen.bind(3)))
+	body.add_child(button("Назад",upgrade_back))
 
 func refill_energy():
 	var cost = capacity*2
@@ -1522,13 +1538,34 @@ func refill_energy():
 	save_game()
 	energy_page()
 
+func upgrades_page():
+	body.add_child(label("Улучшения",34,Color("#edf7ff")))
+	var cards = [
+		["Монеты за нажатие","energy","Сила нажатия: +%s • Следующий уровень: %s монет" % [format_number(power),format_number(power*100)],buy.bind("power")],
+		["Энергия","boost","Запас: %s • Восстановление: +%s/с" % [format_number(capacity),format_number(regen)],energy_page],
+		["Критический удар","shield","Шанс двойной награды: %d%%" % (critical_level*2),critical_page],
+		["Менеджеры","person","Нанято: %d • Пассивный доход: +%s/ч" % [managers,format_number(passive_income()*3600)],manager_page],
+		["Бусты","boost","Двойной доход за нажатие на 60 секунд",boost_page],
+	]
+	for entry in cards:
+		var shell := PanelContainer.new()
+		shell.add_theme_stylebox_override("panel",NavigationArt.panel())
+		body.add_child(shell)
+		var stack := VBoxContainer.new()
+		shell.add_child(stack)
+		stack.add_child(game_button(entry[0],entry[1],entry[3],64,24))
+		stack.add_child(label(entry[2],19,Color("#b7cde4")))
+
+func upgrade_back():
+	show_screen(7 if current == 7 else 3)
+
 func critical_page():
 	clear()
 	card("Критический удар","Шанс %d%% • двойной доход" % (critical_level*2))
 	var b = button("Улучшить • %d монет" % ((critical_level+1)*2000),buy.bind("critical"))
 	b.disabled = critical_level >= 15
 	body.add_child(b)
-	body.add_child(button("Назад",show_screen.bind(3)))
+	body.add_child(button("Назад",upgrade_back))
 
 func player_level() -> int:
 	return 1 + int(sqrt(float(taps)/15.0))
@@ -1865,6 +1902,12 @@ func map_city_level(city_name: String, row: Dictionary = {}) -> int:
 	return clampi(level,1,20)
 
 func map_page():
+	var city_links := HBoxContainer.new()
+	body.add_child(city_links)
+	var my_city := game_button("Мой город","city",show_screen.bind(1),56,20)
+	my_city.name = "MyCityShortcut"
+	city_links.add_child(my_city)
+	city_links.add_child(game_button("Рейтинг","trophy",show_screen.bind(4),56,20))
 	selected_map_city = ""
 	var map_path = "res://ui/region_map.webp" if ResourceLoader.exists("res://ui/region_map.webp") else "res://ui/region_scheme.svg"
 	var terrain = texture_view(map_path,Vector2.ZERO)
@@ -2111,7 +2154,7 @@ func open_quests(filter: int):
 
 func task_card(title: String, value: int, goal: int, reward: int, done: bool, action: Callable):
 	var shell = PanelContainer.new()
-	shell.add_theme_stylebox_override("panel",ChatArt.surface("frame" if done else "bubble") if theme_index == 0 else style(Color("#0b282b"),14,1))
+	shell.add_theme_stylebox_override("panel",NavigationArt.panel())
 	body.add_child(shell)
 	var row = HBoxContainer.new()
 	row.add_theme_constant_override("separation",10)
@@ -2133,7 +2176,7 @@ func task_card(title: String, value: int, goal: int, reward: int, done: bool, ac
 	progress.show_percentage = false
 	progress.custom_minimum_size.y = 20
 	progress.add_theme_stylebox_override("background",style(Color("#051c15"),8,1))
-	progress.add_theme_stylebox_override("fill",style(Color("#36bd72"),5,0))
+	progress.add_theme_stylebox_override("fill",style(Color("#25cbe9"),5,0))
 	v.add_child(progress)
 	var b = button("Получено" if done else "+"+format_number(reward),action,70,20)
 	b.icon = IconArt.badge(load("res://ui/icons/coin.svg"))
@@ -2155,6 +2198,8 @@ func quests_page():
 	body.add_child(tabs)
 	for i in range(3):
 		var b = button(["Ежедневные","Еженедельные","Достижения"][i],open_quests.bind(i),62,18)
+		b.add_theme_stylebox_override("normal", NavigationArt.selection() if i == quest_filter else NavigationArt.panel())
+		b.add_theme_color_override("font_color", Color("#7ef0ff") if i == quest_filter else Color("#edf7ff"))
 		tabs.add_child(b)
 	if quest_filter == 0:
 		task_card("Ежедневный подарок",1,1,250,daily_reward_day == day,claim_daily)
@@ -2517,8 +2562,9 @@ func open_profile(return_tab: int):
 
 func profile_page():
 	clear()
+	body.add_child(label("Профиль",34,Color("#edf7ff")))
 	var shell = PanelContainer.new()
-	shell.add_theme_stylebox_override("panel",ornate_style())
+	shell.add_theme_stylebox_override("panel",NavigationArt.panel())
 	body.add_child(shell)
 	var stack = VBoxContainer.new()
 	stack.add_theme_constant_override("separation",7)
@@ -2555,7 +2601,10 @@ func profile_page():
 	profile_stat(stats,"Вклад",format_number(contribution),"city")
 	profile_stat(stats,"Нажатия",format_number(taps),"energy")
 	profile_stat(stats,"Баланс",format_number(coins),"coin")
-	profile_stat(stats,"Менеджеры",str(managers),"person")
+	profile_stat(stats,"Заработано за всё время",format_number(total_earned),"income")
+	profile_stat(stats,"Доход в час","+"+format_number(passive_income()*3600),"income")
+	body.add_child(game_button("Настройки","gear",show_screen.bind(5),62,21))
+	body.add_child(game_button("Аккаунт и сервисы","more",show_screen.bind(6),62,21))
 	body.add_child(game_button("Изменить аватар" if Characters.valid(avatar_id) else "Выбрать аватар","person",avatar_page,76,21))
 	body.add_child(game_button("Изменить имя","person",rename_page,76,21))
 	body.add_child(game_button("Подробная статистика","trophy",statistics_page,76,21))
@@ -2764,13 +2813,13 @@ func load_cosmetics(data: Dictionary):
 func profile_stat(parent: Control, title: String, value: String, icon_name: String):
 	var shell = PanelContainer.new()
 	shell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	shell.add_theme_stylebox_override("panel",ChatArt.surface("bubble") if theme_index == 0 else ornate_style())
+	shell.add_theme_stylebox_override("panel",NavigationArt.panel())
 	parent.add_child(shell)
 	var column = VBoxContainer.new()
 	column.add_theme_constant_override("separation",3)
 	shell.add_child(column)
 	column.add_child(icon_view("res://ui/icons/%s.svg" % icon_name,Vector2(0,48)))
-	column.add_child(display_label(value,29,GOLD))
+	column.add_child(label(value,29,GOLD))
 	column.add_child(label(title,18))
 
 func services_page():
@@ -2840,7 +2889,7 @@ func manager_page():
 	body.add_child(icon_view("res://ui/manager_emblem.svg",Vector2(0,160)))
 	if player_level() < 10:
 		card("Менеджеры закрыты","Достигните 10 уровня • сейчас %d" % player_level())
-		body.add_child(button("Назад",show_screen.bind(3)))
+		body.add_child(button("Назад",upgrade_back))
 		return
 	card("Автоматический доход","%d менеджеров • +%d монет/с" % [managers,managers*5*manager_level])
 	body.add_child(game_button("Получить первого бесплатно" if managers == 0 else "Нанять • %s монет" % format_number(cost),"person",buy.bind("manager"),82,23,true))
@@ -2848,7 +2897,7 @@ func manager_page():
 	var train = game_button("Обучить • %s монет" % format_number(manager_level*15000),"coin",train_manager,78,22)
 	train.disabled = managers == 0
 	body.add_child(train)
-	body.add_child(button("Назад",show_screen.bind(3)))
+	body.add_child(button("Назад",upgrade_back))
 
 func train_manager():
 	var cost = manager_level*15000
@@ -2951,7 +3000,9 @@ func buy(kind: String):
 		"critical": critical_level += 1
 		"manager": managers += 1
 	save_game()
-	if kind == "manager":
+	if kind == "power" and current == 7:
+		show_screen(7)
+	elif kind == "manager":
 		manager_page()
 	elif kind == "energy" or kind == "regen":
 		energy_page()

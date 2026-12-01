@@ -3,7 +3,8 @@ const { mkdir, writeFile } = require('node:fs/promises');
 const { join } = require('node:path');
 const { chromium } = require('playwright');
 
-const screens = ['map', 'city', 'quests', 'tap', 'ranking', 'settings', 'more'];
+const screens = [[3, 'tap'], [7, 'upgrades'], [0, 'map'], [2, 'quests'], [8, 'profile']];
+const navButton = (state, tab) => state.navigation.find(button => button.tab === tab);
 const sizes = [{ width: 360, height: 640 }, { width: 412, height: 915 }];
 const output = process.env.PREVIEW_REPORT || '.preview/report';
 
@@ -38,7 +39,7 @@ async function click(page, rect, name) {
 }
 
 async function openTapper(page, context = '') {
-  await click(page, (await snapshot(page)).navigation[3], 'Тапалка');
+  await click(page, navButton(await snapshot(page), 3), 'Тапалка');
   try {
     await waitFor(page, state => state.tab === 3 && state.tap.width > 0);
   } catch (error) {
@@ -49,7 +50,7 @@ async function openTapper(page, context = '') {
 }
 
 async function openCityChat(page) {
-  await click(page, (await snapshot(page)).navigation[0], 'Карта для открытия чата');
+  await click(page, navButton(await snapshot(page), 0), 'Карта для открытия чата');
   await waitFor(page, state => state.tab === 0);
   await waitFor(page, state => state.chatButton?.width > 0);
   await click(page, (await snapshot(page)).chatButton, 'Чат города');
@@ -295,15 +296,15 @@ async function check(browser, viewport) {
     await page.goto(url);
     await page.waitForFunction(() => typeof window.vozReadPreview === 'function', null,
       { timeout: 45000 });
-    await waitFor(page, state => state.tab === 3 && state.navigation[6]?.width > 0);
+    await waitFor(page, state => state.tab === 3 && navButton(state, 8)?.width > 0);
     const canvas = await page.locator('#canvas').boundingBox();
     assert.deepEqual(canvas, { x: 0, y: 0, ...viewport }, 'Canvas must fill the portrait viewport');
-    assert.equal((await snapshot(page)).navigation.length, 7);
-    for (const [tab, name] of screens.entries()) {
+    assert.equal((await snapshot(page)).navigation.length, 5);
+    for (const [tab, name] of screens) {
       await openTapper(page);
       const before = await snapshot(page);
-      assert.ok(before.navigation[tab].textFits, name + " label is clipped");
-      await click(page, before.navigation[tab], name);
+      assert.ok(navButton(before, tab).textFits, name + " label is clipped");
+      await click(page, navButton(before, tab), name);
       await page.waitForFunction(index => window.vozPreviewSnapshot().tab === index,
         tab, { timeout: 8000 });
       const path = join(output, prefix + '-' + name + '.png');
@@ -351,7 +352,9 @@ async function check(browser, viewport) {
     const shopPath = join(output, prefix + '-cosmetics.png');
     result.screens.push({ tab: 'cosmetics', path: shopPath, sampledColors: await capture(page, shopPath) });
     await openTapper(page);
-    await click(page, (await snapshot(page)).navigation[1], 'Город');
+    await click(page, navButton(await snapshot(page), 0), 'Города');
+    await waitFor(page, state => state.myCity?.width > 0);
+    await click(page, (await snapshot(page)).myCity, 'Мой город');
     await waitFor(page, state => state.picker.width > 0);
     await click(page, (await snapshot(page)).picker, 'Выбрать стройку');
     await waitFor(page, state => state.firstBuilding.width > 0);
