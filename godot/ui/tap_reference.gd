@@ -98,7 +98,7 @@ func setup_header():
 	panel(Rect2(663, 52, 1, 80), divider_style())
 	texture_at(load("res://ui/icons/income.svg"), Rect2(683, 65, 43, 44))
 	field("income", Rect2(731, 68, 92, 40), 27, Color("#ffda72"), HORIZONTAL_ALIGNMENT_LEFT)
-	hit(Rect2(675, 52, 153, 80), "Доход", game.income_page)
+	hit(Rect2(675, 52, 153, 80), "Доход в секунду", game.income_page)
 	panel(Rect2(832, 52, 1, 80), divider_style())
 	texture_at(load("res://ui/icons/chat.svg"), Rect2(855, 65, 49, 50))
 	hit(Rect2(847, 52, 60, 80), "Чат города", game.online_page.bind("chat"))
