@@ -1,6 +1,7 @@
 extends Control
 
 const Visual = preload("res://ui/royal_visual.gd")
+const IconArt = preload("res://ui/icon_art.gd")
 const OnlineClient = preload("res://online/client.gd")
 const OnlinePanel = preload("res://online/panel.gd")
 const VoiceSession = preload("res://online/voice_session.gd")
@@ -255,7 +256,7 @@ func _ready():
 	header_row.add_child(wallet)
 	var wallet_row = HBoxContainer.new()
 	wallet.add_child(wallet_row)
-	wallet_row.add_child(texture_view("res://ui/icons/coin.svg",Vector2(30,30)))
+	wallet_row.add_child(icon_view("res://ui/icons/coin.svg",Vector2(30,30)))
 	hud = label("0",24,GOLD)
 	hud.autowrap_mode = TextServer.AUTOWRAP_OFF
 	apply_display_font(hud)
@@ -441,7 +442,7 @@ func login_screen():
 	column.add_child(label("Выбери город, развивай его вместе с другими игроками и поднимайся в рейтинге.",20))
 	login_button = button("Войти через Google",launch_google,76,25)
 	ChatArt.decorate(login_button,"gold")
-	login_button.icon = preload("res://ui/icons/google_signin.svg")
+	login_button.icon = IconArt.badge(preload("res://ui/icons/google_signin.svg"))
 	login_button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	login_button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 	login_button.expand_icon = true
@@ -591,6 +592,11 @@ func texture_view(path: String, minimum: Vector2) -> TextureRect:
 	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return image
 
+func icon_view(path: String, minimum: Vector2) -> TextureRect:
+	var rect := texture_view(path,minimum)
+	rect.texture = IconArt.badge(rect.texture)
+	return rect
+
 func ornate_style() -> StyleBoxTexture:
 	var frame = StyleBoxTexture.new()
 	frame.texture = load("res://ui/frame_%d.svg" % theme_index)
@@ -686,7 +692,7 @@ func button_release_feedback(b: Button):
 
 func icon_button(t: String, icon_name: String, action: Callable, h: int = 88, sz: int = 18) -> Button:
 	var b = button(t,action,h,sz)
-	b.icon = load("res://ui/icons/%s.svg" % icon_name)
+	b.icon = IconArt.badge(load("res://ui/icons/%s.svg" % icon_name))
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	b.expand_icon = true
@@ -1162,10 +1168,6 @@ func make_navigation_button(k: int) -> Button:
 	visual.offset_top = -41
 	visual.offset_bottom = 41
 	visual.pivot_offset = Vector2(41,41)
-	var backplate := texture_view("res://assets/ui/nav_jade_plate.webp",Vector2.ZERO)
-	backplate.name = "JadeBackplate"
-	visual.add_child(backplate)
-	backplate.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var lens := Panel.new()
 	lens.name = "SelectionLens"
 	lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1179,13 +1181,6 @@ func make_navigation_button(k: int) -> Button:
 	lens.add_theme_stylebox_override("panel",lens_style)
 	visual.add_child(lens)
 	lens.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var lens_texture := texture_view("res://assets/ui/nav_jade_lens.webp",Vector2.ZERO)
-	lens.add_child(lens_texture)
-	lens_texture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	lens_texture.offset_left = 3
-	lens_texture.offset_top = 3
-	lens_texture.offset_right = -3
-	lens_texture.offset_bottom = -3
 	var icon := TextureRect.new()
 	icon.name = "TabIcon"
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1211,8 +1206,6 @@ func set_navigation_selected(tab: Button, selected: bool, animate: bool = true):
 	if not is_instance_valid(visual) or not is_instance_valid(lens):
 		return
 	lens.visible = selected
-	var backplate := visual.get_node("JadeBackplate") as TextureRect
-	backplate.visible = not selected
 	visual.z_index = 1 if selected else 0
 	var destination := NAV_SELECTED_SCALE if selected else Vector2.ONE
 	var duration := (0.25 if selected else 0.13) if animate else 0.0
@@ -1595,7 +1588,7 @@ func building_page():
 		row.add_theme_constant_override("separation",10)
 		panel.add_child(row)
 		var picture = TextureRect.new()
-		picture.texture = load("res://ui/buildings/type_%d.svg" % (i%10))
+		picture.texture = IconArt.badge(load("res://ui/buildings/type_%d.svg" % (i%10)))
 		picture.custom_minimum_size = Vector2(76,82)
 		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -1949,7 +1942,7 @@ func task_card(title: String, value: int, goal: int, reward: int, done: bool, ac
 	row.add_theme_constant_override("separation",10)
 	shell.add_child(row)
 	var icon_name = "gift" if goal == 1 else ("trophy" if quest_filter == 2 else ("city" if title == "Строитель дня" else ("coin" if title.begins_with("Потратить") else "tasks")))
-	var task_icon = texture_view("res://ui/icons/%s.svg" % icon_name,Vector2(62,62))
+	var task_icon = icon_view("res://ui/icons/%s.svg" % icon_name,Vector2(62,62))
 	task_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(task_icon)
 	var v = VBoxContainer.new()
@@ -1968,7 +1961,8 @@ func task_card(title: String, value: int, goal: int, reward: int, done: bool, ac
 	progress.add_theme_stylebox_override("fill",style(Color("#36bd72"),5,0))
 	v.add_child(progress)
 	var b = button("Получено" if done else "+"+format_number(reward),action,70,20)
-	b.icon = load("res://ui/icons/coin.svg")
+	b.icon = IconArt.badge(load("res://ui/icons/coin.svg"))
+	b.expand_icon = true
 	b.add_theme_constant_override("icon_max_width",26)
 	b.custom_minimum_size.x = 130
 	b.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -2200,7 +2194,7 @@ func cosmetics_page(group: String = "frame"):
 	wallet_row.add_theme_constant_override("separation",5)
 	wallet_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	wallet.add_child(wallet_row)
-	wallet_row.add_child(texture_view("res://ui/icons/coin.svg",Vector2(20,20)))
+	wallet_row.add_child(icon_view("res://ui/icons/coin.svg",Vector2(20,20)))
 	var balance_amount = label(format_number(coins),14,Color.WHITE)
 	balance_amount.autowrap_mode = TextServer.AUTOWRAP_OFF
 	balance_amount.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2299,7 +2293,7 @@ func cosmetics_page(group: String = "frame"):
 		if theme_index == 0:
 			ChatArt.decorate(action,"gold" if item.price == 0 or owned else "dark")
 		if item.price > 0 and not owned:
-			action.icon = load("res://ui/icons/coin.svg")
+			action.icon = IconArt.badge(load("res://ui/icons/coin.svg"))
 			action.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			action.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 			action.expand_icon = true
@@ -2376,7 +2370,7 @@ func profile_stat(parent: Control, title: String, value: String, icon_name: Stri
 	var column = VBoxContainer.new()
 	column.add_theme_constant_override("separation",3)
 	shell.add_child(column)
-	column.add_child(texture_view("res://ui/icons/%s.svg" % icon_name,Vector2(0,48)))
+	column.add_child(icon_view("res://ui/icons/%s.svg" % icon_name,Vector2(0,48)))
 	column.add_child(display_label(value,29,GOLD))
 	column.add_child(label(title,18))
 
@@ -2444,7 +2438,7 @@ func manager_page():
 	clear()
 	body.add_child(display_label("Менеджеры",36,GOLD))
 	var cost = 0 if managers == 0 else managers*managers*10000
-	body.add_child(texture_view("res://ui/manager_emblem.svg",Vector2(0,160)))
+	body.add_child(icon_view("res://ui/manager_emblem.svg",Vector2(0,160)))
 	if player_level() < 10:
 		card("Менеджеры закрыты","Достигните 10 уровня • сейчас %d" % player_level())
 		body.add_child(button("Назад",show_screen.bind(3)))

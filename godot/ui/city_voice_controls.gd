@@ -1,6 +1,7 @@
 extends PanelContainer
 
 const Art = preload("res://ui/chat_art.gd")
+const IconArt = preload("res://ui/icon_art.gd")
 var session: Node
 var host: Control
 var city_name = ""
@@ -33,7 +34,7 @@ func configure(owner: Control, controller: Node, name: String, id: String, compa
 	top.add_theme_constant_override("separation",7)
 	stack.add_child(top)
 	var symbol = TextureRect.new()
-	symbol.texture = Art.icon("headphones")
+	symbol.texture = IconArt.badge(Art.icon("headphones"))
 	symbol.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	symbol.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	symbol.custom_minimum_size = Vector2(30,30)
@@ -157,12 +158,12 @@ func update_controls():
 	mic_button.visible = connected
 	mic_button.disabled = not can_talk or mic_wait
 	mic_button.text = "Включаем…" if mic_wait and not mic_on else ("Выключаем…" if mic_wait else ("Микр. вкл." if mic_on else "Микр. выкл."))
-	mic_button.icon = Art.icon("mic" if mic_on else "mic_off")
+	mic_button.icon = IconArt.badge(Art.icon("mic" if mic_on else "mic_off"))
 	mic_button.tooltip_text = "Выключить микрофон" if mic_on else "Включить микрофон"
 	speaker_button.visible = connected
 	speaker_button.disabled = not can_talk or speaker_wait or not session.bridge.has_method("setVoiceSpeakerMuted")
 	speaker_button.text = "Звук выкл." if muted else "Звук вкл."
-	speaker_button.icon = Art.icon("volume_off" if muted else "volume")
+	speaker_button.icon = IconArt.badge(Art.icon("volume_off" if muted else "volume"))
 	speaker_button.tooltip_text = "Включить звук собеседников" if muted else "Отключить звук собеседников"
 	if host.theme_index == 0:
 		Art.decorate(mic_button,"gold" if mic_on else "dark")

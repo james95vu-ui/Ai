@@ -1,5 +1,7 @@
 extends RefCounted
 
+const IconArt = preload("res://ui/icon_art.gd")
+
 # Original heraldic player emblems. Identity-based selection gives each player
 # a stable illustration without downloading photos or exposing account data.
 static var cache: Dictionary = {}
@@ -28,11 +30,11 @@ static func portrait(identity: String, variant: int = -1) -> Texture2D:
 		'<path d="M22 76h76L60 23Z"/><path d="M60 45v26M39 61h42M29 79q31 18 62 0" fill="none" stroke="#1b4331" stroke-width="4"/>',
 		'<path d="M23 70h74v12H23zM32 70V43l28-18 28 18v27"/><path d="M52 70V50q8-11 16 0v20M39 48h5v12h-5zM76 48h5v12h-5z" fill="#2c2530" stroke="none"/>'
 	]
-	var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120"><defs><radialGradient id="a" cx=".35" cy=".2" r=".85"><stop stop-color="%s"/><stop offset="1" stop-color="%s"/></radialGradient><linearGradient id="g" x2=".8" y2="1"><stop stop-color="#fff0bd"/><stop offset=".45" stop-color="%s"/><stop offset="1" stop-color="#88602d"/></linearGradient></defs><circle cx="60" cy="63" r="56" fill="#020c09" opacity=".8"/><circle cx="60" cy="60" r="55" fill="url(#a)" stroke="url(#g)" stroke-width="4"/><circle cx="60" cy="60" r="47" fill="none" stroke="#f3e3b2" stroke-opacity=".35"/><g fill="url(#g)" stroke="#fff1bd" stroke-width=".8" stroke-linejoin="round">%s</g><path d="M23 91q37 28 74 0" fill="none" stroke="url(#g)" stroke-width="1.5"/><path d="m55 104 5-5 5 5-5 5Z" fill="#eac477"/></svg>' % [p[0],p[1],p[2],motifs[index]]
+	var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120"><defs><linearGradient id="g" x2=".8" y2="1"><stop stop-color="#fff0bd"/><stop offset=".45" stop-color="%s"/><stop offset="1" stop-color="#88602d"/></linearGradient></defs><g fill="url(#g)" stroke="#fff1bd" stroke-width=".8" stroke-linejoin="round">%s</g></svg>' % [p[2],motifs[index]]
 	var image = Image.new()
 	if image.load_svg_from_string(svg) != OK:
 		return null
-	var texture = ImageTexture.create_from_image(image)
+	var texture := IconArt.badge(ImageTexture.create_from_image(image))
 	cache[index] = texture
 	return texture
 
