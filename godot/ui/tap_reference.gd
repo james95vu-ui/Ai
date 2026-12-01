@@ -1,215 +1,174 @@
 extends Control
 
-const IconArt = preload("res://ui/icon_art.gd")
 const ART = preload("res://assets/ui/tap_clean_background.webp")
 const COSMETICS = preload("res://ui/cosmetics.gd")
 const TAP_SPARKS = preload("res://ui/tap_sparks.gd")
-const ART_SIZE = Vector2(604,1223)
+const DESIGN_WIDTH := 604.0
+const MIN_CONTENT_HEIGHT := 855.0
+const PLAY_HEIGHT := 516.0
+const NAV_CLEARANCE := 150.0
+const TEXT := Color("#fff7e6")
+const MUTED := Color("#c2d4c9")
+const GOLD := Color("#f3cc82")
+const INK := Color(0.026,0.09,0.069,0.95)
+const EDGE := Color(0.83,0.68,0.40,0.55)
+
 static var medallion_texture: Texture2D
 
 var game
-var artwork: Control
-var navigation: Array[Button] = []
-var energy_button: Button
-var dock: Control
-var coin_label: Label
-var taps_label: Label
+var layout: Control
+var play: Control
 var player_name: Label
-var city_name: Label
-var player_level: Label
+var player_detail: Label
+var coin_label: Label
 var stage_number: Label
 var stage_title: Label
+var stage_percent: Label
 var stage_meter: ProgressBar
 var energy_value: Label
-var tap_value: Label
 var income_value: Label
-var upgrade_level: Label
+var tap_value: Label
+var upgrade_surface: Panel
 var upgrade_cost: Label
+var upgrade_level: Label
 var upgrade_button: Button
-var energy_level: Label
-var dock_income: Label
-var managers_value: Label
+var build_section: Control
 var build_title: Label
 var build_status: Label
 var build_meter: ProgressBar
-var build_panel: Panel
 var contribute_button: Button
-var change_build_button: Button
+var notice_box: Panel
 var notice: Label
 
 func configure(host: Control):
 	game = host
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	artwork = Control.new()
-	artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(artwork)
-	var image = TextureRect.new()
-	image.texture = ART
-	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	image.stretch_mode = TextureRect.STRETCH_SCALE
-	place(image, Rect2(Vector2.ZERO, ART_SIZE))
-	draw_static_ui()
-	for tab in game.nav.get_children():
-		if tab is Button:
-			navigation.append(tab)
+	add_background()
+	layout = Control.new()
+	layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(layout)
+	build_header()
+	build_project()
+	build_play_area()
 	resized.connect(resize_scene)
 	resize_scene()
-
-	var portrait_frame = Panel.new()
-	portrait_frame.add_theme_stylebox_override("panel",IconArt.surface())
-	place(portrait_frame,Rect2(12,0,105,79))
-	place(game.cosmetic_portrait(79),Rect2(17,0,98,79))
-	player_name = caption(Rect2(126,2,184,34),23,"#ffffff",HORIZONTAL_ALIGNMENT_LEFT)
-	COSMETICS.style_name(player_name,game.equipped_cosmetics.name)
-	city_name = caption(Rect2(127,38,186,27),20,"#eedaaa",HORIZONTAL_ALIGNMENT_LEFT)
-	player_level = caption(Rect2(36,76,65,22),18,"#f5ce7a")
-	hit(Rect2(9,0,308,100),"Профиль",game.open_profile.bind(3))
-	coin_label = caption(Rect2(366,2,104,37),24,"#ffffff",HORIZONTAL_ALIGNMENT_RIGHT)
-	var tap_icon = game.texture_view("res://ui/icons/tasks.svg",Vector2.ZERO)
-	place(tap_icon,Rect2(326,49,30,30))
-	taps_label = caption(Rect2(359,46,111,34),19,"#edf4e9",HORIZONTAL_ALIGNMENT_RIGHT)
-	hit(Rect2(344,0,160,44),"Личный кошелёк",game.statistics_page.bind(true))
-	hit(Rect2(323,45,180,44),"Статистика нажатий",game.statistics_page.bind(true))
-	hit(Rect2(518,0,77,78),"Уведомления",game.notifications_page)
-
-	stage_number = caption(Rect2(202,123,312,28),22,"#f3d384",HORIZONTAL_ALIGNMENT_LEFT)
-	stage_title = caption(Rect2(202,151,319,31),25,"#fff7df",HORIZONTAL_ALIGNMENT_LEFT)
-	stage_meter = progress(Rect2(202,193,320,28))
-	stage_meter.show_percentage = true
-	stage_meter.add_theme_font_size_override("font_size",18)
-
-	for spec in [
-		[Rect2(12,451,97,110),"Ежедневные задания",game.open_quests.bind(0)],
-		[Rect2(14,565,99,101),"Достижения",game.open_quests.bind(2)],
-		[Rect2(13,676,102,102),"События",game.events_page],
-		[Rect2(496,563,101,102),"Улучшения",game.critical_page],
-		[Rect2(496,676,101,103),"Менеджеры",game.manager_page],
-	]:
-		hit(spec[0],spec[1],spec[2])
-	energy_button = hit(Rect2(464,450,135,106),"Запас энергии",game.energy_page)
-	energy_value = caption(Rect2(502,486,91,29),15,"#fff7df")
-
-	game.tap_btn = hit(Rect2(133,498,334,321),"Заработать личные монеты",game.tap)
-	game.tap_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-	game.tap_btn.gui_input.connect(game.remember_tap_position)
-	var sparks = TAP_SPARKS.new()
-	sparks.variant = game.equipped_cosmetics.tap
-	game.tap_btn.add_child(sparks)
-	sparks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	game.tap_sparks = sparks
-	tap_value = caption(Rect2(209,677,186,70),62,"#ffe89e")
-	tap_value.add_theme_constant_override("outline_size",6)
-
-	hit(Rect2(148,818,310,53),"Доход в секунду",game.income_page)
-	income_value = caption(Rect2(332,823,74,36),24,"#ffdb71")
-	upgrade_button = hit(Rect2(42,880,521,97),"Улучшить нажатие",game.buy.bind("power"))
-	upgrade_level = caption(Rect2(169,925,116,34),22,"#fff9de",HORIZONTAL_ALIGNMENT_LEFT)
-	upgrade_cost = caption(Rect2(450,922,90,37),22,"#fff9de",HORIZONTAL_ALIGNMENT_RIGHT)
-	dock = Control.new()
-	place(dock,Rect2(28,990,548,103))
-	for spec in [
-		[Rect2(26,990,125,104),"Энергия",game.energy_page],
-		[Rect2(169,990,126,104),"Доход",game.income_page],
-		[Rect2(313,990,128,104),"Менеджеры",game.manager_page],
-		[Rect2(457,990,120,104),"Бусты",game.boost_page],
-	]:
-		hit(spec[0],spec[1],spec[2])
-	energy_level = caption(Rect2(42,1064,94,27),16,"#fff8dd")
-	dock_income = caption(Rect2(186,1064,94,27),16,"#fff8dd")
-	managers_value = caption(Rect2(330,1064,94,27),16,"#fff8dd")
-
-	build_panel = Panel.new()
-	place(build_panel,Rect2(66,247,472,115))
-	build_panel.add_theme_stylebox_override("panel",game.reference_frame("green_panel"))
-	build_title = caption(Rect2(85,251,431,32),22,"#fff7df",HORIZONTAL_ALIGNMENT_LEFT)
-	build_status = caption(Rect2(85,283,291,28),16,"#f7d782",HORIZONTAL_ALIGNMENT_LEFT)
-	build_meter = progress(Rect2(86,324,282,21))
-	contribute_button = game.button("",game.fund_selected_building,46,19)
-	place(contribute_button,Rect2(386,294,131,51))
-	contribute_button.mouse_filter = Control.MOUSE_FILTER_STOP
-	change_build_button = hit(Rect2(389,252,131,37),"Выбрать другую стройку",game.show_building_picker)
-	change_build_button.text = "Сменить ›"
-	change_build_button.add_theme_font_size_override("font_size",16)
-	notice = caption(Rect2(63,1095,477,25),18,"#ffe9a2")
 	update_values()
 
-func draw_static_ui():
-	jade_surface(Rect2(8,0,305,98))
-	jade_surface(Rect2(317,2,194,41))
-	jade_surface(Rect2(317,46,194,41))
-	jade_surface(Rect2(518,1,79,79))
-	icon_at("coin",Rect2(325,8,28,28))
-	icon_at("tasks",Rect2(326,51,27,27))
-	icon_at("calendar",Rect2(536,15,42,42))
+func add_background():
+	var image := TextureRect.new()
+	image.texture = ART
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(image)
+	image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	jade_surface(Rect2(56,110,500,133))
-	icon_at("city",Rect2(77,139,92,76))
-	jade_surface(Rect2(461,450,136,107))
-	icon_at("energy",Rect2(476,458,34,37))
-	visual_label("Энергия",Rect2(510,458,78,27),15,"#fff2c8")
-	jade_surface(Rect2(529,517,51,34))
-	visual_label("+",Rect2(529,515,51,34),28,"#ffffff")
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0,0.48,0.77,1.0])
+	gradient.colors = PackedColorArray([Color(0.01,0.05,0.04,0.24),Color(0.01,0.04,0.03,0.0),Color(0.01,0.04,0.03,0.28),Color("#061712")])
+	var shade := GradientTexture2D.new()
+	shade.gradient = gradient
+	shade.width = 4
+	shade.height = 256
+	shade.fill_from = Vector2(0.0,0.0)
+	shade.fill_to = Vector2(0.0,1.0)
+	var scrim := TextureRect.new()
+	scrim.texture = shade
+	scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scrim.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	add_child(scrim)
+	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	for spec in [
-		[Rect2(12,451,100,110),"gift","Задания"],
-		[Rect2(14,565,100,101),"trophy","Достижения"],
-		[Rect2(13,676,102,102),"calendar","События"],
-		[Rect2(496,563,101,102),"energy","Улучшения"],
-		[Rect2(496,676,101,103),"person","Менеджеры"]
-	]:
-		tile(spec[0],spec[1],spec[2])
-	texture_at(medallion(),Rect2(126,488,352,337))
-	jade_surface(Rect2(148,818,310,53))
-	icon_at("coin",Rect2(160,827,31,31))
-	visual_label("Доход в сек:",Rect2(193,824,136,37),18,"#fff0c1",HORIZONTAL_ALIGNMENT_LEFT)
-	jade_surface(Rect2(42,879,521,98))
-	icon_at("tasks",Rect2(75,894,61,60))
-	visual_label("Улучшить нажатие",Rect2(156,884,310,39),22,"#fff5d8",HORIZONTAL_ALIGNMENT_LEFT)
-	jade_surface(Rect2(22,989,135,105))
-	jade_surface(Rect2(164,989,136,105))
-	jade_surface(Rect2(306,989,140,105))
-	jade_surface(Rect2(450,989,135,105))
-	icon_at("energy",Rect2(64,997,49,43))
-	icon_at("coin",Rect2(205,997,52,43))
-	icon_at("person",Rect2(347,997,54,43))
-	icon_at("boost",Rect2(492,997,51,43))
-	visual_label("Энергия",Rect2(28,1036,123,27),14,"#fff0c1")
-	visual_label("Доход",Rect2(171,1036,123,27),14,"#fff0c1")
-	visual_label("Менеджеры",Rect2(311,1036,130,27),14,"#fff0c1")
-	visual_label("Бусты",Rect2(456,1036,123,27),14,"#fff0c1")
+func build_header():
+	panel_at(layout,Rect2(18,16,568,80))
+	var portrait: Control = game.cosmetic_portrait(58)
+	place(layout,portrait,Rect2(28,27,58,58))
+	player_name = caption(layout,Rect2(96,25,224,31),"",23,TEXT,HORIZONTAL_ALIGNMENT_LEFT)
+	COSMETICS.style_name(player_name,game.equipped_cosmetics.name)
+	player_detail = caption(layout,Rect2(96,58,224,25),"",16,MUTED,HORIZONTAL_ALIGNMENT_LEFT)
+	hit(layout,Rect2(22,19,306,74),"Профиль",game.open_profile.bind(3))
 
-func jade_surface(rect: Rect2) -> Panel:
-	var panel := Panel.new()
-	panel.add_theme_stylebox_override("panel",IconArt.surface())
-	place(panel,rect)
-	return panel
+	icon_at(layout,"coin",Rect2(340,42,27,27))
+	coin_label = caption(layout,Rect2(374,34,136,42),"",24,GOLD,HORIZONTAL_ALIGNMENT_LEFT)
+	hit(layout,Rect2(330,19,185,74),"Кошелёк и статистика",game.statistics_page.bind(true))
+	icon_at(layout,"calendar",Rect2(532,39,33,33))
+	hit(layout,Rect2(520,25,61,62),"Уведомления и события",game.notifications_page)
 
-func texture_at(texture: Texture2D, rect: Rect2) -> TextureRect:
-	var view := TextureRect.new()
-	view.texture = texture
-	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	place(view,rect)
-	return view
+	panel_at(layout,Rect2(18,108,568,74))
+	icon_at(layout,"city",Rect2(33,124,39,39))
+	stage_number = caption(layout,Rect2(86,114,390,19),"",14,GOLD,HORIZONTAL_ALIGNMENT_LEFT)
+	stage_title = caption(layout,Rect2(86,134,390,26),"",21,TEXT,HORIZONTAL_ALIGNMENT_LEFT)
+	stage_percent = caption(layout,Rect2(474,127,94,34),"",18,GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+	stage_meter = progress(layout,Rect2(86,163,482,8))
+	hit(layout,Rect2(18,108,568,74),"Открыть город",game.show_screen.bind(1))
 
-func icon_at(icon_name: String, rect: Rect2):
-	var view: TextureRect = game.texture_view("res://ui/icons/%s.svg" % icon_name,Vector2.ZERO)
-	place(view,rect)
-	return view
+func build_project():
+	build_section = Control.new()
+	place(layout,build_section,Rect2(18,194,568,93))
+	panel_at(build_section,Rect2(0,0,568,93))
+	build_title = caption(build_section,Rect2(16,8,388,27),"",20,TEXT,HORIZONTAL_ALIGNMENT_LEFT)
+	build_status = caption(build_section,Rect2(16,36,380,22),"",16,MUTED,HORIZONTAL_ALIGNMENT_LEFT)
+	build_meter = progress(build_section,Rect2(16,66,270,8))
+	caption(build_section,Rect2(300,54,96,29),"Сменить",15,GOLD)
+	hit(build_section,Rect2(286,45,115,42),"Выбрать другую стройку",game.show_building_picker)
 
-func visual_label(value: String, rect: Rect2, font_size: int, color: String, align: int = HORIZONTAL_ALIGNMENT_CENTER) -> Label:
-	var text: Label = game.label(value,font_size,Color(color))
-	text.autowrap_mode = TextServer.AUTOWRAP_OFF
-	text.clip_text = true
-	text.horizontal_alignment = align
-	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	place(text,rect)
-	return text
+	contribute_button = game.button("",game.fund_selected_building,1,17)
+	contribute_button.clip_text = true
+	for state in ["normal","hover","pressed","disabled","hover_pressed"]:
+		var fill := Color("#1c583d") if state != "disabled" else Color("#163027")
+		contribute_button.add_theme_stylebox_override(state,box_style(fill,EDGE,10))
+	place(build_section,contribute_button,Rect2(406,22,146,49))
+	contribute_button.mouse_filter = Control.MOUSE_FILTER_STOP
 
-func tile(rect: Rect2, icon_name: String, title: String):
-	jade_surface(rect)
-	icon_at(icon_name,Rect2(rect.position.x+25,rect.position.y+10,rect.size.x-50,53))
-	visual_label(title,Rect2(rect.position.x+4,rect.position.y+65,rect.size.x-8,30),13,"#fff0c1")
+func build_play_area():
+	play = Control.new()
+	place(layout,play,Rect2(0,0,DESIGN_WIDTH,PLAY_HEIGHT))
+	const MEDAL := Rect2(149,0,306,306)
+	texture_at(play,medallion(),MEDAL)
+	var tap_button := hit(play,MEDAL,"Заработать личные монеты",game.tap)
+	game.tap_btn = tap_button
+	tap_button.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	tap_button.gui_input.connect(game.remember_tap_position)
+	var sparks := TAP_SPARKS.new()
+	sparks.variant = game.equipped_cosmetics.tap
+	tap_button.add_child(sparks)
+	sparks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	game.tap_sparks = sparks
+	tap_value = caption(play,Rect2(183,194,238,64),"",60,GOLD)
+	tap_value.add_theme_constant_override("outline_size",5)
+
+	energy_value = meter_tile(Rect2(18,315,278,54),"energy","Энергия",game.energy_page)
+	income_value = meter_tile(Rect2(308,315,278,54),"coin","Доход в сек.",game.income_page)
+
+	var upgrade_rect := Rect2(18,380,568,67)
+	upgrade_surface = panel_at(play,upgrade_rect,Color("#174b32"),GOLD,16)
+	icon_at(play,"energy",Rect2(35,398,32,31))
+	caption(play,Rect2(80,385,285,32),"Улучшить нажатие",23,TEXT,HORIZONTAL_ALIGNMENT_LEFT)
+	upgrade_level = caption(play,Rect2(81,416,147,24),"",16,MUTED,HORIZONTAL_ALIGNMENT_LEFT)
+	icon_at(play,"coin",Rect2(424,400,27,27))
+	upgrade_cost = caption(play,Rect2(458,390,108,45),"",22,GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+	upgrade_button = hit(play,upgrade_rect,"Улучшить нажатие",game.buy.bind("power"))
+
+	shortcut(Rect2(18,458,184,58),"person","Менеджеры",game.manager_page)
+	shortcut(Rect2(210,458,184,58),"boost","Бусты",game.boost_page)
+	shortcut(Rect2(402,458,184,58),"trophy","Крит. удар",game.critical_page)
+
+	notice_box = panel_at(play,Rect2(62,-39,480,34))
+	notice = caption(play,Rect2(70,-38,464,32),"",17,TEXT)
+
+func meter_tile(rect: Rect2, symbol: String, title: String, callback: Callable) -> Label:
+	panel_at(play,rect)
+	icon_at(play,symbol,Rect2(rect.position+Vector2(12,13),Vector2(26,26)))
+	caption(play,Rect2(rect.position+Vector2(46,8),Vector2(99,38)),title,15,MUTED,HORIZONTAL_ALIGNMENT_LEFT)
+	var value := caption(play,Rect2(rect.position+Vector2(147,8),Vector2(117,38)),"",18,TEXT,HORIZONTAL_ALIGNMENT_RIGHT)
+	hit(play,rect,title,callback)
+	return value
+
+func shortcut(rect: Rect2, symbol: String, title: String, callback: Callable):
+	panel_at(play,rect)
+	icon_at(play,symbol,Rect2(rect.position+Vector2(13,15),Vector2(28,28)))
+	caption(play,Rect2(rect.position+Vector2(49,8),Vector2(126,42)),title,17,TEXT,HORIZONTAL_ALIGNMENT_LEFT)
+	hit(play,rect,title,callback)
 
 func medallion() -> Texture2D:
 	if medallion_texture != null:
@@ -228,73 +187,98 @@ func medallion() -> Texture2D:
 	return medallion_texture
 
 func resize_scene():
-	artwork.scale = size / ART_SIZE
+	var available := maxf(1.0,size.y-NAV_CLEARANCE)
+	var scale_factor := maxf(0.001,minf(size.x/DESIGN_WIDTH,available/MIN_CONTENT_HEIGHT))
+	layout.scale = Vector2.ONE * scale_factor
+	layout.position.x = (size.x-DESIGN_WIDTH*scale_factor)*0.5
+	play.position.y = available/scale_factor-PLAY_HEIGHT
 
-func place(control: Control, rect: Rect2):
+func place(parent: Control, control: Control, rect: Rect2):
 	control.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	artwork.add_child(control)
+	parent.add_child(control)
 	control.position = rect.position
 	control.size = rect.size
 
-func caption(rect: Rect2, font_size: int, color: String, align: int = HORIZONTAL_ALIGNMENT_CENTER) -> Label:
-	var text = game.label("",font_size,Color(color))
+func box_style(fill: Color, rim: Color, radius: int) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = rim
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(radius)
+	return style
+
+func panel_at(parent: Control, rect: Rect2, fill: Color = INK, rim: Color = EDGE, radius: int = 14) -> Panel:
+	var panel := Panel.new()
+	panel.add_theme_stylebox_override("panel",box_style(fill,rim,radius))
+	place(parent,panel,rect)
+	return panel
+
+func texture_at(parent: Control, texture: Texture2D, rect: Rect2):
+	var view := TextureRect.new()
+	view.texture = texture
+	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	place(parent,view,rect)
+
+func icon_at(parent: Control, symbol: String, rect: Rect2):
+	texture_at(parent,load("res://ui/icons/%s.svg" % symbol),rect)
+
+func caption(parent: Control, rect: Rect2, value: String, font_size: int, color: Color, align: int = HORIZONTAL_ALIGNMENT_CENTER) -> Label:
+	var text: Label = game.label(value,font_size,color)
 	text.autowrap_mode = TextServer.AUTOWRAP_OFF
 	text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	text.clip_text = true
 	text.horizontal_alignment = align
 	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	text.add_theme_constant_override("outline_size",3)
-	text.add_theme_color_override("font_outline_color",Color("#2b2011"))
-	place(text,rect)
+	place(parent,text,rect)
 	return text
 
-func hit(rect: Rect2, title: String, action: Callable) -> Button:
-	var control = game.button("",action,1,19)
-	for state in ["normal","hover","pressed","focus","disabled","hover_pressed"]:
-		control.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+func hit(parent: Control, rect: Rect2, title: String, callback: Callable) -> Button:
+	var control: Button = game.button("",callback,1,19)
 	control.tooltip_text = title
-	place(control,rect)
+	place(parent,control,rect)
 	control.mouse_filter = Control.MOUSE_FILTER_STOP
 	return control
 
-func progress(rect: Rect2) -> ProgressBar:
-	var control = ProgressBar.new()
+func progress(parent: Control, rect: Rect2) -> ProgressBar:
+	var control := ProgressBar.new()
 	control.show_percentage = false
-	control.add_theme_stylebox_override("background",game.style(Color("#071911"),10,1))
-	control.add_theme_stylebox_override("fill",game.style(Color("#32bd51"),10,0))
-	place(control,rect)
+	control.add_theme_stylebox_override("background",box_style(Color("#123127"),Color("#48604f"),4))
+	control.add_theme_stylebox_override("fill",box_style(Color("#64c893"),Color("#64c893"),4))
+	place(parent,control,rect)
 	return control
 
 func update_values():
 	player_name.text = game.nickname if not game.nickname.is_empty() else "Игрок"
-	city_name.text = game.city
-	player_level.text = "Ур. %d" % game.player_level()
+	player_detail.text = "%s · Ур. %d" % [game.city,game.player_level()]
 	coin_label.text = game.format_number(game.coins)
-	taps_label.text = "%s тап." % game.format_number(game.taps)
+
+	var city_progress: float = game.stage_progress()
 	stage_number.text = "Этап %d из 20" % game.stage
 	stage_title.text = game.STAGES[game.stage-1]
-	stage_meter.value = game.stage_progress()
+	stage_percent.text = "%d%%" % int(city_progress)
+	stage_meter.value = city_progress
 	energy_value.text = "%s / %s" % [game.format_number(int(game.energy)),game.format_number(game.capacity)]
+	income_value.text = "+"+game.format_number(game.passive_income())
 	tap_value.text = "+"+game.format_number(game.tap_reward())
-	var income: int = game.passive_income()
-	income_value.text = "+"+game.format_number(income)
-	upgrade_level.text = "Ур. %d" % game.power
+	upgrade_level.text = "Уровень %d" % game.power
 	upgrade_cost.text = game.format_number(game.power*100)
 	upgrade_button.disabled = game.coins < game.power*100
-	energy_level.text = "Ур. %d" % (1+floori(float(game.capacity-400)/50))
-	dock_income.text = "+%s / с" % game.format_number(income)
-	managers_value.text = str(game.managers)
+	upgrade_surface.modulate.a = 0.8 if upgrade_button.disabled else 1.0
+
 	var key: String = game.selected_building
-	for control in [build_panel,build_title,build_status,build_meter,contribute_button,change_build_button]:
-		control.visible = not key.is_empty()
-	if not key.is_empty():
+	build_section.visible = game.valid_building(key)
+	if build_section.visible:
 		var level: int = game.building_level(key)
 		var amount: int = game.next_building_payment(key)
 		var percent: float = game.building_completion(key)
 		build_title.text = game.building_name(key)
-		build_status.text = "%.1f%% • завершено" % percent if level >= 10 else "%.1f%% • %s / %s монет на этап" % [
+		build_status.text = "Готово · 100%" if level >= 10 else "Готовность %.1f%% · %s / %s монет" % [
 			percent,game.format_number(game.funded_building(key)),game.format_number(game.building_stage_cost(key))]
 		build_meter.value = percent
 		contribute_button.text = "Готово" if level >= 10 else ("Внести %s" % game.format_number(amount) if amount > 0 else "Нет монет")
 		contribute_button.disabled = amount <= 0
+
 	notice.text = game.toast.text if game.toast.visible else ""
+	notice.visible = not notice.text.is_empty()
+	notice_box.visible = notice.visible

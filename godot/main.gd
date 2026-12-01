@@ -1101,7 +1101,8 @@ func city_server_id(n: String) -> String:
 func show_screen(i: int):
 	if wizard_active or transfer_busy or not game_unlocked or city.is_empty() or i < 0 or i >= TABS.size():
 		return
-	if i == current and nav.get_child_count() == TABS.size():
+	var tab_changed: bool = i != current
+	if i == 3 and not tab_changed and is_instance_valid(tap_reference):
 		return
 	body.add_theme_constant_override("separation",8)
 	nav_shell.add_theme_stylebox_override("panel",NavigationArt.panel(theme_index))
@@ -1115,7 +1116,7 @@ func show_screen(i: int):
 			c.queue_free()
 		for k in range(TABS.size()):
 			nav.add_child(make_navigation_button(k))
-	else:
+	elif tab_changed:
 		for k in range(TABS.size()):
 			set_navigation_selected(nav.get_child(k) as Button,k == i,true)
 	if i == 1:
@@ -1312,6 +1313,7 @@ func notifications_page():
 	card("Город","Этап %d / 20" % stage)
 	card("Ежедневный подарок","Уже получен" if daily_reward_day == day else "Доступен")
 	body.add_child(button("Открыть задания",open_quests.bind(0)))
+	body.add_child(button("События",events_page))
 	body.add_child(button("Назад",show_screen.bind(current)))
 
 
