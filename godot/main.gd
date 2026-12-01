@@ -3256,6 +3256,12 @@ func handle_tap_screen_touch(event: InputEventScreenTouch) -> bool:
 	return true
 
 func _input(event):
+	# Touch rewards are handled per finger. Ignore the synthetic mouse click on the same medallion.
+	if event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION and is_instance_valid(tap_btn):
+		var local_point = tap_btn.get_global_transform_with_canvas().affine_inverse() * event.position
+		if Rect2(Vector2.ZERO, tap_btn.size).has_point(local_point):
+			get_viewport().set_input_as_handled()
+			return
 	if not event is InputEventScreenTouch:
 		return
 	if handle_tap_screen_touch(event) or OS.has_feature("android"):

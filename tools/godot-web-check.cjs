@@ -376,6 +376,7 @@ async function check(browser, viewport) {
     await click(page, afterTap.contribute, 'Внести монеты в стройку');
     await waitFor(page, state => state.buildingPercent === 4);
     const afterPayment = await snapshot(page);
+    assert.equal(afterPayment.taps, before.taps + 1, 'One touch must credit exactly one tap');
     assert.equal(afterPayment.coins, afterTap.coins - 100, 'Payment did not debit the personal wallet');
     assert.equal(afterPayment.cityContribution, afterTap.cityContribution + 100, 'City contribution did not record the payment');
     const constructionPath = join(output, prefix + '-construction.png');
