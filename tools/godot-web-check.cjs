@@ -37,9 +37,15 @@ async function click(page, rect, name) {
     canvas.y + (y + height / 2) * canvas.height);
 }
 
-async function openTapper(page) {
+async function openTapper(page, context = '') {
   await click(page, (await snapshot(page)).navigation[3], 'Тапалка');
-  await waitFor(page, state => state.tab === 3 && state.tap.width > 0);
+  try {
+    await waitFor(page, state => state.tab === 3 && state.tap.width > 0);
+  } catch (error) {
+    const state = await snapshot(page);
+    throw new Error('Opening tapper before ' + context + ' failed: ' +
+      JSON.stringify({ tab: state.tab, tap: state.tap, shortcuts: Object.keys(state.shortcuts || {}) }));
+  }
 }
 
 async function openCityChat(page) {
@@ -86,11 +92,11 @@ async function checkTapperShortcuts(page) {
     ['Доход в секунду', 0, 'Доход города'],
     ['Энергия', 0, 'Запас энергии'],
     ['Доход в секунду', 0, 'Доход города'],
-    ['Менеджеры', 1, 'Менеджеры закрыты'],
+    ['Менеджеры', 0, 'Менеджеры закрыты'],
     ['Бусты', 0, 'Ускорители'],
   ];
   for (const [name, index, heading, filter] of routes) {
-    await openTapper(page);
+    await openTapper(page, name);
     const state = await snapshot(page);
     const rect = state.shortcuts[name]?.[index];
     assert.ok(rect, name + ' is missing; found: ' + Object.keys(state.shortcuts).join(', '));
