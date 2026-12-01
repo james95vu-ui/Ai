@@ -26,7 +26,7 @@ async function waitFor(page, predicate) {
 }
 
 async function click(page, rect, name) {
-  assert.ok(rect, name + ' is missing from the preview snapshot; found: ' + Object.keys(state.shortcuts).join(', '));
+  assert.ok(rect, name + ' is missing from the preview snapshot');
   const canvas = await page.locator('#canvas').boundingBox();
   assert.ok(canvas, 'Godot canvas is missing');
   assert.ok(rect.width > 0 && rect.height > 0, name + ' has no visible area');
@@ -93,6 +93,7 @@ async function checkTapperShortcuts(page) {
     await openTapper(page);
     const state = await snapshot(page);
     const rect = state.shortcuts[name]?.[index];
+    assert.ok(rect, name + ' is missing; found: ' + Object.keys(state.shortcuts).join(', '));
     assert.ok(rect, name + ' is missing');
     await click(page, rect, name);
     await expectHeading(page, heading);
