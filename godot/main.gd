@@ -1299,7 +1299,7 @@ func city_server_id(n: String) -> String:
 func show_screen(i: int):
 	if wizard_active or transfer_busy or not game_unlocked or city.is_empty() or i < 0 or i >= TABS.size():
 		return
-	if i == current and nav.get_child_count() == TABS.size() and (i != 3 or is_instance_valid(tap_reference)):
+	if i == current and nav.get_child_count() == TABS.size() and (i != 0 or selected_map_city.is_empty()) and (i != 3 or is_instance_valid(tap_reference)):
 		return
 	body.add_theme_constant_override("separation",5 if i == 5 else 8)
 	if is_instance_valid(scroll_view):
