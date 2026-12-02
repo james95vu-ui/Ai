@@ -56,6 +56,7 @@ const ICONS = ["◆","▥","☷","✦","★","⚙","•••"]
 const STAGES = ["Руины","Расчистка","Фундамент","Первые дома","Новые улицы","Инфраструктура","Школы","Парки","Больницы","Жилые кварталы","Деловой центр","Транспорт","Промышленность","Культура","Высотки","Умный город","Чистая энергия","Наука","Мегаполис","Город будущего"]
 var city = ""
 var coins = 0
+var super_coins := 0
 var taps = 0
 var contribution = 0
 var power = 1
@@ -458,6 +459,7 @@ func _ready():
 		avatar_id = "m_22_25_1"
 		profile_avatar.texture = null
 		coins = 10000
+		super_coins = 10000
 		earned_rank = PlayerRanks.index_for(coins)
 		announced_rank = earned_rank
 		game_unlocked = true
@@ -2060,7 +2062,7 @@ func building_completion(key: String) -> float:
 func next_building_payment(key: String) -> int:
 	if not valid_building(key) or building_level(key) >= 10:
 		return 0
-	return mini(mini(coins,BUILDING_PAYMENT),building_stage_cost(key)-funded_building(key))
+	return mini(mini(super_coins,BUILDING_PAYMENT),building_stage_cost(key)-funded_building(key))
 
 func select_building(key: String):
 	if not valid_building(key):
@@ -2075,9 +2077,7 @@ func fund_selected_building():
 	if amount <= 0 or transfer_busy or not game_unlocked:
 		return
 	check_day()
-	coins -= amount
-	daily_spent += amount
-	total_spent += amount
+	super_coins -= amount
 	contribution += amount
 	var funded = funded_building(key)+amount
 	if funded >= building_stage_cost(key):
@@ -2958,8 +2958,9 @@ func cosmetics_page(group: String = "frame"):
 	wallet_row.add_theme_constant_override("separation",5)
 	wallet_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	wallet.add_child(wallet_row)
-	wallet_row.add_child(icon_view("res://ui/icons/coin.svg",Vector2(20,20)))
-	var balance_amount = label(format_number(coins),14,Color.WHITE)
+	wallet_row.add_child(label("◆",17,Color("#b28cf9")))
+	var balance_amount := label(format_number(super_coins),16,Color.WHITE)
+	balance_amount.tooltip_text = "Супермонеты"
 	balance_amount.autowrap_mode = TextServer.AUTOWRAP_OFF
 	balance_amount.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	balance_amount.clip_text = true
@@ -3057,13 +3058,10 @@ func cosmetics_page(group: String = "frame"):
 		if theme_index == 0:
 			ChatArt.decorate(action,"gold" if item.price == 0 or owned else "dark")
 		if item.price > 0 and not owned:
-			action.icon = IconArt.badge(load("res://ui/icons/coin.svg"))
-			action.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			action.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
-			action.expand_icon = true
-			action.add_theme_constant_override("icon_max_width",23)
+			action.text = "◆  "+action.text
+			action.tooltip_text = "Цена в супермонетах"
 		action.name = "Cosmetic_"+id
-		action.disabled = equipped or (not owned and coins < item.price)
+		action.disabled = equipped or (not owned and super_coins < item.price)
 		if theme_index == 0:
 			ChatArt.decorate(action,"gold" if not action.disabled else "dark")
 		# Keep prices legible when a cosmetic is locked by its coin cost.
@@ -3090,17 +3088,15 @@ func equip_cosmetic(id: String):
 	if previous == id:
 		return
 	var price: int = 0 if owned_cosmetics.has(id) else item.price
-	if coins < price:
-		notify("Недостаточно личных монет")
+	if super_coins < price:
+		notify("Недостаточно супермонет")
 		return
-	coins -= price
-	total_spent += price
+	super_coins -= price
 	if price > 0:
 		owned_cosmetics[id] = true
 	equipped_cosmetics[item.group] = id
 	if not save_game() and (not VisualPreview.active() or not SAVE_FILE.is_empty()):
-		coins += price
-		total_spent -= price
+		super_coins += price
 		if price > 0:
 			owned_cosmetics.erase(id)
 		equipped_cosmetics[item.group] = previous
@@ -3250,7 +3246,7 @@ func tap(viewport_position: Vector2 = Vector2.INF):
 		critical_hits += 1
 		critical = true
 	credit_coins(earned)
-
+	super_coins += 1
 	taps += 1
 	daily_taps += 1
 	weekly_taps += 1
@@ -3868,7 +3864,7 @@ func save_game() -> bool:
 	var f = FileAccess.open(SAVE_TEMP,FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string(JSON.stringify({"city":city,"city_archive":city_archive,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"building_funds":building_funds,"selected_building":selected_building,"achievements":achievements,"boost_until":boost_until,"nickname":nickname,"avatar_id":avatar_id,"manager_level":manager_level,"passive_upgrade_level":passive_upgrade_level,"milestones":milestones,"volume":volume,"earned_rank":earned_rank,"announced_rank":announced_rank,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system()),"effects_enabled":effects_enabled,"owned_cosmetics":owned_cosmetics.keys(),"equipped_cosmetics":equipped_cosmetics}))
+	f.store_string(JSON.stringify({"city":city,"city_archive":city_archive,"coins":coins,"super_coins":super_coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"building_funds":building_funds,"selected_building":selected_building,"achievements":achievements,"boost_until":boost_until,"nickname":nickname,"avatar_id":avatar_id,"manager_level":manager_level,"passive_upgrade_level":passive_upgrade_level,"milestones":milestones,"volume":volume,"earned_rank":earned_rank,"announced_rank":announced_rank,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system()),"effects_enabled":effects_enabled,"owned_cosmetics":owned_cosmetics.keys(),"equipped_cosmetics":equipped_cosmetics}))
 	f.flush()
 	var write_error = f.get_error()
 	f.close()
@@ -3912,6 +3908,7 @@ func load_game():
 	city_archive = archive if archive is Dictionary else {}
 	load_cosmetics(d)
 	coins = maxi(0,int(d.get("coins",0)))
+	super_coins = maxi(0,int(d.get("super_coins",0)))
 	taps = int(d.get("taps",0))
 	contribution = int(d.get("contribution",0))
 	power = maxi(1,int(d.get("power",1)))

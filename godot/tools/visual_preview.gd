@@ -116,6 +116,7 @@ func snapshot(_args: Array) -> void:
 		"questFilter": game.quest_filter,
 		"taps": game.taps,
 		"coins": game.coins,
+		"superCoins": game.super_coins,
 		"capacity": game.capacity,
 		"chatButton": shortcuts.get("Чат города",[{}])[0],
 		"chatInput": bounds(game.body.find_child("ChatInput",true,false)),
