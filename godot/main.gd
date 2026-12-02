@@ -1567,21 +1567,59 @@ func refill_energy():
 
 func upgrades_page():
 	body.add_child(label("Улучшения",34,Color("#edf7ff")))
-	var cards = [
-		["Монеты за нажатие","energy","Сила нажатия: +%s • Следующий уровень: %s монет" % [format_number(power),format_number(power*100)],buy.bind("power")],
-		["Энергия","boost","Запас: %s • Восстановление: +%s/с" % [format_number(capacity),format_number(regen)],energy_page],
-		["Критический удар","shield","Шанс двойной награды: %d%%" % (critical_level*2),critical_page],
-		["Менеджеры","person","Нанято: %d • Пассивный доход: +%s/ч" % [managers,format_number(passive_income()*3600)],manager_page],
-		["Бусты","boost","Двойной доход за нажатие на 60 секунд",boost_page],
-	]
-	for entry in cards:
-		var shell := PanelContainer.new()
-		shell.add_theme_stylebox_override("panel",NavigationArt.panel())
-		body.add_child(shell)
-		var stack := VBoxContainer.new()
-		shell.add_child(stack)
-		stack.add_child(game_button(entry[0],entry[1],entry[3],64,24))
-		stack.add_child(label(entry[2],19,Color("#b7cde4")))
+	var sections := HBoxContainer.new()
+	sections.add_theme_constant_override("separation",8)
+	body.add_child(sections)
+	for entry in [["Основные",show_screen.bind(7)],["Строительство",building_page],["Менеджеры",manager_page],["Бусты",boost_page]]:
+		var tab := button(entry[0],entry[1],54,17 if entry[0] == "Строительство" else 20)
+		tab.clip_text = true
+		var active: bool = entry[0] == "Основные"
+		tab.add_theme_stylebox_override("normal",NavigationArt.selection() if active else NavigationArt.panel())
+		tab.add_theme_color_override("font_color",Color("#7ef0ff") if active else Color("#edf7ff"))
+		sections.add_child(tab)
+
+	add_upgrade_card("Монеты за нажатие","tap","Базовая награда: +%s • Следующий уровень: +1" % format_number(power),power,"power")
+	add_upgrade_card("Максимум энергии","energy","Запас: %s • Следующий уровень: +50" % format_number(capacity),1+floori((capacity-400)/50.0),"energy")
+	add_upgrade_card("Восстановление энергии","boost","Сейчас: +%s/с • Следующий уровень: +1/с" % format_number(regen),maxi(1,regen-2),"regen")
+	add_upgrade_card("Критический удар","income","Шанс двойной награды: %d%%" % (critical_level*2),critical_level,"critical")
+
+func add_upgrade_card(title: String, icon_name: String, detail: String, level: int, kind: String):
+	var shell := PanelContainer.new()
+	shell.custom_minimum_size.y = 132
+	shell.add_theme_stylebox_override("panel",NavigationArt.panel())
+	body.add_child(shell)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation",12)
+	shell.add_child(row)
+	var icon := texture_view(REDESIGN_ASSETS+"icons/%s.svg" % icon_name,Vector2(60,60))
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(icon)
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(info)
+	var heading := label(title,24)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	info.add_child(heading)
+	var description := label(detail,18,Color("#b7cde4"))
+	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	info.add_child(description)
+	var level_caption := label("Ур. %d / 15" % level if kind == "critical" else "Ур. %d" % level,18,Color("#7ef0ff"))
+	level_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	info.add_child(level_caption)
+
+	var action := VBoxContainer.new()
+	action.custom_minimum_size.x = 142
+	action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(action)
+	var maxed := kind == "critical" and level >= 15
+	action.add_child(label("Максимум" if maxed else format_number(upgrade_cost(kind))+" монет",19,GOLD))
+	var purchase := button("Улучшить",buy.bind(kind,true),50,19)
+	purchase.name = "Upgrade_"+kind
+	purchase.disabled = maxed
+	purchase.add_theme_stylebox_override("normal",NavigationArt.selection())
+	purchase.add_theme_color_override("font_color",Color("#eafaff"))
+	action.add_child(purchase)
 
 func upgrade_back():
 	show_screen(7 if current == 7 else 3)
@@ -3096,24 +3134,23 @@ func advance():
 		stage += 1
 		notify("Новый этап города: "+STAGES[stage-1])
 
-func buy(kind: String):
-	check_day()
-	if kind not in ["power","energy","regen","critical","manager"]:
-		return
-	var cost = 0
+func upgrade_cost(kind: String) -> int:
 	match kind:
-		"power": cost = power*100
-		"energy": cost = capacity
-		"regen": cost = regen*500
-		"critical":
-			if critical_level >= 15:
-				return
-			cost = (critical_level+1)*2000
-		"manager":
-			if player_level() < 10:
-				notify("Менеджеры открываются на 10 уровне")
-				return
-			cost = 0 if managers == 0 else managers*managers*10000
+		"power": return power*100
+		"energy": return capacity
+		"regen": return regen*500
+		"critical": return (critical_level+1)*2000
+		"manager": return managers*managers*10000
+	return -1
+
+func buy(kind: String, from_upgrades: bool = false):
+	check_day()
+	var cost := upgrade_cost(kind)
+	if cost < 0 or (kind == "critical" and critical_level >= 15):
+		return
+	if kind == "manager" and player_level() < 10:
+		notify("Менеджеры открываются на 10 уровне")
+		return
 	if coins < cost:
 		notify("Нужно %d монет" % cost)
 		return
@@ -3127,7 +3164,7 @@ func buy(kind: String):
 		"critical": critical_level += 1
 		"manager": managers += 1
 	save_game()
-	if kind == "power" and current == 7:
+	if from_upgrades or (kind == "power" and current == 7):
 		show_screen(7)
 	elif kind == "manager":
 		manager_page()
