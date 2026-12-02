@@ -113,6 +113,10 @@ var daily_reward_day = ""
 var notice_until = 0
 var refresh_clock = 0.0
 var manager_level = 1
+var passive_upgrade_level := 0
+var upgrade_stats: Array[Label] = []
+var upgrade_bold := SystemFont.new()
+const UPGRADE_LIMITS = {"income":20,"power":50,"energy":30,"regen":30,"critical":15}
 var old_nickname = ""
 var renamed_at = 0
 var weekly_taps = 0
@@ -925,6 +929,7 @@ func card(t: String, detail: String) -> VBoxContainer:
 	return v
 
 func clear():
+	upgrade_stats.clear()
 	page_back_action = Callable()
 	active_tap_touches.clear()
 	settings_content = null
@@ -1511,6 +1516,7 @@ func boost_page():
 	body.add_child(boost_label)
 	boost_buy_button = game_button("Активировать ×2 • 500 монет","boost",activate_boost,74,21,true)
 	body.add_child(boost_buy_button)
+	body.add_child(game_button("Критический удар","shield",critical_page,64,21))
 	refresh()
 	body.add_child(button("Назад",upgrade_back))
 
@@ -1566,59 +1572,173 @@ func refill_energy():
 	energy_page()
 
 func upgrades_page():
-	body.add_child(label("Улучшения",34,Color("#edf7ff")))
+	set_header_visible(false)
+	body.add_theme_constant_override("separation",13)
+	upgrade_bold.font_names = PackedStringArray(["Segoe UI","Roboto","Noto Sans","DejaVu Sans"])
+	upgrade_bold.font_weight = 700
+	add_upgrades_header()
+	var title := upgrade_heading("Улучшения",43)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.add_child(title)
+	body.add_child(label("Прокачивайте параметры и увеличивайте доход",23,Color("#dce8f4")))
+
 	var sections := HBoxContainer.new()
-	sections.add_theme_constant_override("separation",8)
+	sections.add_theme_constant_override("separation",7)
 	body.add_child(sections)
 	for entry in [["Основные",show_screen.bind(7)],["Строительство",building_page],["Менеджеры",manager_page],["Бусты",boost_page]]:
-		var tab := button(entry[0],entry[1],54,17 if entry[0] == "Строительство" else 20)
+		var tab := button(entry[0],entry[1],54,18 if entry[0] == "Строительство" else 21)
 		tab.clip_text = true
+		tab.add_theme_font_override("font",upgrade_bold)
 		var active: bool = entry[0] == "Основные"
-		tab.add_theme_stylebox_override("normal",NavigationArt.selection() if active else NavigationArt.panel())
-		tab.add_theme_color_override("font_color",Color("#7ef0ff") if active else Color("#edf7ff"))
+		tab.add_theme_stylebox_override("normal",upgrade_cyan_button() if active else NavigationArt.panel())
+		tab.add_theme_color_override("font_color",Color("#042338") if active else Color("#edf7ff"))
 		sections.add_child(tab)
 
-	add_upgrade_card("Монеты за нажатие","tap","Базовая награда: +%s • Следующий уровень: +1" % format_number(power),power,"power")
-	add_upgrade_card("Максимум энергии","energy","Запас: %s • Следующий уровень: +50" % format_number(capacity),1+floori((capacity-400)/50.0),"energy")
-	add_upgrade_card("Восстановление энергии","boost","Сейчас: +%s/с • Следующий уровень: +1/с" % format_number(regen),maxi(1,regen-2),"regen")
-	add_upgrade_card("Критический удар","income","Шанс двойной награды: %d%%" % (critical_level*2),critical_level,"critical")
+	add_upgrade_card("Доход в час","coin-growth","Пассивный доход монет","income")
+	add_upgrade_card("Монеты за нажатие","tap","Базовая награда за нажатие","power")
+	add_upgrade_card("Максимум энергии","energy","Максимальный запас энергии","energy")
+	add_upgrade_card("Скорость восстановления","boost","Сколько энергии восстанавливается за секунду","regen")
 
-func add_upgrade_card(title: String, icon_name: String, detail: String, level: int, kind: String):
+func add_upgrades_header():
+	var brand := HBoxContainer.new()
+	brand.alignment = BoxContainer.ALIGNMENT_CENTER
+	body.add_child(brand)
+	var mark := texture_view(REDESIGN_ASSETS+"icons/build.svg",Vector2(63,66))
+	mark.modulate = Color("#4ae9ff")
+	brand.add_child(mark)
+	var wordmark := VBoxContainer.new()
+	wordmark.add_theme_constant_override("separation",0)
+	brand.add_child(wordmark)
+	var brand_title := upgrade_heading("Возрождение ЧР",33)
+	brand_title.autowrap_mode = TextServer.AUTOWRAP_OFF
+	wordmark.add_child(brand_title)
+	var brand_caption := label("Восстановим города вместе!",20,Color("#d4e4ee"))
+	brand_caption.autowrap_mode = TextServer.AUTOWRAP_OFF
+	wordmark.add_child(brand_caption)
+
+	var person_row := HBoxContainer.new()
+	person_row.add_theme_constant_override("separation",12)
+	body.add_child(person_row)
+	var avatar := cosmetic_portrait(64)
+	person_row.add_child(avatar)
+	var person := VBoxContainer.new()
+	person.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	person_row.add_child(person)
+	person.add_child(upgrade_heading(nickname if not nickname.is_empty() else "Игрок",24))
+	var city_caption := label(city,19,Color("#d4e4ee"))
+	city_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	person.add_child(city_caption)
+	var invite := button("Пригласить друзей",copy_game_invite,48,19)
+	invite.add_theme_stylebox_override("normal",NavigationArt.panel())
+	invite.add_theme_color_override("font_color",Color("#edf7ff"))
+	invite.size_flags_horizontal = Control.SIZE_SHRINK_END
+	invite.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	person_row.add_child(invite)
+
+	var stats := HBoxContainer.new()
+	stats.add_theme_constant_override("separation",10)
+	body.add_child(stats)
+	for entry in [["Энергия","energy"],["Баланс","coin"],["Доход в час","upgrades"]]:
+		var tile := PanelContainer.new()
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tile.add_theme_stylebox_override("panel",NavigationArt.panel())
+		stats.add_child(tile)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation",7)
+		tile.add_child(row)
+		row.add_child(texture_view(REDESIGN_ASSETS+"icons/%s.svg" % entry[1],Vector2(44,48)))
+		var info := VBoxContainer.new()
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(info)
+		var caption := label(entry[0],17,Color("#d4e4ee"))
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		info.add_child(caption)
+		var value := upgrade_heading("",23)
+		value.autowrap_mode = TextServer.AUTOWRAP_OFF
+		value.clip_text = true
+		info.add_child(value)
+		upgrade_stats.append(value)
+
+func upgrade_heading(text: String, font_size: int) -> Label:
+	var heading := label(text,font_size,Color("#f6fbff"))
+	heading.add_theme_font_override("font",upgrade_bold)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	return heading
+
+func upgrade_cyan_button() -> StyleBoxFlat:
+	var surface := StyleBoxFlat.new()
+	surface.bg_color = Color("#22d5ef")
+	surface.border_color = Color("#77f4ff")
+	surface.set_border_width_all(1)
+	surface.set_corner_radius_all(26)
+	return surface
+
+func upgrade_level(kind: String) -> int:
+	match kind:
+		"income": return passive_upgrade_level
+		"power": return power
+		"energy": return 1+floori((capacity-400)/50.0)
+		"regen": return maxi(1,regen-2)
+		"critical": return critical_level
+	return 0
+
+func add_upgrade_card(title: String, icon_name: String, detail: String, kind: String):
 	var shell := PanelContainer.new()
-	shell.custom_minimum_size.y = 132
+	shell.custom_minimum_size.y = 140
 	shell.add_theme_stylebox_override("panel",NavigationArt.panel())
 	body.add_child(shell)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation",12)
 	shell.add_child(row)
-	var icon := texture_view(REDESIGN_ASSETS+"icons/%s.svg" % icon_name,Vector2(60,60))
+	var icon := texture_view(REDESIGN_ASSETS+"icons/%s.svg" % icon_name,Vector2(100,91))
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(icon)
+	var divider := ColorRect.new()
+	divider.color = Color("#587080")
+	divider.custom_minimum_size = Vector2(1,92)
+	divider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(divider)
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(info)
-	var heading := label(title,24)
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	info.add_child(heading)
-	var description := label(detail,18,Color("#b7cde4"))
+	info.add_child(upgrade_heading(title,24))
+	var description := label(detail,18,Color("#dbe7f3"))
 	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	info.add_child(description)
-	var level_caption := label("Ур. %d / 15" % level if kind == "critical" else "Ур. %d" % level,18,Color("#7ef0ff"))
+	var level := upgrade_level(kind)
+	var limit: int = UPGRADE_LIMITS[kind]
+	var level_caption := label("Ур. %d / %d" % [level,limit],18,Color("#edf7ff"))
 	level_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	info.add_child(level_caption)
+	var progress := ProgressBar.new()
+	progress.max_value = limit
+	progress.value = level
+	progress.custom_minimum_size.y = 12
+	progress.show_percentage = false
+	progress.add_theme_stylebox_override("fill",style(Color("#20d5ef"),7,0))
+	progress.add_theme_stylebox_override("background",style(Color("#394652"),7,0))
+	info.add_child(progress)
 
 	var action := VBoxContainer.new()
-	action.custom_minimum_size.x = 142
+	action.custom_minimum_size.x = 166
 	action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(action)
-	var maxed := kind == "critical" and level >= 15
-	action.add_child(label("Максимум" if maxed else format_number(upgrade_cost(kind))+" монет",19,GOLD))
-	var purchase := button("Улучшить",buy.bind(kind,true),50,19)
+	var maxed := level >= limit
+	var price_row := HBoxContainer.new()
+	price_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	action.add_child(price_row)
+	if not maxed:
+		price_row.add_child(texture_view(REDESIGN_ASSETS+"icons/coin.svg",Vector2(29,29)))
+	var price := upgrade_heading("Максимум" if maxed else format_number(upgrade_cost(kind)),23)
+	price.autowrap_mode = TextServer.AUTOWRAP_OFF
+	price_row.add_child(price)
+	var purchase := button("Улучшить",buy.bind(kind,true),50,21)
 	purchase.name = "Upgrade_"+kind
 	purchase.disabled = maxed
-	purchase.add_theme_stylebox_override("normal",NavigationArt.selection())
-	purchase.add_theme_color_override("font_color",Color("#eafaff"))
+	purchase.add_theme_font_override("font",upgrade_bold)
+	purchase.add_theme_stylebox_override("normal",upgrade_cyan_button())
+	purchase.add_theme_color_override("font_color",Color("#042338"))
 	action.add_child(purchase)
 
 func upgrade_back():
@@ -1649,7 +1769,7 @@ func make_click() -> AudioStreamWAV:
 	return stream
 
 func passive_income() -> int:
-	return managers*5*manager_level+building_income
+	return managers*5*manager_level+building_income+passive_upgrade_level
 
 func stage_goal() -> int:
 	return stage*stage*2500
@@ -3136,6 +3256,7 @@ func advance():
 
 func upgrade_cost(kind: String) -> int:
 	match kind:
+		"income": return 1500*(passive_upgrade_level+1)*(passive_upgrade_level+1)
 		"power": return power*100
 		"energy": return capacity
 		"regen": return regen*500
@@ -3146,7 +3267,7 @@ func upgrade_cost(kind: String) -> int:
 func buy(kind: String, from_upgrades: bool = false):
 	check_day()
 	var cost := upgrade_cost(kind)
-	if cost < 0 or (kind == "critical" and critical_level >= 15):
+	if cost < 0 or (UPGRADE_LIMITS.has(kind) and upgrade_level(kind) >= UPGRADE_LIMITS[kind]):
 		return
 	if kind == "manager" and player_level() < 10:
 		notify("Менеджеры открываются на 10 уровне")
@@ -3158,6 +3279,7 @@ func buy(kind: String, from_upgrades: bool = false):
 	daily_spent += cost
 	total_spent += cost
 	match kind:
+		"income": passive_upgrade_level += 1
 		"power": power += 1
 		"energy": capacity += 50
 		"regen": regen += 1
@@ -3370,6 +3492,10 @@ func notify(t: String):
 	notice_until = Time.get_ticks_msec()+3000
 
 func refresh():
+	if upgrade_stats.size() == 3:
+		upgrade_stats[0].text = "%s / %s" % [format_number(int(energy)),format_number(capacity)]
+		upgrade_stats[1].text = format_number(coins)
+		upgrade_stats[2].text = "+"+format_number(passive_income()*3600)
 	if not is_instance_valid(hud):
 		return
 	if is_instance_valid(chat_shortcut):
@@ -3718,7 +3844,7 @@ func save_game() -> bool:
 	var f = FileAccess.open(SAVE_TEMP,FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string(JSON.stringify({"city":city,"city_archive":city_archive,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"building_funds":building_funds,"selected_building":selected_building,"achievements":achievements,"boost_until":boost_until,"nickname":nickname,"avatar_id":avatar_id,"manager_level":manager_level,"milestones":milestones,"volume":volume,"earned_rank":earned_rank,"announced_rank":announced_rank,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system()),"effects_enabled":effects_enabled,"owned_cosmetics":owned_cosmetics.keys(),"equipped_cosmetics":equipped_cosmetics}))
+	f.store_string(JSON.stringify({"city":city,"city_archive":city_archive,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"building_funds":building_funds,"selected_building":selected_building,"achievements":achievements,"boost_until":boost_until,"nickname":nickname,"avatar_id":avatar_id,"manager_level":manager_level,"passive_upgrade_level":passive_upgrade_level,"milestones":milestones,"volume":volume,"earned_rank":earned_rank,"announced_rank":announced_rank,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system()),"effects_enabled":effects_enabled,"owned_cosmetics":owned_cosmetics.keys(),"equipped_cosmetics":equipped_cosmetics}))
 	f.flush()
 	var write_error = f.get_error()
 	f.close()
@@ -3800,6 +3926,7 @@ func load_game():
 	var saved_avatar = str(d.get("avatar_id",""))
 	avatar_id = saved_avatar if Characters.valid(saved_avatar) else ""
 	manager_level = maxi(1,int(d.get("manager_level",1)))
+	passive_upgrade_level = clampi(int(d.get("passive_upgrade_level",0)),0,UPGRADE_LIMITS.income)
 	old_nickname = str(d.get("old_nickname",""))
 	renamed_at = int(d.get("renamed_at",0))
 	weekly_taps = int(d.get("weekly_taps",0))
