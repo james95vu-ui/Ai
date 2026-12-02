@@ -1370,6 +1370,7 @@ func update_navigation_bounds():
 	var content_scale := minf(viewport_size.x / 941.0, viewport_size.y / 1672.0)
 	var bar_size := Vector2(872.0 * content_scale, 135 * nav_layout_scale)
 	var bar_top := viewport_size.y - 18.0 - bar_size.y
+	nav_shell.add_theme_stylebox_override("panel",NavigationArt.panel(current == 3))
 	nav_shell.position = Vector2((viewport_size.x - bar_size.x) * 0.5, bar_top)
 	nav_shell.size = bar_size
 	nav_space.custom_minimum_size.y = viewport_size.y - bar_top + 8.0
@@ -1419,7 +1420,11 @@ func set_navigation_selected(tab: Button, selected: bool):
 	visual.offset_top = -half_size.y
 	visual.offset_bottom = half_size.y
 	visual.pivot_offset = half_size
-	var tint := Color("#4ae9ff") if selected else Color("#dbe7f6")
+	var tap_selected := selected and current == 3
+	lens.add_theme_stylebox_override("panel",NavigationArt.selection(tap_selected))
+	var tint := Color("#e5e5ee")
+	if selected:
+		tint = Color("#ffcf64") if tap_selected else Color("#4ae9ff")
 	var icon := visual.get_node("TabIcon") as TextureRect
 	icon.offset_left = -25.0 * nav_layout_scale
 	icon.offset_right = 25.0 * nav_layout_scale
