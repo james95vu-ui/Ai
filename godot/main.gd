@@ -1369,8 +1369,10 @@ func show_screen(i: int):
 func update_navigation_bounds():
 	var viewport_size := get_viewport_rect().size
 	nav_layout_scale = minf(viewport_size.x / 941.0, viewport_size.y / 1672.0)
-	var content_scale := minf(viewport_size.x / 941.0, viewport_size.y / 1672.0)
-	var bar_size := Vector2(872.0 * content_scale, 135 * nav_layout_scale)
+	var bar_size := Vector2(872.0,135.0) * nav_layout_scale
+	if current == 3:
+		nav_layout_scale = viewport_size.x / 853.0
+		bar_size = Vector2(841.0,120.0) * nav_layout_scale
 	var bar_top := viewport_size.y - 18.0 - bar_size.y
 	nav_shell.add_theme_stylebox_override("panel",NavigationArt.panel(current == 3))
 	nav_shell.position = Vector2((viewport_size.x - bar_size.x) * 0.5, bar_top)
@@ -1435,7 +1437,7 @@ func set_navigation_selected(tab: Button, selected: bool):
 	icon.modulate = tint
 	var caption := visual.get_node("Caption") as Label
 	caption.offset_bottom = -12.0 * nav_layout_scale
-	caption.add_theme_font_size_override("font_size", roundi(23.0 * nav_layout_scale))
+	caption.add_theme_font_size_override("font_size", roundi((25.0 if current == 3 else 23.0) * nav_layout_scale))
 	caption.add_theme_color_override("font_color", tint)
 
 func scale_navigation_visual(visual: Control, target: Vector2, duration: float, transition: Tween.TransitionType):

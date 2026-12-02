@@ -26,6 +26,7 @@ var headline_font := SystemFont.new()
 var fields: Dictionary = {}
 var rank_meter: ProgressBar
 var rank_icon: TextureRect
+var balance_icon: TextureRect
 var shown_rank := -1
 var build_meter: ProgressBar
 var upgrade_button: Button
@@ -50,7 +51,7 @@ func configure(host: Control):
 	add_child(background)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var shade := ColorRect.new()
-	shade.color = Color("#100e19cb")
+	shade.color = Color("#11111eeb")
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -132,7 +133,7 @@ func update_header_portrait():
 
 func setup_tapper_header():
 	texture_at(NavigationArt.icon(8), Rect2(183,22,82,70))
-	text_at("Возрождение ЧР",Rect2(274,22,365,45),38,IVORY,HORIZONTAL_ALIGNMENT_LEFT)
+	text_at("Возрождение ЧР",Rect2(274,22,400,49),42,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
 	text_at("Восстановим города вместе!",Rect2(274,67,365,28),22,MUTED,HORIZONTAL_ALIGNMENT_LEFT)
 	texture_at(load(UI_ICONS+"text-chat.svg"),Rect2(701,35,39,39))
 	hit(Rect2(683,20,75,70),"Чат города",game.online_page.bind("chat"))
@@ -147,7 +148,7 @@ func setup_tapper_header():
 	header_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	avatar_panel.add_child(header_portrait)
 	header_portrait.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT,Control.PRESET_MODE_MINSIZE,3)
-	field("player",Rect2(144,117,322,42),30,IVORY,HORIZONTAL_ALIGNMENT_LEFT)
+	field("player",Rect2(144,117,322,42),32,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
 	field("city",Rect2(144,161,322,38),26,MUTED,HORIZONTAL_ALIGNMENT_LEFT)
 	hit(Rect2(24,111,450,98),"Профиль",game.open_profile.bind(3))
 	panel(Rect2(496,126,331,59))
@@ -166,25 +167,22 @@ func setup_tapper_header():
 		panel(rect)
 		reference_icon(entry[5],Rect2(rect.position+Vector2(12,17),Vector2(48,52)))
 		text_at(entry[1],Rect2(rect.position+Vector2(69,8),Vector2(rect.size.x-76,32)),21,MUTED,HORIZONTAL_ALIGNMENT_LEFT)
-		field(entry[2],Rect2(rect.position+Vector2(69,41),Vector2(rect.size.x-76,36)),27,IVORY,HORIZONTAL_ALIGNMENT_LEFT)
+		field(entry[2],Rect2(rect.position+Vector2(69,41),Vector2(rect.size.x-76,36)),29,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
 		hit(rect,entry[3],entry[4])
 
 	rank_icon = texture_at(null,Rect2(46,318,77,76))
-	field("rank",Rect2(134,314,430,39),28,IVORY,HORIZONTAL_ALIGNMENT_LEFT)
+	field("rank",Rect2(134,314,430,39),29,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
 	field("level",Rect2(566,314,244,39),23,MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
 	rank_meter = meter(Rect2(134,359,676,22))
 	hit(Rect2(36,310,789,86),"Звания",game.open_tapper_ranks)
 	field("notice",Rect2(132,393,681,31),21,GOLD)
 
 func setup_medallion():
-	reference_icon(7,Rect2(227,418,84,80))
-	field("coins",Rect2(316,419,344,79),73,IVORY,HORIZONTAL_ALIGNMENT_LEFT)
+	balance_icon = reference_icon(7,Rect2(227,413,90,90))
+	field("coins",Rect2(316,414,544,93),76,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
 	hit(Rect2(200,414,537,93),"Личный кошелёк",game.statistics_page.bind(true))
-	var tap_rect := Rect2(209,504,435,435)
-	var medallion := texture_at(MEDALLION,tap_rect)
-	var rim := ShaderMaterial.new()
-	rim.shader = preload("res://ui/tap_medallion_violet.gdshader")
-	medallion.material = rim
+	var tap_rect := Rect2(205,502,443,443)
+	texture_at(MEDALLION,tap_rect)
 	game.tap_btn = hit(tap_rect,"Заработать личные монеты",game.tap)
 	game.tap_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	var sparks = SPARKS.new()
@@ -204,8 +202,8 @@ func setup_medallion():
 func setup_construction():
 	panel(Rect2(25,1012,803,127))
 	texture_at(preload("res://assets/redesign/restoration_layers/stage_07.webp"),Rect2(47,1025,160,103))
-	text_at("Строительство:",Rect2(229,1022,400,34),29,IVORY,HORIZONTAL_ALIGNMENT_LEFT)
-	field("building",Rect2(229,1055,380,34),29,GOLD,HORIZONTAL_ALIGNMENT_LEFT)
+	text_at("Строительство:",Rect2(229,1020,400,38),31,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
+	field("building",Rect2(229,1056,380,37),30,GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
 	build_meter = meter(Rect2(229,1101,447,17))
 	field("build_progress",Rect2(689,1087,72,41),25)
 	field("contribute",Rect2(618,1033,135,45),21,GOLD)
@@ -292,15 +290,15 @@ func texture_at(texture: Texture2D, rect: Rect2) -> TextureRect:
 	place(image, rect)
 	return image
 
-func text_at(value: String, rect: Rect2, font_size: int, color: Color = IVORY, alignment: int = HORIZONTAL_ALIGNMENT_CENTER):
-	var caption := make_caption(rect, font_size, color, alignment)
+func text_at(value: String, rect: Rect2, font_size: int, color: Color = IVORY, alignment: int = HORIZONTAL_ALIGNMENT_CENTER, bold: bool = false):
+	var caption := make_caption(rect, font_size, color, alignment, bold)
 	var width := caption.get_theme_font("font").get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	if width > rect.size.x - 4:
 		caption.add_theme_font_size_override("font_size", maxi(1, floori(font_size * (rect.size.x - 4) / width)))
 	caption.text = value
 
-func field(key: String, rect: Rect2, font_size: int, color: Color = IVORY, alignment: int = HORIZONTAL_ALIGNMENT_CENTER):
-	var caption := make_caption(rect, font_size, color, alignment)
+func field(key: String, rect: Rect2, font_size: int, color: Color = IVORY, alignment: int = HORIZONTAL_ALIGNMENT_CENTER, bold: bool = false):
+	var caption := make_caption(rect, font_size, color, alignment, bold)
 	caption.set_meta("preferred_font_size", font_size)
 	if key in ["player", "coins", "taps", "income", "stage_name"]:
 		caption.add_theme_font_override("font", headline_font)
@@ -319,9 +317,9 @@ func fitted_field(key: String, value: String):
 	caption.add_theme_font_size_override("font_size", fitted_size)
 	caption.text = value
 
-func make_caption(rect: Rect2, font_size: int, color: Color, alignment: int) -> Label:
+func make_caption(rect: Rect2, font_size: int, color: Color, alignment: int, bold: bool = false) -> Label:
 	var caption: Label = game.label("", font_size, color)
-	caption.add_theme_font_override("font", screen_font)
+	caption.add_theme_font_override("font", headline_font if bold else screen_font)
 	caption.autowrap_mode = TextServer.AUTOWRAP_OFF
 	caption.clip_text = true
 	caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -380,6 +378,12 @@ func update_values():
 	fitted_field("city",game.city)
 	fitted_field("development",game.city)
 	fitted_field("coins",game.format_number(game.coins))
+	var balance: Label = fields.coins
+	var digits_width := balance.get_theme_font("font").get_string_size(
+		balance.text,HORIZONTAL_ALIGNMENT_LEFT,-1,balance.get_theme_font_size("font_size")
+	).x
+	balance_icon.position.x = (ART_SIZE.x - balance_icon.size.x - 12.0 - digits_width) * 0.5
+	balance.position.x = balance_icon.position.x + balance_icon.size.x + 12.0
 	fitted_field("income","+"+game.format_number(game.passive_income()*3600))
 	fitted_field("hourly","+"+game.format_number(game.passive_income()*3600)+" / час")
 	fitted_field("power","+"+game.format_number(game.tap_reward())+" за нажатие")
