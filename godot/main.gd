@@ -451,6 +451,8 @@ func _ready():
 		avatar_id = "m_22_25_1"
 		profile_avatar.texture = null
 		coins = 10000
+		earned_rank = PlayerRanks.index_for(coins)
+		announced_rank = earned_rank
 		game_unlocked = true
 		show_screen(3)
 		if VisualPreview.web():
@@ -1480,9 +1482,15 @@ func tap_page():
 	add_child(tap_reference)
 	tap_reference.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	tap_reference.configure(self)
-	var duplicate_hud: Control = tap_reference.get("header_layer")
-	if is_instance_valid(duplicate_hud):
-		duplicate_hud.hide()
+	set_header_visible(false)
+
+func copy_game_invite():
+	DisplayServer.clipboard_set("Возрождение ЧР — https://james95vu-ui.github.io/Ai/")
+	notify("Ссылка на игру скопирована")
+
+func open_tapper_ranks():
+	profile_return_tab = 3
+	ranks_page()
 
 func income_page():
 	clear()
@@ -2562,6 +2570,8 @@ func more_page():
 	grid.add_child(voice_entry)
 	grid.add_child(game_button("Мэр города","crown",online_page.bind("mayor"),126,22))
 	grid.add_child(game_button("Сервисы","more",services_page,126,22))
+	grid.add_child(game_button("События","calendar",events_page,126,22))
+	grid.add_child(game_button("Уведомления","calendar",notifications_page,126,22))
 	grid.add_child(game_button("Админ-панель","shield",online_page.bind("admin"),126,22))
 
 func open_profile(return_tab: int):
@@ -2723,7 +2733,10 @@ func ranks_page():
 	body.add_child(button("Назад",close_ranks_page))
 
 func close_ranks_page():
-	profile_page()
+	if current == 3:
+		show_screen(3)
+	else:
+		profile_page()
 
 func cosmetic_portrait(diameter: int, frame_id: String = "") -> Control:
 	var selected = equipped_cosmetics.frame if frame_id.is_empty() else frame_id

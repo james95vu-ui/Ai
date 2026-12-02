@@ -5,10 +5,9 @@ const MEDALLION = preload("res://assets/redesign/ui/urus-martan-medallion.webp")
 const NavigationArt = preload("res://ui/navigation_art.gd")
 const ICON_CELLS = [0, 1, 2, 3, 3, 4, 5, 6, 7, 19, 9, 8, 7, 1, 10, 11, 6, 7, 12, 16, 17, 13, 14, 3]
 const SPARKS = preload("res://ui/tap_sparks.gd")
-const CHAT = preload("res://online/panel.gd")
+const PlayerRanks = preload("res://ui/player_ranks.gd")
 const Characters = preload("res://ui/character_avatars.gd")
-const ART_SIZE = Vector2(941, 1672)
-const CHAT_ROWS = 4
+const ART_SIZE = Vector2(853, 1150)
 const IVORY = Color("#f5f4fa")
 const VIOLET = Color("#a178f5")
 const MUTED = Color("#bfc1cc")
@@ -21,29 +20,21 @@ var header_layer: Control
 var placing_header := false
 var header_portrait: TextureRect
 var header_avatar_id := "uninitialized"
-var mic_icon: TextureRect
-var muted_mic_art: Texture2D
-var unmuted_mic_art: Texture2D
 static var panel_appearances: Dictionary = {}
 var screen_font := SystemFont.new()
 var headline_font := SystemFont.new()
-var chat_lines: Array[RichTextLabel] = []
-var chat_row_icons: Array[TextureRect] = []
-var chat_row_dividers: Array[Panel] = []
 var fields: Dictionary = {}
-var stage_meter: ProgressBar
+var rank_meter: ProgressBar
+var rank_icon: TextureRect
+var shown_rank := -1
 var build_meter: ProgressBar
 var upgrade_button: Button
 var contribute_button: Button
 var voice_join: Button
 var voice_mic: Button
-var chat_open_button: Button
-var chat_input: LineEdit
-var chat_send: Button
-var chat_room := 0
-var chat_busy := false
-var chat_messages: Array = []
-var muted_authors: Array = []
+var centre_section: Control
+var bottom_section: Control
+var active_section: Control
 
 func configure(host: Control):
 	game = host
@@ -67,17 +58,20 @@ func configure(host: Control):
 	artwork = Control.new()
 	artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(artwork)
-	header_layer = Control.new()
-	header_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header_layer.size = Vector2(1024, 1536)
-	add_child(header_layer)
+	setup_tapper_header()
+	centre_section = Control.new()
+	centre_section.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	artwork.add_child(centre_section)
+	active_section = centre_section
+	setup_medallion()
+	bottom_section = Control.new()
+	bottom_section.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	artwork.add_child(bottom_section)
+	active_section = bottom_section
+	setup_construction()
+	active_section = null
 	resized.connect(resize_scene)
 	resize_scene()
-	setup_header()
-	setup_progress()
-	setup_actions()
-	setup_chat()
-	field("notice", Rect2(220, 617, 501, 40), 22, GOLD)
 	update_values()
 
 func setup_header():
@@ -125,9 +119,7 @@ func setup_header():
 	hit(Rect2(913, 52, 63, 80), "Уведомления", game.notifications_page)
 
 	texture_at(load(UI_ICONS+"voice.svg"), Rect2(156, 100, 34, 33))
-	mic_icon = texture_at(load(UI_ICONS+"voice.svg"), Rect2(203, 100, 31, 33))
-	muted_mic_art = load(UI_ICONS+"voice.svg")
-	unmuted_mic_art = load(UI_ICONS+"voice.svg")
+	texture_at(load(UI_ICONS+"voice.svg"), Rect2(203, 100, 31, 33))
 	voice_join = hit(Rect2(150, 98, 43, 38), "Войти в голосовой чат", toggle_voice)
 	voice_mic = hit(Rect2(198, 98, 42, 38), "Включить микрофон", game.voice_session.toggle_mic)
 	placing_header = false
@@ -138,47 +130,62 @@ func update_header_portrait():
 		header_avatar_id = avatar_id
 		header_portrait.texture = Characters.texture(avatar_id)
 
-func header_rect(rect: Rect2) -> Rect2:
-	return rect
-func setup_progress():
-	panel(Rect2(398, 158, 460, 110), reference_panel("stage"))
-	reference_icon(9, Rect2(436, 177, 95, 71))
-	field("stage", Rect2(531, 164, 270, 28), 25, GOLD)
-	field("stage_name", Rect2(531, 189, 270, 34), 33)
-	stage_meter = meter(Rect2(545, 230, 279, 25))
-	field("stage_progress", Rect2(545, 230, 279, 25), 21)
+func setup_tapper_header():
+	texture_at(NavigationArt.icon(8), Rect2(183,22,82,70))
+	text_at("Возрождение ЧР",Rect2(274,22,365,45),38,IVORY,HORIZONTAL_ALIGNMENT_LEFT)
+	text_at("Восстановим города вместе!",Rect2(274,67,365,28),22,MUTED,HORIZONTAL_ALIGNMENT_LEFT)
+	texture_at(load(UI_ICONS+"text-chat.svg"),Rect2(701,35,39,39))
+	hit(Rect2(683,20,75,70),"Чат города",game.online_page.bind("chat"))
+	text_at("⋮",Rect2(766,20,64,70),38)
+	hit(Rect2(766,20,64,70),"Ещё",game.show_screen.bind(6))
 
-	panel(Rect2(387, 278, 475, 93), reference_panel("building"))
-	field("building", Rect2(412, 286, 279, 32), 23, IVORY, HORIZONTAL_ALIGNMENT_LEFT)
-	build_meter = meter(Rect2(412, 328, 266, 25))
-	field("build_progress", Rect2(412, 328, 266, 25), 21)
-	panel(Rect2(702, 289, 1, 68), divider_style())
-	text_at("Сменить ›", Rect2(710, 286, 139, 34), 22, GOLD)
-	hit(Rect2(708, 282, 146, 41), "Выбрать другую стройку", game.show_building_picker)
-	contribute_button = hit(Rect2(708, 324, 146, 42), "Внести монеты", game.fund_selected_building)
-	field("contribute", Rect2(710, 325, 139, 34), 20)
+	var avatar_panel := panel(Rect2(28,114,92,92),circle_style())
+	avatar_panel.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	header_portrait = TextureRect.new()
+	header_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	header_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	avatar_panel.add_child(header_portrait)
+	header_portrait.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT,Control.PRESET_MODE_MINSIZE,3)
+	field("player",Rect2(144,117,322,42),30,IVORY,HORIZONTAL_ALIGNMENT_LEFT)
+	field("city",Rect2(144,161,322,38),26,MUTED,HORIZONTAL_ALIGNMENT_LEFT)
+	hit(Rect2(24,111,450,98),"Профиль",game.open_profile.bind(3))
+	panel(Rect2(496,126,331,59))
+	texture_at(load(UI_ICONS+"friends.svg"),Rect2(511,137,42,38))
+	text_at("Пригласить друзей",Rect2(563,127,207,57),23)
+	texture_at(load(UI_ICONS+"gift.svg"),Rect2(773,136,35,39)).modulate = GOLD
+	hit(Rect2(496,126,331,59),"Пригласить друзей",game.copy_game_invite)
 
-func setup_actions():
-	tile(Rect2(34, 686, 173, 119), 0, "Ежедневные задания", game.open_quests.bind(0))
-	tile(Rect2(34, 822, 173, 119), 1, "Достижения", game.open_quests.bind(2))
-	tile(Rect2(34, 956, 173, 119), 2, "События", game.events_page)
-	tile(Rect2(713, 822, 193, 119), 4, "Улучшения", game.critical_page)
-	tile(Rect2(713, 956, 193, 119), 5, "Менеджеры", game.manager_page)
+	var cards := [
+		[Rect2(24,216,253,86),"Энергия","energy","Запас энергии",game.energy_page,3],
+		[Rect2(291,216,270,86),"Доход в час","income","Доход в час",game.income_page,7],
+		[Rect2(575,216,254,86),"Развитие города","development","Развитие города",game.show_screen.bind(1),9],
+	]
+	for entry in cards:
+		var rect: Rect2 = entry[0]
+		panel(rect)
+		reference_icon(entry[5],Rect2(rect.position+Vector2(12,17),Vector2(48,52)))
+		text_at(entry[1],Rect2(rect.position+Vector2(69,8),Vector2(rect.size.x-76,32)),21,MUTED,HORIZONTAL_ALIGNMENT_LEFT)
+		field(entry[2],Rect2(rect.position+Vector2(69,41),Vector2(rect.size.x-76,36)),27,IVORY,HORIZONTAL_ALIGNMENT_LEFT)
+		hit(rect,entry[3],entry[4])
 
-	panel(Rect2(713, 686, 193, 119))
-	reference_icon(3, Rect2(739, 692, 46, 61))
-	text_at("Энергия", Rect2(779, 695, 114, 28), 23)
-	field("energy", Rect2(776, 728, 120, 25), 22)
-	panel(Rect2(736, 760, 145, 1), divider_style())
-	texture_at(NavigationArt.icon(23), Rect2(797, 769, 23, 23))
-	hit(Rect2(713, 686, 193, 119), "Запас энергии", game.energy_page)
+	rank_icon = texture_at(null,Rect2(46,318,77,76))
+	field("rank",Rect2(134,314,430,39),28,IVORY,HORIZONTAL_ALIGNMENT_LEFT)
+	field("level",Rect2(566,314,244,39),23,MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
+	rank_meter = meter(Rect2(134,359,676,22))
+	hit(Rect2(36,310,789,86),"Звания",game.open_tapper_ranks)
+	field("notice",Rect2(132,393,681,31),21,GOLD)
 
-	var tap_rect := Rect2(238, 671, 451, 426)
-	var medallion := texture_at(MEDALLION, tap_rect)
+func setup_medallion():
+	reference_icon(7,Rect2(227,418,84,80))
+	field("coins",Rect2(316,419,344,79),73,IVORY,HORIZONTAL_ALIGNMENT_LEFT)
+	hit(Rect2(200,414,537,93),"Личный кошелёк",game.statistics_page.bind(true))
+	var tap_rect := Rect2(209,504,435,435)
+	var medallion := texture_at(MEDALLION,tap_rect)
 	var rim := ShaderMaterial.new()
 	rim.shader = preload("res://ui/tap_medallion_violet.gdshader")
 	medallion.material = rim
-	game.tap_btn = hit(tap_rect, "Заработать личные монеты", game.tap)
+	game.tap_btn = hit(tap_rect,"Заработать личные монеты",game.tap)
 	game.tap_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	var sparks = SPARKS.new()
 	sparks.variant = game.equipped_cosmetics.tap
@@ -186,28 +193,46 @@ func setup_actions():
 	sparks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	game.tap_sparks = sparks
 
-	tile(Rect2(122, 1108, 172, 101), 23, "Энергия", game.energy_page, false)
-	field("energy_level", Rect2(150, 1180, 116, 25), 21)
-	panel(Rect2(300, 1108, 338, 101))
-	reference_icon(8, Rect2(318, 1123, 54, 67))
-	text_at("Улучшить нажатие", Rect2(393, 1118, 232, 34), 24, IVORY, HORIZONTAL_ALIGNMENT_LEFT)
-	field("power", Rect2(393, 1158, 110, 30), 23, IVORY, HORIZONTAL_ALIGNMENT_LEFT)
-	reference_icon(7, Rect2(516, 1152, 43, 34))
-	field("price", Rect2(557, 1153, 69, 37), 25)
-	upgrade_button = hit(Rect2(300, 1108, 338, 101), "Улучшить нажатие", game.buy.bind("power"))
-	tile(Rect2(643, 1108, 170, 101), 6, "Бусты", game.boost_page, false)
+	reference_icon(3,Rect2(104,947,42,53))
+	field("power",Rect2(151,946,251,53),29,IVORY,HORIZONTAL_ALIGNMENT_LEFT)
+	panel(Rect2(425,953,1,39),divider_style())
+	reference_icon(7,Rect2(507,947,43,51))
+	field("hourly",Rect2(558,946,262,53),29,IVORY,HORIZONTAL_ALIGNMENT_LEFT)
+	upgrade_button = hit(Rect2(95,942,307,61),"Улучшить нажатие",game.buy.bind("power"))
+	hit(Rect2(501,942,320,61),"Доход в час",game.income_page)
+
+func setup_construction():
+	panel(Rect2(25,1012,803,127))
+	texture_at(preload("res://assets/redesign/restoration_layers/stage_07.webp"),Rect2(47,1025,160,103))
+	text_at("Строительство:",Rect2(229,1022,400,34),29,IVORY,HORIZONTAL_ALIGNMENT_LEFT)
+	field("building",Rect2(229,1055,380,34),29,GOLD,HORIZONTAL_ALIGNMENT_LEFT)
+	build_meter = meter(Rect2(229,1101,447,17))
+	field("build_progress",Rect2(689,1087,72,41),25)
+	field("contribute",Rect2(618,1033,135,45),21,GOLD)
+	contribute_button = hit(Rect2(612,1027,153,56),"Внести монеты",game.fund_selected_building)
+	text_at("›",Rect2(759,1020,61,103),58)
+	hit(Rect2(765,1013,62,124),"Выбрать другую стройку",game.show_building_picker)
+	hit(Rect2(25,1012,584,127),"Строительство",game.show_building_picker)
 
 func resize_scene():
-	var factor := minf(size.x / ART_SIZE.x, size.y / ART_SIZE.y)
+	if size.x <= 0.0 or size.y <= 0.0:
+		return
+	var available := maxf(1.0,size.y - game.nav_space.custom_minimum_size.y)
+	var factor := minf(size.x / ART_SIZE.x, available / ART_SIZE.y)
 	artwork.scale = Vector2.ONE * factor
-	artwork.position = (size - ART_SIZE * factor) / 2.0
-	var header_factor := minf(size.x / 1024.0, size.y / 1536.0)
-	header_layer.scale = Vector2.ONE * header_factor
-	header_layer.position = (size - Vector2(1024.0, 1536.0) * header_factor) / 2.0
+	artwork.position.x = (size.x - ART_SIZE.x * factor) / 2.0
+	var extra := maxf(0.0,available / factor - ART_SIZE.y)
+	centre_section.position.y = extra * 0.53
+	bottom_section.position.y = extra
 
 func place(control: Control, rect: Rect2):
 	control.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	(header_layer if placing_header else artwork).add_child(control)
+	if placing_header:
+		header_layer.add_child(control)
+	elif is_instance_valid(active_section):
+		active_section.add_child(control)
+	else:
+		artwork.add_child(control)
 	control.position = rect.position
 	control.size = rect.size
 
@@ -273,15 +298,6 @@ func text_at(value: String, rect: Rect2, font_size: int, color: Color = IVORY, a
 	if width > rect.size.x - 4:
 		caption.add_theme_font_size_override("font_size", maxi(1, floori(font_size * (rect.size.x - 4) / width)))
 	caption.text = value
-
-func tile(rect: Rect2, icon: int, title: String, action: Callable, centered: bool = true):
-	panel(rect)
-	var icon_slot := Vector2(65, 58) if centered else Vector2(52, 43)
-	var icon_top := rect.position.y + (9 if centered else 7)
-	reference_icon(icon, Rect2(Vector2(rect.get_center().x - icon_slot.x * 0.5, icon_top), icon_slot))
-	var label_top := rect.position.y + (70 if centered else 51)
-	text_at("Задания" if title == "Ежедневные задания" else title, Rect2(rect.position.x + 5, label_top, rect.size.x - 10, 29), 25)
-	hit(rect, title, action)
 
 func field(key: String, rect: Rect2, font_size: int, color: Color = IVORY, alignment: int = HORIZONTAL_ALIGNMENT_CENTER):
 	var caption := make_caption(rect, font_size, color, alignment)
@@ -358,179 +374,29 @@ func toggle_voice():
 	else:
 		game.voice_session.join(game.city_server_id(game.city))
 
-func setup_chat():
-	panel(Rect2(48, 1235, 845, 214), reference_panel("chat"))
-	var input_outline := circle_style()
-	input_outline.bg_color = Color("#13141eee")
-	input_outline.set_corner_radius_all(31)
-	panel(Rect2(77, 1361, 702, 65), input_outline)
-	panel(Rect2(787, 1361, 83, 65), reference_panel("chat"))
-	reference_icon(19, Rect2(803, 1378, 48, 42))
-	for index in range(CHAT_ROWS):
-		var top := 1245.0 + index * 28.0
-		var icon := reference_icon(20, Rect2(88, top + 1, 31, 26))
-		icon.visible = index == 0
-		chat_row_icons.append(icon)
-		if index > 0:
-			var divider := panel(Rect2(88, top - 1, 765, 1), divider_style())
-			divider.modulate.a = 0.35
-			divider.hide()
-			chat_row_dividers.append(divider)
-		var line := RichTextLabel.new()
-		line.autowrap_mode = TextServer.AUTOWRAP_OFF
-		line.scroll_active = false
-		line.clip_contents = true
-		line.add_theme_font_override("normal_font", screen_font)
-		line.add_theme_font_override("bold_font", headline_font)
-		line.add_theme_font_size_override("normal_font_size", 23)
-		line.add_theme_font_size_override("bold_font_size", 23)
-		line.add_theme_color_override("default_color", IVORY)
-		place(line, Rect2(136, top + 1, 721, 27))
-		chat_lines.append(line)
-	chat_open_button = hit(Rect2(78, 1241, 784, 116), "Открыть текстовый чат", game.online_page.bind("chat"))
-	chat_open_button.disabled = not game.text_chat_enabled
-	chat_input = LineEdit.new()
-	chat_input.placeholder_text = "Написать сообщение…"
-	chat_input.max_length = 1000
-	chat_input.add_theme_font_override("font", screen_font)
-	chat_input.add_theme_font_size_override("font_size", 26)
-	chat_input.add_theme_color_override("font_color", IVORY)
-	chat_input.add_theme_color_override("font_placeholder_color", MUTED)
-	for state in ["normal", "read_only"]:
-		chat_input.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	var input_focus := StyleBoxFlat.new()
-	input_focus.draw_center = false
-	input_focus.border_color = GOLD
-	input_focus.set_border_width_all(1)
-	input_focus.set_corner_radius_all(20)
-	chat_input.add_theme_stylebox_override("focus", input_focus)
-	place(chat_input, Rect2(104, 1367, 651, 54))
-	chat_input.mouse_filter = Control.MOUSE_FILTER_STOP
-	chat_input.text_submitted.connect(func(_value): send_message())
-	chat_send = hit(Rect2(788, 1361, 83, 68), "Отправить сообщение", send_message)
-	if not game.text_chat_enabled:
-		set_chat_line(0,"Текстовый чат выключен в настройках")
-		chat_input.editable = false
-		chat_send.disabled = true
-		return
-	if VisualPreview.active() and not VisualPreview.web():
-		set_chat_line(0, "Чат недоступен в локальном предпросмотре")
-		chat_input.editable = false
-		chat_send.disabled = true
-		return
-	var f := FileAccess.open("user://chat_mutes.json", FileAccess.READ)
-	if f:
-		var stored = JSON.parse_string(f.get_as_text())
-		if stored is Array:
-			muted_authors = stored
-	var timer := Timer.new()
-	timer.wait_time = 8.0
-	timer.autostart = true
-	timer.timeout.connect(refresh_chat)
-	add_child(timer)
-	refresh_chat()
-
-func refresh_chat():
-	if chat_busy:
-		return
-	if VisualPreview.web():
-		if chat_messages.is_empty():
-			set_chat_line(0, "Пока нет сообщений")
-		return
-	chat_busy = true
-	var api: Node = game.online_client
-	if chat_room == 0:
-		var membership: Dictionary = await api.call_rpc("city_my_progress")
-		if membership.ok and membership.data is Array and not membership.data.is_empty():
-			var row: Dictionary = membership.data[0]
-			if str(row.get("city_name", "")) == game.city:
-				chat_room = int(CHAT.ROOM_IDS.get(str(row.get("city_id", "")), 0))
-	if chat_room == 0:
-		set_chat_line(0, "Откройте чат, чтобы подключить город")
-		chat_busy = false
-		return
-	var response: Dictionary = await api.call_rpc("game_chat_messages_v2", {"p_room_id": chat_room, "p_limit": 30})
-	chat_busy = false
-	if response.ok and response.data is Array:
-		chat_messages = response.data.filter(func(row): return row is Dictionary and str(row.get("author", "")) not in muted_authors)
-		render_messages()
-	elif chat_messages.is_empty():
-		set_chat_line(0, "Не удалось загрузить сообщения")
-
-func render_messages():
-	var shown := mini(CHAT_ROWS, chat_messages.size())
-	for index in range(CHAT_ROWS):
-		var has_message := index < shown
-		chat_row_icons[index].visible = index == 0 or has_message
-		if index > 0:
-			chat_row_dividers[index - 1].visible = has_message
-		if has_message:
-			var message: Dictionary = chat_messages[index]
-			set_chat_line(index, str(message.get("body", "")), str(message.get("author_name", "Игрок")))
-		else:
-			set_chat_line(index, "Пока нет сообщений" if index == 0 else "")
-
-func set_chat_line(index: int, message: String, author: String = ""):
-	var line := chat_lines[index]
-	line.clear()
-	if not author.is_empty():
-		line.push_color(GOLD)
-		line.push_bold()
-		line.add_text(author.replace("\n", " ") + ": ")
-		line.pop()
-		line.pop()
-	line.add_text(message.replace("\n", " "))
-
-
-func send_message():
-	var message := chat_input.text.strip_edges()
-	if message.is_empty() or chat_busy:
-		return
-	if VisualPreview.web():
-		chat_messages.push_front({"author_name": game.nickname, "body": message})
-		chat_input.clear()
-		render_messages()
-		return
-	if chat_room == 0:
-		game.online_page("chat")
-		return
-	chat_busy = true
-	chat_send.disabled = true
-	var result: Dictionary = await game.online_client.call_rpc("game_public_send_message", {"p_room_id": chat_room, "p_body": message})
-	chat_send.disabled = false
-	chat_busy = false
-	if result.ok:
-		if chat_input.text.strip_edges() == message:
-			chat_input.clear()
-		refresh_chat()
-	else:
-		game.notify(str(result.get("error", "Не удалось отправить сообщение")))
-
 func update_values():
 	update_header_portrait()
-	fitted_field("player", game.nickname if not game.nickname.is_empty() and not VisualPreview.active() else "Игрок")
-	fitted_field("city", game.city)
-	fields.level.text = "• Ур. %d" % game.player_level()
-	fitted_field("coins", game.format_number(game.coins))
-	fitted_field("taps", game.format_number(game.taps))
-	fitted_field("income", "+" + game.format_number(game.passive_income()) + " /с")
-	fields.stage.text = "Этап %d из 20" % game.stage
-	fitted_field("stage_name", game.STAGES[game.stage - 1])
-	stage_meter.value = game.stage_progress()
-	fields.stage_progress.text = "%d%%" % roundi(stage_meter.value)
-	fields.energy.text = "%s / %s" % [game.format_number(int(game.energy)), game.format_number(game.capacity)]
-	fields.power.text = "Ур. %d" % game.power
-	fields.price.text = game.format_number(game.power * 100)
+	fitted_field("player",game.nickname if not game.nickname.is_empty() and not VisualPreview.active() else "Игрок")
+	fitted_field("city",game.city)
+	fitted_field("development",game.city)
+	fitted_field("coins",game.format_number(game.coins))
+	fitted_field("income","+"+game.format_number(game.passive_income()*3600))
+	fitted_field("hourly","+"+game.format_number(game.passive_income()*3600)+" / час")
+	fitted_field("power","+"+game.format_number(game.tap_reward())+" за нажатие")
+	fitted_field("energy","%s / %s" % [game.format_number(int(game.energy)),game.format_number(game.capacity)])
+	var rank: int = game.earned_rank
+	if rank != shown_rank:
+		shown_rank = rank
+		rank_icon.texture = PlayerRanks.texture(rank)
+		fields.rank.add_theme_color_override("font_color",PlayerRanks.COLORS[rank])
+	fitted_field("rank",PlayerRanks.NAMES[rank]+" ›")
+	fitted_field("level","Этап города %d / 20" % game.stage)
+	var next := mini(rank+1,PlayerRanks.THRESHOLDS.size()-1)
+	rank_meter.max_value = PlayerRanks.THRESHOLDS[next]
+	rank_meter.value = rank_meter.max_value if next == rank else game.coins
 	upgrade_button.disabled = game.coins < game.power * 100
-	fields.energy_level.text = "Ур. %d" % (1 + floori(float(game.capacity - 400) / 50))
 	update_construction()
-	voice_join.tooltip_text = "Выйти из голосового чата" if game.voice_session.active() else "Войти в голосовой чат"
-	voice_join.disabled = not game.voice_chat_enabled or not game.voice_session.available()
-	voice_mic.disabled = not game.voice_chat_enabled or not game.voice_session.connected()
-	var mic_on: bool = game.voice_session.mic_enabled()
-	voice_mic.tooltip_text = "Выключить микрофон" if mic_on else "Включить микрофон"
-	mic_icon.texture = unmuted_mic_art if mic_on else muted_mic_art
-	fields.notice.text = game.toast.text if game.toast.visible else ""
+	fitted_field("notice",game.toast.text if game.toast.visible else "")
 
 func update_construction():
 	var key: String = game.selected_building
@@ -545,12 +411,7 @@ func update_construction():
 	fitted_field("building", game.building_name(key))
 	var completed: bool = game.building_level(key) >= 10
 	var payment: int = game.next_building_payment(key)
-	var funded: int = game.funded_building(key)
-	var cost: int = game.building_stage_cost(key)
-	build_meter.max_value = cost
-	build_meter.value = cost if completed else funded
-	fields.build_progress.text = "Завершено" if completed else "%s / %s" % [
-		game.format_number(funded), game.format_number(cost)]
-	fields.contribute.text = "Готово" if completed else (
-		"Внести %s" % game.format_number(payment) if payment > 0 else "Нет монет")
+	build_meter.value = game.building_completion(key)
+	fields.build_progress.text = "%d%%" % roundi(game.building_completion(key))
+	fitted_field("contribute","Готово" if completed else ("Внести %s" % game.format_number(payment) if payment > 0 else "Нет монет"))
 	contribute_button.disabled = payment <= 0 or completed
