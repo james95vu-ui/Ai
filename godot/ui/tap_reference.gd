@@ -8,7 +8,7 @@ const SPARKS = preload("res://ui/tap_sparks.gd")
 const PlayerRanks = preload("res://ui/player_ranks.gd")
 const Characters = preload("res://ui/character_avatars.gd")
 const ART_SIZE = Vector2(853, 1188)
-const TAP_RECT = Rect2(238,516,377,377)
+const TAP_RECT = Rect2(238,533,377,377)
 const IVORY = Color("#f5f4fa")
 const VIOLET = Color("#a178f5")
 const MUTED = Color("#bfc1cc")
@@ -35,7 +35,6 @@ var tilt_direction := Vector2.ZERO
 var shown_rank := -1
 var build_meter: ProgressBar
 var task_meter: ProgressBar
-var series_panel: Panel
 var upgrade_button: Button
 var contribute_button: Button
 var voice_join: Button
@@ -147,10 +146,10 @@ func setup_tapper_header():
 	text_at("Восстановим города вместе!",Rect2(274,67,365,28),22,MUTED,HORIZONTAL_ALIGNMENT_LEFT)
 	texture_at(load(UI_ICONS+"text-chat.svg"),Rect2(671,35,39,39))
 	hit(Rect2(650,20,75,70),"Чат города",game.online_page.bind("chat"))
-	text_at("⋮",Rect2(725,20,56,70),38)
-	hit(Rect2(725,20,56,70),"Ещё",game.show_screen.bind(6))
-	text_at("×",Rect2(782,20,63,70),53)
-	hit(Rect2(782,20,63,70),"Выйти из игры",game.exit_game)
+	text_at("⋮",Rect2(766,20,56,70),38)
+	hit(Rect2(766,20,56,70),"Ещё",game.show_screen.bind(6))
+	text_at("×",Rect2(20,20,63,70),53)
+	hit(Rect2(20,20,63,70),"Выйти из игры",game.exit_game)
 
 	var avatar_panel := panel(Rect2(28,114,92,92),circle_style())
 	avatar_panel.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
@@ -196,7 +195,8 @@ func setup_medallion():
 	active_section = balance_section
 	balance_icon = reference_icon(7,Rect2(227,413,90,90))
 	field("coins",Rect2(316,414,544,93),76,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
-	hit(Rect2(200,414,537,93),"Личный кошелёк",game.statistics_page.bind(true))
+	hit(Rect2(200,414,537,78),"Личный кошелёк",game.statistics_page.bind(true))
+	field("super_coins",Rect2(174,493,505,34),25,VIOLET,HORIZONTAL_ALIGNMENT_CENTER,true)
 	active_section = centre_section
 	var tap_rect := TAP_RECT
 	medallion = texture_at(MEDALLION,tap_rect)
@@ -211,8 +211,6 @@ func setup_medallion():
 	game.tap_btn.add_child(sparks)
 	sparks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	game.tap_sparks = sparks
-	series_panel = panel(Rect2(41,698,161,53))
-	field("tap_series",Rect2(45,701,153,46),23,GOLD,HORIZONTAL_ALIGNMENT_CENTER,true)
 
 	income_section = Control.new()
 	income_section.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -459,6 +457,7 @@ func update_values():
 	fitted_field("city",game.city)
 	fitted_field("development",game.city)
 	fitted_field("coins",game.format_number(game.coins))
+	fitted_field("super_coins","◆ %s супермонет" % game.format_number(game.super_coins))
 	var balance: Label = fields.coins
 	var digits_width := balance.get_theme_font("font").get_string_size(
 		balance.text,HORIZONTAL_ALIGNMENT_LEFT,-1,balance.get_theme_font_size("font_size")
@@ -479,10 +478,6 @@ func update_values():
 	var next := mini(rank+1,PlayerRanks.THRESHOLDS.size()-1)
 	rank_meter.max_value = PlayerRanks.THRESHOLDS[next]
 	rank_meter.value = rank_meter.max_value if next == rank else game.coins
-	var live_series: bool = game.combo >= 2 and Time.get_ticks_msec() - game.last_tap_ms < 700
-	series_panel.visible = live_series
-	fields.tap_series.visible = live_series
-	fitted_field("tap_series","Серия: %d" % game.combo)
 	task_meter.value = mini(game.daily_taps,game.FEATURED_TASK_GOAL)
 	if game.FEATURED_TASK_ID in game.claimed:
 		fitted_field("task_status","Получено ✓")
@@ -509,5 +504,5 @@ func update_construction():
 	var payment: int = game.next_building_payment(key)
 	build_meter.value = game.building_completion(key)
 	fields.build_progress.text = "%d%%" % roundi(game.building_completion(key))
-	fitted_field("contribute","Готово" if completed else ("Внести %s" % game.format_number(payment) if payment > 0 else "Нет монет"))
+	fitted_field("contribute","Готово" if completed else ("◆ Внести %s" % game.format_number(payment) if payment > 0 else "Нет супермонет"))
 	contribute_button.disabled = payment <= 0 or completed

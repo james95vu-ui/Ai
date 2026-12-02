@@ -137,19 +137,19 @@ async function checkCosmetics(page, result, prefix) {
   await click(page, (await snapshot(page)).storeButtons.Cosmetic_ruby, 'Купить рубиновую рамку');
   await waitFor(page, state => state.cosmetics.frame === 'ruby');
   const bought = await snapshot(page);
-  assert.equal(bought.coins, before.coins - 2500);
+  assert.equal(bought.superCoins, before.superCoins - 2500);
   assert.deepEqual(bought.economy, before.economy, 'Frame changed gameplay or quest progress');
   await click(page, bought.storeButtons.Cosmetic_emerald, 'Применить бесплатную рамку');
   await waitFor(page, state => state.cosmetics.frame === 'emerald');
   await click(page, (await snapshot(page)).storeButtons.Cosmetic_ruby, 'Снова применить купленную рамку');
   await waitFor(page, state => state.cosmetics.frame === 'ruby');
-  assert.equal((await snapshot(page)).coins, bought.coins, 'Equipping a purchase charged twice');
+  assert.equal((await snapshot(page)).superCoins, bought.superCoins, 'Equipping a purchase charged twice');
   await click(page, (await snapshot(page)).storeButtons.CosmeticGroup_tap, 'Эффекты');
   await waitFor(page, state => state.storeButtons.Cosmetic_comet?.width > 0);
   await click(page, (await snapshot(page)).storeButtons.Cosmetic_comet, 'Купить эффект');
   await waitFor(page, state => state.cosmetics.tap === 'comet');
   const effect = await snapshot(page);
-  assert.equal(effect.coins, bought.coins - 4000);
+  assert.equal(effect.superCoins, bought.superCoins - 4000);
   assert.deepEqual(effect.economy, before.economy, 'Effect changed gameplay or quest progress');
   await click(page, effect.storeButtons.CosmeticGroup_name, 'Имя');
   await waitFor(page, state => state.storeButtons.Cosmetic_gold_name?.width > 0);
@@ -179,14 +179,14 @@ async function checkChatStyles(page, result, prefix) {
   await click(page, before.storeButtons.Cosmetic_chat_gold, 'Купить «Золотую нить»');
   await waitFor(page, state => state.cosmetics.chat === 'chat_gold');
   const purchased = await snapshot(page);
-  assert.equal(purchased.coins, before.coins - 2500);
+  assert.equal(purchased.superCoins, before.superCoins - 2500);
   assert.deepEqual(purchased.economy, before.economy, 'Chat style changed gameplay or quest progress');
   assert.ok(purchased.storeButtons.Cosmetic_chat_fire.disabled, 'Unaffordable chat style enabled');
   await click(page, purchased.storeButtons.Cosmetic_chat_plain, 'Применить «Изумруд»');
   await waitFor(page, state => state.cosmetics.chat === 'chat_plain');
   await click(page, (await snapshot(page)).storeButtons.Cosmetic_chat_gold, 'Применить «Золотую нить»');
   await waitFor(page, state => state.cosmetics.chat === 'chat_gold');
-  assert.equal((await snapshot(page)).coins, purchased.coins, 'Re-equipping a chat style charged twice');
+  assert.equal((await snapshot(page)).superCoins, purchased.superCoins, 'Re-equipping a chat style charged twice');
   await click(page, (await snapshot(page)).storeButtons.CosmeticSubgroup_chat_bg, 'Фоны чата');
   await waitFor(page, state => state.storeButtons.Cosmetic_chat_bg_sunset?.width > 0);
   const backgroundBefore = await snapshot(page);
@@ -194,7 +194,7 @@ async function checkChatStyles(page, result, prefix) {
   await click(page, backgroundBefore.storeButtons.Cosmetic_chat_bg_sunset, 'Купить «Башни на закате»');
   await waitFor(page, state => state.cosmetics.chat_bg === 'chat_bg_sunset');
   const backgroundBought = await snapshot(page);
-  assert.equal(backgroundBought.coins, backgroundBefore.coins - 2500);
+  assert.equal(backgroundBought.superCoins, backgroundBefore.superCoins - 2500);
   assert.deepEqual(backgroundBought.economy, backgroundBefore.economy,
     'Chat background changed gameplay or quest progress');
   await click(page, backgroundBought.storeButtons.Cosmetic_chat_bg_plain, 'Вернуть бесплатный фон');
@@ -202,7 +202,7 @@ async function checkChatStyles(page, result, prefix) {
   await click(page, (await snapshot(page)).storeButtons.Cosmetic_chat_bg_sunset,
     'Повторно применить купленный фон');
   await waitFor(page, state => state.cosmetics.chat_bg === 'chat_bg_sunset');
-  assert.equal((await snapshot(page)).coins, backgroundBought.coins,
+  assert.equal((await snapshot(page)).superCoins, backgroundBought.superCoins,
     'Re-equipping a chat background charged twice');
   const backgroundShop = join(output, prefix + '-chat-background-shop.png');
   result.screens.push({ tab: 'chat backgrounds shop', path: backgroundShop,
@@ -358,6 +358,7 @@ async function check(browser, viewport) {
     await page.waitForFunction(taps => window.vozPreviewSnapshot().taps === taps + 1,
       before.taps, { timeout: 8000 });
     const afterTap = await snapshot(page);
+    assert.equal(afterTap.superCoins, before.superCoins + 1);
     assert.equal(afterTap.coins, before.coins + before.power * 2, 'Tap did not credit the boosted reward');
     assert.equal(afterTap.cityContribution, before.cityContribution, 'Tap changed the city contribution');
     assert.equal(afterTap.buildingPercent, before.buildingPercent, 'Tap funded construction automatically');
@@ -365,7 +366,7 @@ async function check(browser, viewport) {
     await waitFor(page, state => state.buildingPercent === 4);
     const afterPayment = await snapshot(page);
     assert.equal(afterPayment.taps, before.taps + 1, 'One touch must credit exactly one tap');
-    assert.equal(afterPayment.coins, afterTap.coins - 100, 'Payment did not debit the personal wallet');
+    assert.equal(afterPayment.superCoins, afterTap.superCoins - 100, 'Payment did not debit the personal wallet');
     assert.equal(afterPayment.cityContribution, afterTap.cityContribution + 100, 'City contribution did not record the payment');
     const constructionPath = join(output, prefix + '-construction.png');
     result.screens.push({ tab: 'construction', path: constructionPath, sampledColors: await capture(page, constructionPath) });
