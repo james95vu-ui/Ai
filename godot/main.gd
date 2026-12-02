@@ -860,7 +860,7 @@ func button_press_feedback(b: Button):
 	if is_instance_valid(navigation_visual):
 		var pressed_scale := Vector2(0.94, 0.94)
 		scale_navigation_visual(navigation_visual,pressed_scale,0.055,Tween.TRANS_QUAD)
-	else:
+	elif b != tap_btn:
 		var tween = create_tween()
 		tween.tween_property(b,"scale",Vector2(0.965,0.965),0.055).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	# The tap medallion has its own circular pulse in TapSparks.
@@ -3041,7 +3041,7 @@ func train_manager():
 	save_game()
 	manager_page()
 
-func tap():
+func tap(viewport_position: Vector2 = Vector2.INF):
 	if transfer_busy or not game_unlocked or paused_at > 0 or not is_instance_valid(tap_btn) or not tap_btn.is_inside_tree() or tap_btn.is_queued_for_deletion():
 		return
 	if energy < 1:
@@ -3069,21 +3069,16 @@ func tap():
 	daily_taps += 1
 	weekly_taps += 1
 	if effects_enabled:
-		pulse_tap_button()
+		if viewport_position == Vector2.INF:
+			viewport_position = get_viewport().get_mouse_position()
+			var hit_transform := tap_btn.get_global_transform_with_canvas()
+			if not Rect2(Vector2.ZERO,tap_btn.size).has_point(hit_transform.affine_inverse()*viewport_position):
+				viewport_position = hit_transform*(tap_btn.size*0.5)
+		tap_reference.show_tap_feedback(viewport_position,earned,critical)
 		if is_instance_valid(tap_sparks):
 			tap_sparks.burst(critical)
 
 	refresh()
-
-func pulse_tap_button():
-	if not is_instance_valid(tap_btn):
-		return
-	if not tap_btn.has_meta("reward_pulse") or not is_instance_valid(tap_btn.get_meta("reward_pulse")) or not tap_btn.get_meta("reward_pulse").is_running():
-		tap_btn.pivot_offset = tap_btn.size * 0.5
-		var pulse = tap_btn.create_tween()
-		tap_btn.set_meta("reward_pulse", pulse)
-		pulse.tween_property(tap_btn, "scale", Vector2(0.95, 0.95), 0.045)
-		pulse.tween_property(tap_btn, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func tap_reward() -> int:
 	var amount = power+int(power*combo/100.0)
@@ -3432,7 +3427,7 @@ func handle_tap_screen_touch(event: InputEventScreenTouch) -> bool:
 		active_tap_touches[touch_id] = true
 		if active_tap_touches.size() == 1:
 			button_press_feedback(tap_btn)
-		tap()
+		tap(event.position)
 	get_viewport().set_input_as_handled()
 	return true
 
