@@ -1660,6 +1660,9 @@ func add_upgrades_header():
 		upgrade_stats.append(value)
 
 func upgrade_heading(text: String, font_size: int) -> Label:
+	if upgrade_bold.font_names.is_empty():
+		upgrade_bold.font_names = PackedStringArray(["Segoe UI","Roboto","Noto Sans","DejaVu Sans"])
+		upgrade_bold.font_weight = 700
 	var heading := label(text,font_size,Color("#f6fbff"))
 	heading.add_theme_font_override("font",upgrade_bold)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -2332,53 +2335,65 @@ func open_quests(filter: int):
 	show_screen(2)
 
 func task_card(title: String, value: int, goal: int, reward: int, done: bool, action: Callable):
-	var shell = PanelContainer.new()
+	var shell := PanelContainer.new()
+	shell.custom_minimum_size.y = 96
 	shell.add_theme_stylebox_override("panel",NavigationArt.panel())
 	body.add_child(shell)
-	var row = HBoxContainer.new()
-	row.add_theme_constant_override("separation",10)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation",12)
 	shell.add_child(row)
-	var icon_name = "gift" if goal == 1 else ("trophy" if quest_filter == 2 else ("city" if title == "Строитель дня" else ("coin" if title.begins_with("Потратить") else "tasks")))
-	var task_icon = icon_view("res://ui/icons/%s.svg" % icon_name,Vector2(62,62))
+	var icon_name := "calendar" if goal == 1 else ("build" if title == "Строитель дня" else ("coin" if title.begins_with("Потратить") else "tasks"))
+	var task_icon := texture_view(REDESIGN_ASSETS+"icons/%s.svg" % icon_name,Vector2(62,62))
 	task_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(task_icon)
-	var v = VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(v)
-	var caption = label(title,23)
-	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	v.add_child(caption)
-	v.add_child(label("%s / %s" % [format_number(mini(value,goal)),format_number(goal)],17,GOLD))
-	var progress = ProgressBar.new()
-	progress.max_value = goal
-	progress.value = mini(value,goal)
-	progress.show_percentage = false
-	progress.custom_minimum_size.y = 20
-	progress.add_theme_stylebox_override("background",style(Color("#051c15"),8,1))
-	progress.add_theme_stylebox_override("fill",style(Color("#25cbe9"),5,0))
-	v.add_child(progress)
-	var b = button("Получено" if done else "+"+format_number(reward),action,70,20)
-	b.icon = IconArt.badge(load("res://ui/icons/coin.svg"))
-	b.expand_icon = true
-	b.add_theme_constant_override("icon_max_width",26)
-	b.custom_minimum_size.x = 130
-	b.size_flags_horizontal = Control.SIZE_SHRINK_END
-	b.disabled = done or value < goal
-	if theme_index == 0:
-		ChatArt.decorate(b,"gold" if not b.disabled else "dark")
-		if not done:
-			b.add_theme_color_override("font_disabled_color",Color("#e9bd69"))
-	row.add_child(b)
 
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(info)
+	var caption := upgrade_heading(title,23)
+	info.add_child(caption)
+	var reward_row := HBoxContainer.new()
+	info.add_child(reward_row)
+	reward_row.add_child(texture_view(REDESIGN_ASSETS+"icons/coin.svg",Vector2(25,25)))
+	var reward_amount := label("+"+format_number(reward),21,Color("#ffe087"))
+	reward_amount.autowrap_mode = TextServer.AUTOWRAP_OFF
+	reward_row.add_child(reward_amount)
+
+	var status := VBoxContainer.new()
+	status.custom_minimum_size.x = 174
+	status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(status)
+	if done:
+		status.add_child(label("✓ Получено",21,Color("#7cec98")))
+	elif value >= goal:
+		var claim_button := button("Получить",action,49,21)
+		var gold_button := upgrade_cyan_button()
+		gold_button.bg_color = Color("#ffcd40")
+		gold_button.border_color = Color("#ffe67f")
+		claim_button.add_theme_stylebox_override("normal",gold_button)
+		claim_button.add_theme_color_override("font_color",Color("#241905"))
+		status.add_child(claim_button)
+	else:
+		status.add_child(label("%s / %s" % [format_number(value),format_number(goal)],19))
+		var progress := ProgressBar.new()
+		progress.max_value = goal
+		progress.value = value
+		progress.show_percentage = false
+		progress.custom_minimum_size.y = 14
+		progress.add_theme_stylebox_override("background",style(Color("#304758"),7,0))
+		progress.add_theme_stylebox_override("fill",style(Color("#25cbe9"),7,0))
+		status.add_child(progress)
 
 func quests_page():
 	check_day()
+	body.add_child(label("Выполняйте задания и получайте награды!",22,Color("#dce8f4")))
 	var tabs = HBoxContainer.new()
 	body.add_child(tabs)
 	for i in range(3):
 		var b = button(["Ежедневные","Еженедельные","Достижения"][i],open_quests.bind(i),62,18)
-		b.add_theme_stylebox_override("normal", NavigationArt.selection() if i == quest_filter else NavigationArt.panel())
-		b.add_theme_color_override("font_color", Color("#7ef0ff") if i == quest_filter else Color("#edf7ff"))
+		b.add_theme_stylebox_override("normal", upgrade_cyan_button() if i == quest_filter else NavigationArt.panel())
+		b.add_theme_color_override("font_color", Color("#042338") if i == quest_filter else Color("#edf7ff"))
 		tabs.add_child(b)
 	if quest_filter == 0:
 		task_card("Ежедневный подарок",1,1,250,daily_reward_day == day,claim_daily)
