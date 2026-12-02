@@ -27,6 +27,10 @@ var fields: Dictionary = {}
 var rank_meter: ProgressBar
 var rank_icon: TextureRect
 var balance_icon: TextureRect
+var medallion: TextureRect
+var medallion_material: ShaderMaterial
+var tilt_tween: Tween
+var tilt_direction := Vector2.ZERO
 var shown_rank := -1
 var build_meter: ProgressBar
 var upgrade_button: Button
@@ -182,7 +186,11 @@ func setup_medallion():
 	field("coins",Rect2(316,414,544,93),76,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
 	hit(Rect2(200,414,537,93),"Личный кошелёк",game.statistics_page.bind(true))
 	var tap_rect := Rect2(205,502,443,443)
-	texture_at(MEDALLION,tap_rect)
+	medallion = texture_at(MEDALLION,tap_rect)
+	medallion_material = ShaderMaterial.new()
+	medallion_material.shader = preload("res://ui/tap_medallion_tilt.gdshader")
+	medallion_material.set_shader_parameter("half_size",tap_rect.size*0.5)
+	medallion.material = medallion_material
 	game.tap_btn = hit(tap_rect,"Заработать личные монеты",game.tap)
 	game.tap_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	var sparks = SPARKS.new()
@@ -198,6 +206,40 @@ func setup_medallion():
 	field("hourly",Rect2(558,946,262,53),29,IVORY,HORIZONTAL_ALIGNMENT_LEFT)
 	upgrade_button = hit(Rect2(95,942,307,61),"Улучшить нажатие",game.buy.bind("power"))
 	hit(Rect2(501,942,320,61),"Доход в час",game.income_page)
+
+func show_tap_feedback(viewport_position: Vector2, amount: int, critical: bool):
+	var hit_position := centre_section.get_global_transform_with_canvas().affine_inverse()*viewport_position
+	var half_size := medallion.size*0.5
+	var direction := ((hit_position-medallion.position-half_size)/half_size).limit_length()
+	if tilt_tween != null:
+		tilt_tween.kill()
+	tilt_tween = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tilt_tween.tween_method(set_medallion_tilt,tilt_direction,direction,0.045)
+	tilt_tween.tween_method(set_medallion_tilt,direction,Vector2.ZERO,0.18)
+
+	var reward := Label.new()
+	reward.name = "TapReward%d" % game.taps
+	reward.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	reward.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	reward.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	reward.add_theme_font_override("font",headline_font)
+	reward.add_theme_font_size_override("font_size",52 if critical else 43)
+	reward.add_theme_color_override("font_color",GOLD if critical else IVORY)
+	reward.add_theme_color_override("font_outline_color",Color("#11101c"))
+	reward.add_theme_constant_override("outline_size",7)
+	reward.text = "+"+game.format_number(amount)
+	reward.z_index = 4
+	centre_section.add_child(reward)
+	reward.size = Vector2(220,62)
+	reward.position = hit_position-Vector2(110,44)
+	var motion := reward.create_tween().set_parallel(true)
+	motion.tween_property(reward,"position:y",reward.position.y-130.0,0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	motion.tween_property(reward,"modulate:a",0.0,0.26).set_delay(0.34)
+	motion.chain().tween_callback(reward.queue_free)
+
+func set_medallion_tilt(direction: Vector2):
+	tilt_direction = direction
+	medallion_material.set_shader_parameter("press_direction",direction)
 
 func setup_construction():
 	panel(Rect2(25,1012,803,127))
