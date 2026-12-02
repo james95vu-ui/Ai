@@ -34,6 +34,7 @@ const ChatArt = preload("res://ui/chat_art.gd")
 const START_ART = preload("res://ui/start_landscape.svg")
 const Emblems = preload("res://ui/player_emblems.gd")
 const Characters = preload("res://ui/character_avatars.gd")
+const PlayerRanks = preload("res://ui/player_ranks.gd")
 var display_font: Font
 var online_client: Node
 
@@ -2589,6 +2590,7 @@ func profile_page():
 	stack.add_child(label("До следующего уровня: "+format_number(maxi(0,next_goal-taps))+" нажатий",17))
 	if old_nickname != "" and int(Time.get_unix_time_from_system())-renamed_at < 259200:
 		card("Старое имя",old_nickname)
+	add_profile_rank()
 	var shop = game_button("Магазин оформления","gift",cosmetics_page,76,21,true)
 	shop.name = "CosmeticsShop"
 	body.add_child(shop)
@@ -2608,6 +2610,68 @@ func profile_page():
 	body.add_child(game_button("Изменить имя","person",rename_page,76,21))
 	body.add_child(game_button("Подробная статистика","trophy",statistics_page,76,21))
 	body.add_child(button("Назад",show_screen.bind(profile_return_tab)))
+
+func add_profile_rank():
+	var index := PlayerRanks.index_for(total_earned)
+	var shell := PanelContainer.new()
+	shell.add_theme_stylebox_override("panel",NavigationArt.panel())
+	body.add_child(shell)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation",10)
+	shell.add_child(row)
+	row.add_child(PlayerRanks.badge(index,76))
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(info)
+	info.add_child(label(PlayerRanks.NAMES[index],28,PlayerRanks.COLORS[index]))
+	if index + 1 < PlayerRanks.THRESHOLDS.size():
+		var threshold: int = PlayerRanks.THRESHOLDS[index]
+		var next_threshold: int = PlayerRanks.THRESHOLDS[index+1]
+		info.add_child(label("До звания «%s»: %s монет" % [PlayerRanks.NAMES[index+1],format_number(next_threshold-total_earned)],18))
+		var progress := ProgressBar.new()
+		progress.max_value = next_threshold-threshold
+		progress.value = total_earned-threshold
+		progress.show_percentage = false
+		progress.custom_minimum_size.y = 12
+		progress.add_theme_stylebox_override("fill",style(PlayerRanks.COLORS[index],6,0))
+		info.add_child(progress)
+	else:
+		info.add_child(label("Высшее звание",18))
+	var ranks_button := button("Все звания",ranks_page,44,19)
+	ranks_button.add_theme_color_override("font_color",Color("#7ef0ff"))
+	info.add_child(ranks_button)
+
+func ranks_page():
+	clear()
+	var active := PlayerRanks.index_for(total_earned)
+	body.add_child(label("Звания",34))
+	body.add_child(label("Заработано за всё время: "+format_number(total_earned),21))
+	for index in range(PlayerRanks.NAMES.size()):
+		var shell := PanelContainer.new()
+		shell.add_theme_stylebox_override("panel",NavigationArt.selection() if index == active else NavigationArt.panel())
+		body.add_child(shell)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation",10)
+		shell.add_child(row)
+		row.add_child(PlayerRanks.badge(index,68))
+		var info := VBoxContainer.new()
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(info)
+		var title := label(PlayerRanks.NAMES[index],24,PlayerRanks.COLORS[index])
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		info.add_child(title)
+		var description := "%s монет" % format_number(PlayerRanks.THRESHOLDS[index])
+		if index == active:
+			description += " · Текущее звание"
+		elif index > active:
+			description += " · Закрыто"
+		var subtitle := label(description,18,Color("#b7cde4"))
+		subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		info.add_child(subtitle)
+	body.add_child(button("Назад",close_ranks_page))
+
+func close_ranks_page():
+	profile_page()
 
 func cosmetic_portrait(diameter: int, frame_id: String = "") -> Control:
 	var selected = equipped_cosmetics.frame if frame_id.is_empty() else frame_id
@@ -3346,6 +3410,9 @@ func handle_back_action() -> bool:
 		return false
 
 	if game_unlocked:
+		if page_back_action == close_ranks_page:
+			close_ranks_page()
+			return true
 		if current != 3 or not is_instance_valid(tap_reference):
 			show_screen(3)
 		else:
