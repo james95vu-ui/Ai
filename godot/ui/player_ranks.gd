@@ -22,13 +22,16 @@ static func index_for(total: int) -> int:
 			return index
 	return 0
 
-static func badge(index: int, diameter: int) -> TextureRect:
+static func texture(index: int) -> AtlasTexture:
 	var frame := AtlasTexture.new()
 	frame.atlas = ART
 	frame.region = Rect2((index % 4) * 192, floori(index / 4.0) * 192, 192, 192)
 	frame.filter_clip = true
+	return frame
+
+static func badge(index: int, diameter: int) -> TextureRect:
 	var icon := TextureRect.new()
-	icon.texture = frame
+	icon.texture = texture(index)
 	icon.custom_minimum_size = Vector2(diameter, diameter)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

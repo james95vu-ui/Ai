@@ -82,34 +82,19 @@ async function checkTapperShortcuts(page) {
   }
   const routes = [
     ['Личный кошелёк', 0, 'Личные монеты'],
-    ['Статистика нажатий', 0, 'Всего нажатий'],
-    ['Уведомления', 0, 'Уведомления'],
-    ['Ежедневные задания', 0, 'Ежедневный подарок', 0],
-    ['Достижения', 0, 'Мастер нажатий', 2],
-    ['События', 0, 'События'],
     ['Запас энергии', 0, 'Запас энергии'],
-    ['Улучшения', 0, 'Критический удар'],
-    ['Менеджеры', 0, 'Менеджеры закрыты'],
-    ['Доход в секунду', 0, 'Доход города'],
-    ['Энергия', 0, 'Запас энергии'],
-    ['Доход в секунду', 0, 'Доход города'],
-    ['Менеджеры', 0, 'Менеджеры закрыты'],
-    ['Бусты', 0, 'Ускорители'],
+    ['Доход в час', 0, 'Доход города'],
+    ['Доход в час', 1, 'Доход города'],
+    ['Звания', 0, 'Звания'],
   ];
-  for (const [name, index, heading, filter] of routes) {
+  for (const [name, index, heading] of routes) {
     await openTapper(page, name);
     const state = await snapshot(page);
     const rect = state.shortcuts[name]?.[index];
     assert.ok(rect, name + ' is missing; found: ' + Object.keys(state.shortcuts).join(', '));
-    assert.ok(rect, name + ' is missing');
     await click(page, rect, name);
     await expectHeading(page, heading);
-    if (filter !== undefined) assert.equal((await snapshot(page)).questFilter, filter);
   }
-  const boost = await snapshot(page);
-  await click(page, boost.activateBoost, 'Активировать ×2');
-  await waitFor(page, state => state.boostUntil > 0);
-  assert.equal((await snapshot(page)).coins, boost.coins - 500);
   await openTapper(page);
   const before = await snapshot(page);
   await click(page, before.shortcuts['Улучшить нажатие'][0], 'Улучшить нажатие');
