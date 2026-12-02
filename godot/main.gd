@@ -722,7 +722,7 @@ func build_shared_hud():
 	add_child(shared_hud)
 	shared_hud.set("game", self)
 	var screen_font: SystemFont = shared_hud.get("screen_font")
-	screen_font.font_names = PackedStringArray(["Georgia", "Noto Serif", "DejaVu Serif"])
+	screen_font.font_names = PackedStringArray(["Segoe UI", "Roboto", "Noto Sans", "DejaVu Sans"])
 	var headline_font: SystemFont = shared_hud.get("headline_font")
 	headline_font.font_names = screen_font.font_names
 	headline_font.font_weight = 700
@@ -758,6 +758,7 @@ func update_shared_hud_values():
 		return
 	shared_hud.call("fitted_field", "player", nickname if not nickname.is_empty() and not VisualPreview.active() else "Игрок")
 	shared_hud.call("fitted_field", "city", city)
+	shared_hud.call("update_header_portrait")
 	fields.level.text = "• Ур. %d" % player_level()
 	shared_hud.call("fitted_field", "coins", format_number(coins))
 	shared_hud.call("fitted_field", "taps", format_number(taps))

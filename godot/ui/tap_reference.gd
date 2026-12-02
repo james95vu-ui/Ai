@@ -6,15 +6,21 @@ const NavigationArt = preload("res://ui/navigation_art.gd")
 const ICON_CELLS = [0, 1, 2, 3, 3, 4, 5, 6, 7, 19, 9, 8, 7, 1, 10, 11, 6, 7, 12, 16, 17, 13, 14, 3]
 const SPARKS = preload("res://ui/tap_sparks.gd")
 const CHAT = preload("res://online/panel.gd")
+const Characters = preload("res://ui/character_avatars.gd")
 const ART_SIZE = Vector2(941, 1672)
 const CHAT_ROWS = 4
-const IVORY = Color("#fff4d8")
+const IVORY = Color("#edf7ff")
+const CYAN = Color("#66e8fa")
+const MUTED = Color("#a7c3d9")
+const UI_ICONS = "res://assets/redesign/icons/"
 const GOLD = Color("#ffda72")
 
 var game
 var artwork: Control
 var header_layer: Control
 var placing_header := false
+var header_portrait: TextureRect
+var header_avatar_id := "uninitialized"
 var mic_icon: TextureRect
 var muted_mic_art: Texture2D
 var unmuted_mic_art: Texture2D
@@ -42,7 +48,7 @@ var muted_authors: Array = []
 func configure(host: Control):
 	game = host
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen_font.font_names = PackedStringArray(["Georgia", "Noto Serif", "DejaVu Serif"])
+	screen_font.font_names = PackedStringArray(["Segoe UI", "Roboto", "Noto Sans", "DejaVu Sans"])
 	headline_font.font_names = screen_font.font_names
 	headline_font.font_weight = 700
 	var background := TextureRect.new()
@@ -71,54 +77,68 @@ func configure(host: Control):
 
 func setup_header():
 	placing_header = true
-	panel(Rect2(28, 34, 968, 112), game.ornate_style())
+	panel(Rect2(28, 34, 968, 112), reference_panel("header"))
 	var avatar_frame := circle_style()
-	avatar_frame.bg_color = Color("#041a13")
+	avatar_frame.bg_color = Color("#081728")
 	avatar_frame.set_border_width_all(3)
 	avatar_frame.set_corner_radius_all(50)
-	panel(Rect2(56, 51, 82, 82), avatar_frame)
+	var avatar_panel := panel(Rect2(56, 51, 82, 82), avatar_frame)
+	avatar_panel.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	header_portrait = TextureRect.new()
+	header_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	header_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	avatar_panel.add_child(header_portrait)
+	header_portrait.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT,Control.PRESET_MODE_MINSIZE,3)
+	update_header_portrait()
 	field("player", Rect2(151, 42, 188, 32), 27, IVORY, HORIZONTAL_ALIGNMENT_LEFT)
-	field("city", Rect2(151, 76, 110, 28), 21, Color("#f1d27b"), HORIZONTAL_ALIGNMENT_LEFT)
-	field("level", Rect2(260, 76, 83, 28), 21, Color("#f1d27b"), HORIZONTAL_ALIGNMENT_LEFT)
+	field("city", Rect2(151, 76, 110, 28), 21, MUTED, HORIZONTAL_ALIGNMENT_LEFT)
+	field("level", Rect2(260, 76, 83, 28), 21, MUTED, HORIZONTAL_ALIGNMENT_LEFT)
 	hit(Rect2(48, 42, 292, 88), "Профиль", game.open_profile.bind(3))
 
 	panel(Rect2(354, 52, 1, 80), divider_style())
 	panel(Rect2(378, 52, 266, 80), reference_panel("header_hud"))
-	texture_at(load("res://ui/icons/coin.svg"), Rect2(397, 59, 31, 31))
-	texture_at(load("res://ui/icons/tap_hand.svg"), Rect2(397, 96, 31, 31))
-	text_at("Монеты", Rect2(440, 57, 86, 31), 19, Color("#f0e2bf"), HORIZONTAL_ALIGNMENT_LEFT)
-	text_at("Тапы", Rect2(440, 94, 86, 31), 19, Color("#f0e2bf"), HORIZONTAL_ALIGNMENT_LEFT)
+	texture_at(load(UI_ICONS+"coin.svg"), Rect2(397, 59, 31, 31))
+	texture_at(load(UI_ICONS+"tap.svg"), Rect2(397, 96, 31, 31))
+	text_at("Монеты", Rect2(440, 57, 86, 31), 19, MUTED, HORIZONTAL_ALIGNMENT_LEFT)
+	text_at("Тапы", Rect2(440, 94, 86, 31), 19, MUTED, HORIZONTAL_ALIGNMENT_LEFT)
 	field("coins", Rect2(526, 55, 105, 34), 28, Color("#ffda72"), HORIZONTAL_ALIGNMENT_RIGHT)
-	field("taps", Rect2(526, 92, 105, 34), 28, Color("#ffda72"), HORIZONTAL_ALIGNMENT_RIGHT)
+	field("taps", Rect2(526, 92, 105, 34), 28, IVORY, HORIZONTAL_ALIGNMENT_RIGHT)
 	var wallet_divider := panel(Rect2(392, 91, 238, 1), divider_style())
 	wallet_divider.modulate.a = 0.6
 	hit(Rect2(378, 52, 266, 39), "Личный кошелёк", game.statistics_page.bind(true))
 	hit(Rect2(378, 92, 266, 40), "Статистика нажатий", game.statistics_page.bind(true))
 
 	panel(Rect2(663, 52, 1, 80), divider_style())
-	texture_at(load("res://ui/icons/income.svg"), Rect2(683, 65, 43, 44))
-	field("income", Rect2(731, 68, 92, 40), 27, Color("#ffda72"), HORIZONTAL_ALIGNMENT_LEFT)
+	texture_at(load(UI_ICONS+"income.svg"), Rect2(683, 65, 43, 44))
+	field("income", Rect2(731, 68, 92, 40), 27, CYAN, HORIZONTAL_ALIGNMENT_LEFT)
 	hit(Rect2(675, 52, 153, 80), "Доход в секунду", game.income_page)
 	panel(Rect2(832, 52, 1, 80), divider_style())
-	texture_at(load("res://ui/icons/chat.svg"), Rect2(855, 65, 49, 50))
+	texture_at(load(UI_ICONS+"text-chat.svg"), Rect2(855, 65, 49, 50))
 	hit(Rect2(847, 52, 60, 80), "Чат города", game.online_page.bind("chat"))
 	reference_icon(18, Rect2(921, 65, 48, 50))
 	hit(Rect2(913, 52, 63, 80), "Уведомления", game.notifications_page)
 
-	texture_at(NavigationArt.icon(13), Rect2(156, 100, 34, 33))
-	mic_icon = texture_at(NavigationArt.icon(15), Rect2(203, 100, 31, 33))
-	muted_mic_art = NavigationArt.icon(15)
-	unmuted_mic_art = NavigationArt.icon(15)
+	texture_at(load(UI_ICONS+"voice.svg"), Rect2(156, 100, 34, 33))
+	mic_icon = texture_at(load(UI_ICONS+"voice.svg"), Rect2(203, 100, 31, 33))
+	muted_mic_art = load(UI_ICONS+"voice.svg")
+	unmuted_mic_art = load(UI_ICONS+"voice.svg")
 	voice_join = hit(Rect2(150, 98, 43, 38), "Войти в голосовой чат", toggle_voice)
 	voice_mic = hit(Rect2(198, 98, 42, 38), "Включить микрофон", game.voice_session.toggle_mic)
 	placing_header = false
+
+func update_header_portrait():
+	var avatar_id: String = game.avatar_id
+	if is_instance_valid(header_portrait) and avatar_id != header_avatar_id:
+		header_avatar_id = avatar_id
+		header_portrait.texture = Characters.texture(avatar_id)
 
 func header_rect(rect: Rect2) -> Rect2:
 	return rect
 func setup_progress():
 	panel(Rect2(398, 158, 460, 110), reference_panel("stage"))
 	reference_icon(9, Rect2(436, 177, 95, 71))
-	field("stage", Rect2(531, 164, 270, 28), 25, GOLD)
+	field("stage", Rect2(531, 164, 270, 28), 25, CYAN)
 	field("stage_name", Rect2(531, 189, 270, 34), 33)
 	stage_meter = meter(Rect2(545, 230, 279, 25))
 	field("stage_progress", Rect2(545, 230, 279, 25), 21)
@@ -128,7 +148,7 @@ func setup_progress():
 	build_meter = meter(Rect2(412, 328, 266, 25))
 	field("build_progress", Rect2(412, 328, 266, 25), 21)
 	panel(Rect2(702, 289, 1, 68), divider_style())
-	text_at("Сменить ›", Rect2(710, 286, 139, 34), 22, GOLD)
+	text_at("Сменить ›", Rect2(710, 286, 139, 34), 22, CYAN)
 	hit(Rect2(708, 282, 146, 41), "Выбрать другую стройку", game.show_building_picker)
 	contribute_button = hit(Rect2(708, 324, 146, 42), "Внести монеты", game.fund_selected_building)
 	field("contribute", Rect2(710, 325, 139, 34), 20)
@@ -191,83 +211,42 @@ func panel(rect: Rect2, appearance: StyleBox = null) -> Panel:
 
 func circle_style() -> StyleBoxFlat:
 	var appearance := StyleBoxFlat.new()
-	appearance.bg_color = Color("#062d20ec")
-	appearance.border_color = Color("#dfb95d")
+	appearance.bg_color = Color("#12273cee")
+	appearance.border_color = Color("#4ac5e4")
 	appearance.set_border_width_all(2)
 	appearance.set_corner_radius_all(40)
 	return appearance
 
 func divider_style() -> StyleBoxFlat:
 	var appearance := StyleBoxFlat.new()
-	appearance.bg_color = Color("#a17e3e")
+	appearance.bg_color = Color("#3b647f")
 	return appearance
 
-func reference_panel(kind: String = "button") -> StyleBoxTexture:
+func reference_panel(kind: String = "button") -> StyleBoxFlat:
 	if panel_appearances.has(kind):
 		return panel_appearances[kind]
-	var shape := '<rect x="3" y="3" width="154" height="89" rx="26"/>'
-	var ornaments := ""
-	var radius := 31
-	var inside := "#053820"
-	var outline := 3.2
-	var top_color := "#0a4629"
-	var bottom_color := "#022517"
-	var metal_light := "#ffe29a"
-	var metal_mid := "#d5a74d"
-	match kind:
-		"hud":
-			radius = 24
-			inside = "#142e29"
-			top_color = "#24403a"
-			bottom_color = "#091b18"
-			metal_light = "#deb985"
-			metal_mid = "#9c774b"
-			outline = 2.4
-			shape = '<rect x="3" y="3" width="154" height="89" rx="18"/>'
-		"header_hud":
-			radius = 18
-			inside = "#063a28"
-			top_color = "#0a5338"
-			bottom_color = "#03251a"
-			metal_light = "#ffe29a"
-			metal_mid = "#d5a74d"
-			outline = 2.6
-			shape = '<rect x="3" y="3" width="154" height="89" rx="18"/>'
-		"stage":
-			radius = 31
-			inside = "#083c26"
-			shape = '<path d="M25 3H135Q146 3 149 14L155 19V32L159 39V58L155 65V77L148 83Q144 92 134 92H26Q16 92 12 83L5 77V65L1 58V39L5 32V19L11 14Q14 3 25 3Z"/>'
-			ornaments = '<g stroke="#c9933f" fill="none" stroke-width="1.2"><path d="M12 32L4 48l8 16 7-16-7-16zm0 9-4 7 4 7 3-7-3-7zm136-9-7 16 7 16 8-16-8-16zm0 9-3 7 3 7 4-7-4-7z"/></g>'
-		"building":
-			inside = "#04331e"
-			shape = '<path d="M18 3H142L146 7H151L157 16V77L150 87H146L142 92H18L14 87H10L3 77V16L9 7H14Z"/>'
-			radius = 25
-		"chat":
-			inside = "#04331d"
-			shape = '<rect x="3" y="3" width="154" height="89" rx="23"/>'
-			radius = 28
-			outline = 3.0
-	var image := Image.new()
-	image.load_svg_from_string("""
-<svg xmlns="http://www.w3.org/2000/svg" width="160" height="96">
-<defs>
-<linearGradient id="jade" x2="0" y2="1"><stop stop-color="%s"/><stop offset=".25" stop-color="%s"/><stop offset="1" stop-color="%s"/></linearGradient>
-<linearGradient id="gold" x2=".28" y2="1"><stop stop-color="%s"/><stop offset=".25" stop-color="%s"/><stop offset=".60" stop-color="#966025"/><stop offset=".88" stop-color="#e4b760"/><stop offset="1" stop-color="#ffe29b"/></linearGradient>
-</defs>
-<g fill="#02130d" opacity=".22" transform="translate(0 3)">%s</g>
-<g fill="url(#jade)" fill-opacity=".92" stroke="url(#gold)" stroke-width="%s">%s</g>
-<g fill="none" stroke="#ffe8b0" stroke-width=".75" opacity=".55" transform="translate(3 3) scale(.9625 .9375)">%s</g>
-%s
-</svg>""" % [top_color, inside, bottom_color, metal_light, metal_mid, shape, outline, shape, shape, ornaments])
-	var appearance := StyleBoxTexture.new()
-	appearance.texture = ImageTexture.create_from_image(image)
-	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
-		appearance.set_texture_margin(side, radius)
+	var appearance := StyleBoxFlat.new()
+	appearance.bg_color = Color("#111f32f5")
+	appearance.border_color = Color("#3d6884")
+	appearance.set_border_width_all(2)
+	appearance.set_corner_radius_all(23)
+	if kind == "header":
+		appearance.bg_color = Color("#101d30")
+		appearance.set_corner_radius_all(26)
+	elif kind == "header_hud":
+		appearance.bg_color = Color("#092339")
+		appearance.set_corner_radius_all(16)
+	elif kind == "stage":
+		appearance.border_color = Color("#47c7e4")
+	elif kind == "chat":
+		appearance.bg_color = Color("#102238ee")
 	panel_appearances[kind] = appearance
 	return appearance
 
 func reference_icon(index: int, rect: Rect2) -> TextureRect:
-	return texture_at(NavigationArt.icon(ICON_CELLS[index]), rect)
+	var icons := {0:"calendar", 2:"tasks", 3:"energy", 4:"upgrades", 5:"friends", 7:"coin", 8:"tap", 9:"build", 19:"text-chat", 20:"profile"}
+	var asset: Texture2D = load(UI_ICONS+"%s.svg" % icons[index]) if icons.has(index) else NavigationArt.icon(ICON_CELLS[index])
+	return texture_at(asset, rect)
 
 func texture_at(texture: Texture2D, rect: Rect2) -> TextureRect:
 	var image := TextureRect.new()
@@ -322,7 +301,7 @@ func make_caption(rect: Rect2, font_size: int, color: Color, alignment: int) -> 
 	caption.horizontal_alignment = alignment
 	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	caption.add_theme_constant_override("outline_size", 3)
-	caption.add_theme_color_override("font_outline_color", Color("#15120b"))
+	caption.add_theme_color_override("font_outline_color", Color("#081321"))
 	place(caption, rect)
 	return caption
 
@@ -346,13 +325,13 @@ func meter(rect: Rect2) -> ProgressBar:
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
 	var track := StyleBoxFlat.new()
-	track.bg_color = Color("#041a13")
-	track.border_color = Color("#d2ab5a")
+	track.bg_color = Color("#081728")
+	track.border_color = Color("#355f7a")
 	track.set_border_width_all(1)
 	track.set_corner_radius_all(14)
 	bar.add_theme_stylebox_override("background", track)
 	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color("#2b8a49")
+	fill.bg_color = Color("#18bfdc")
 	fill.set_corner_radius_all(10)
 	bar.add_theme_stylebox_override("fill", fill)
 	place(bar, rect)
@@ -371,7 +350,7 @@ func toggle_voice():
 func setup_chat():
 	panel(Rect2(48, 1235, 845, 214), reference_panel("chat"))
 	var input_outline := circle_style()
-	input_outline.bg_color = Color("#03291cec")
+	input_outline.bg_color = Color("#0a1a2bee")
 	input_outline.set_corner_radius_all(31)
 	panel(Rect2(77, 1361, 702, 65), input_outline)
 	panel(Rect2(787, 1361, 83, 65), reference_panel("chat"))
@@ -405,12 +384,12 @@ func setup_chat():
 	chat_input.add_theme_font_override("font", screen_font)
 	chat_input.add_theme_font_size_override("font_size", 26)
 	chat_input.add_theme_color_override("font_color", IVORY)
-	chat_input.add_theme_color_override("font_placeholder_color", Color("#e0d5bb"))
+	chat_input.add_theme_color_override("font_placeholder_color", MUTED)
 	for state in ["normal", "read_only"]:
 		chat_input.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	var input_focus := StyleBoxFlat.new()
 	input_focus.draw_center = false
-	input_focus.border_color = Color("#dcb666")
+	input_focus.border_color = CYAN
 	input_focus.set_border_width_all(1)
 	input_focus.set_corner_radius_all(20)
 	chat_input.add_theme_stylebox_override("focus", input_focus)
@@ -517,6 +496,7 @@ func send_message():
 		game.notify(str(result.get("error", "Не удалось отправить сообщение")))
 
 func update_values():
+	update_header_portrait()
 	fitted_field("player", game.nickname if not game.nickname.is_empty() and not VisualPreview.active() else "Игрок")
 	fitted_field("city", game.city)
 	fields.level.text = "• Ур. %d" % game.player_level()
