@@ -122,6 +122,8 @@ var building_income = 0
 var milestones: Array = []
 var volume = 50
 var total_earned = 0
+var announced_rank := 0
+var rank_dialog: AcceptDialog
 var total_spent = 0
 var quest_filter = 0
 var preview_stage = 0
@@ -2611,6 +2613,44 @@ func profile_page():
 	body.add_child(game_button("Подробная статистика","trophy",statistics_page,76,21))
 	body.add_child(button("Назад",show_screen.bind(profile_return_tab)))
 
+func show_rank_promotion():
+	if is_instance_valid(rank_dialog):
+		return
+	var index := PlayerRanks.index_for(total_earned)
+	if index <= announced_rank:
+		return
+	rank_dialog = AcceptDialog.new()
+	rank_dialog.title = "Новое звание!"
+	rank_dialog.ok_button_text = "Продолжить"
+	rank_dialog.dialog_close_on_escape = false
+	rank_dialog.exclusive = true
+	var content := VBoxContainer.new()
+	content.custom_minimum_size = Vector2(360,250)
+	content.add_theme_constant_override("separation",10)
+	rank_dialog.add_child(content)
+	var badge := PlayerRanks.badge(index,146)
+	badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	content.add_child(badge)
+	content.add_child(label(PlayerRanks.NAMES[index],32,PlayerRanks.COLORS[index]))
+	content.add_child(label("Заработано за всё время: "+format_number(total_earned),21))
+	add_child(rank_dialog)
+	rank_dialog.confirmed.connect(acknowledge_rank.bind(index))
+	rank_dialog.canceled.connect(acknowledge_rank.bind(index))
+	rank_dialog.popup_centered()
+	if effects_enabled:
+		content.modulate.a = 0.0
+		create_tween().tween_property(content,"modulate:a",1.0,0.28)
+
+func acknowledge_rank(index: int):
+	announced_rank = maxi(announced_rank,index)
+	rank_dialog.queue_free()
+	save_game()
+	if current == 8 and body.get_child_count() > 0 and body.get_child(0) is Label:
+		if body.get_child(0).text == "Звания":
+			ranks_page()
+		elif body.get_child(0).text == "Профиль":
+			profile_page()
+
 func add_profile_rank():
 	var index := PlayerRanks.index_for(total_earned)
 	var shell := PanelContainer.new()
@@ -3332,6 +3372,7 @@ func _process(delta):
 		passive -= seconds
 		coins += passive_income()*seconds
 		total_earned += passive_income()*seconds
+	show_rank_promotion()
 	elapsed += delta
 	if elapsed >= 5:
 		elapsed = 0
@@ -3410,6 +3451,8 @@ func handle_back_action() -> bool:
 		return false
 
 	if game_unlocked:
+		if is_instance_valid(rank_dialog):
+			return true
 		if page_back_action == close_ranks_page:
 			close_ranks_page()
 			return true
@@ -3603,7 +3646,7 @@ func save_game() -> bool:
 	var f = FileAccess.open(SAVE_TEMP,FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string(JSON.stringify({"city":city,"city_archive":city_archive,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"building_funds":building_funds,"selected_building":selected_building,"achievements":achievements,"boost_until":boost_until,"nickname":nickname,"avatar_id":avatar_id,"manager_level":manager_level,"milestones":milestones,"volume":volume,"total_earned":total_earned,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system()),"effects_enabled":effects_enabled,"owned_cosmetics":owned_cosmetics.keys(),"equipped_cosmetics":equipped_cosmetics}))
+	f.store_string(JSON.stringify({"city":city,"city_archive":city_archive,"coins":coins,"taps":taps,"contribution":contribution,"power":power,"capacity":capacity,"energy":energy,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"building_funds":building_funds,"selected_building":selected_building,"achievements":achievements,"boost_until":boost_until,"nickname":nickname,"avatar_id":avatar_id,"manager_level":manager_level,"milestones":milestones,"volume":volume,"total_earned":total_earned,"announced_rank":announced_rank,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system()),"effects_enabled":effects_enabled,"owned_cosmetics":owned_cosmetics.keys(),"equipped_cosmetics":equipped_cosmetics}))
 	f.flush()
 	var write_error = f.get_error()
 	f.close()
@@ -3668,7 +3711,11 @@ func load_game():
 		building_income += clampi(int(value),0,10)
 	milestones = d.get("milestones",[])
 	volume = clampi(int(d.get("volume",50)),0,100)
-	total_earned = int(d.get("total_earned",0))
+	total_earned = maxi(0,int(d.get("total_earned",0)))
+	var earned_rank := PlayerRanks.index_for(total_earned)
+	announced_rank = clampi(int(d.get("announced_rank",earned_rank)),0,earned_rank)
+	if is_instance_valid(rank_dialog):
+		rank_dialog.queue_free()
 	total_spent = int(d.get("total_spent",0))
 	critical_level = clampi(int(d.get("critical_level",0)),0,15)
 	critical_hits = int(d.get("critical_hits",0))
