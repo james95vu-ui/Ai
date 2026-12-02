@@ -7,7 +7,8 @@ const ICON_CELLS = [0, 1, 2, 3, 3, 4, 5, 6, 7, 19, 9, 8, 7, 1, 10, 11, 6, 7, 12,
 const SPARKS = preload("res://ui/tap_sparks.gd")
 const PlayerRanks = preload("res://ui/player_ranks.gd")
 const Characters = preload("res://ui/character_avatars.gd")
-const ART_SIZE = Vector2(853, 1150)
+const ART_SIZE = Vector2(853, 1188)
+const TAP_RECT = Rect2(238,533,377,377)
 const IVORY = Color("#f5f4fa")
 const VIOLET = Color("#a178f5")
 const MUTED = Color("#bfc1cc")
@@ -33,11 +34,15 @@ var tilt_tween: Tween
 var tilt_direction := Vector2.ZERO
 var shown_rank := -1
 var build_meter: ProgressBar
+var task_meter: ProgressBar
+var series_panel: Panel
 var upgrade_button: Button
 var contribute_button: Button
 var voice_join: Button
 var voice_mic: Button
 var centre_section: Control
+var balance_section: Control
+var income_section: Control
 var bottom_section: Control
 var active_section: Control
 
@@ -73,6 +78,7 @@ func configure(host: Control):
 	bottom_section.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	artwork.add_child(bottom_section)
 	active_section = bottom_section
+	setup_featured_task()
 	setup_construction()
 	active_section = null
 	resized.connect(resize_scene)
@@ -182,10 +188,16 @@ func setup_tapper_header():
 	field("notice",Rect2(132,393,681,31),21,GOLD)
 
 func setup_medallion():
+	balance_section = Control.new()
+	balance_section.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	centre_section.add_child(balance_section)
+	active_section = balance_section
 	balance_icon = reference_icon(7,Rect2(227,413,90,90))
 	field("coins",Rect2(316,414,544,93),76,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
 	hit(Rect2(200,414,537,93),"Личный кошелёк",game.statistics_page.bind(true))
-	var tap_rect := Rect2(205,502,443,443)
+	field("next_rank",Rect2(53,496,747,35),24,MUTED)
+	active_section = centre_section
+	var tap_rect := TAP_RECT
 	medallion = texture_at(MEDALLION,tap_rect)
 	medallion_material = ShaderMaterial.new()
 	medallion_material.shader = preload("res://ui/tap_medallion_tilt.gdshader")
@@ -198,14 +210,20 @@ func setup_medallion():
 	game.tap_btn.add_child(sparks)
 	sparks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	game.tap_sparks = sparks
+	series_panel = panel(Rect2(41,698,161,53))
+	field("tap_series",Rect2(45,701,153,46),23,GOLD,HORIZONTAL_ALIGNMENT_CENTER,true)
 
-	reference_icon(3,Rect2(104,947,42,53))
-	field("power",Rect2(151,946,251,53),29,IVORY,HORIZONTAL_ALIGNMENT_LEFT)
-	panel(Rect2(425,953,1,39),divider_style())
-	reference_icon(7,Rect2(507,947,43,51))
-	field("hourly",Rect2(558,946,262,53),29,IVORY,HORIZONTAL_ALIGNMENT_LEFT)
-	upgrade_button = hit(Rect2(95,942,307,61),"Улучшить нажатие",game.buy.bind("power"))
-	hit(Rect2(501,942,320,61),"Доход в час",game.income_page)
+	income_section = Control.new()
+	income_section.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	centre_section.add_child(income_section)
+	active_section = income_section
+	reference_icon(3,Rect2(104,912,42,53))
+	field("power",Rect2(151,911,251,53),29,IVORY,HORIZONTAL_ALIGNMENT_LEFT)
+	panel(Rect2(425,918,1,39),divider_style())
+	reference_icon(7,Rect2(507,912,43,51))
+	field("hourly",Rect2(558,911,262,53),29,IVORY,HORIZONTAL_ALIGNMENT_LEFT)
+	upgrade_button = hit(Rect2(95,909,307,61),"Улучшить нажатие",game.buy.bind("power"))
+	hit(Rect2(501,909,320,61),"Доход в час",game.income_page)
 
 func show_tap_feedback(viewport_position: Vector2, amount: int, critical: bool):
 	var hit_position := centre_section.get_global_transform_with_canvas().affine_inverse()*viewport_position
@@ -241,18 +259,29 @@ func set_medallion_tilt(direction: Vector2):
 	tilt_direction = direction
 	medallion_material.set_shader_parameter("press_direction",direction)
 
+func setup_featured_task():
+	var card_rect := Rect2(25,978,803,67)
+	panel(card_rect)
+	texture_at(load(UI_ICONS+"calendar.svg"),Rect2(48,988,47,45)).modulate = GOLD
+	text_at("Задание дня",Rect2(113,982,321,29),23,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
+	text_at("Сделайте 500 нажатий",Rect2(113,1010,321,25),20,MUTED,HORIZONTAL_ALIGNMENT_LEFT)
+	task_meter = meter(Rect2(436,1005,214,13))
+	task_meter.max_value = game.FEATURED_TASK_GOAL
+	field("task_status",Rect2(660,984,150,56),21,VIOLET,HORIZONTAL_ALIGNMENT_CENTER,true)
+	hit(card_rect,"Задание дня",game.open_featured_task)
+
 func setup_construction():
-	panel(Rect2(25,1012,803,127))
-	texture_at(preload("res://assets/redesign/restoration_layers/stage_07.webp"),Rect2(47,1025,160,103))
-	text_at("Строительство:",Rect2(229,1020,400,38),31,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
-	field("building",Rect2(229,1056,380,37),30,GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
-	build_meter = meter(Rect2(229,1101,447,17))
-	field("build_progress",Rect2(689,1087,72,41),25)
-	field("contribute",Rect2(618,1033,135,45),21,GOLD)
-	contribute_button = hit(Rect2(612,1027,153,56),"Внести монеты",game.fund_selected_building)
-	text_at("›",Rect2(759,1020,61,103),58)
-	hit(Rect2(765,1013,62,124),"Выбрать другую стройку",game.show_building_picker)
-	hit(Rect2(25,1012,584,127),"Строительство",game.show_building_picker)
+	panel(Rect2(25,1053,803,127))
+	texture_at(preload("res://assets/redesign/restoration_layers/stage_07.webp"),Rect2(47,1066,160,103))
+	text_at("Строительство:",Rect2(229,1061,400,38),31,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
+	field("building",Rect2(229,1097,380,37),30,GOLD,HORIZONTAL_ALIGNMENT_LEFT,true)
+	build_meter = meter(Rect2(229,1140,447,17))
+	field("build_progress",Rect2(689,1126,72,41),25)
+	field("contribute",Rect2(618,1074,135,45),21,GOLD)
+	contribute_button = hit(Rect2(612,1068,153,56),"Внести монеты",game.fund_selected_building)
+	text_at("›",Rect2(759,1061,61,103),58)
+	hit(Rect2(765,1054,62,124),"Выбрать другую стройку",game.show_building_picker)
+	hit(Rect2(25,1053,584,127),"Строительство",game.show_building_picker)
 
 func resize_scene():
 	if size.x <= 0.0 or size.y <= 0.0:
@@ -262,7 +291,16 @@ func resize_scene():
 	artwork.scale = Vector2.ONE * factor
 	artwork.position.x = (size.x - ART_SIZE.x * factor) / 2.0
 	var extra := maxf(0.0,available / factor - ART_SIZE.y)
-	centre_section.position.y = extra * 0.53
+	centre_section.position.y = extra * 0.51
+	balance_section.position.y = -extra * 0.28
+	income_section.position.y = extra * 0.26
+	var growth := minf(96.0,extra * 0.29)
+	var expanded := TAP_RECT.grow(growth*0.5)
+	medallion.position = expanded.position
+	medallion.size = expanded.size
+	medallion_material.set_shader_parameter("half_size",expanded.size*0.5)
+	game.tap_btn.position = expanded.position
+	game.tap_btn.size = expanded.size
 	bottom_section.position.y = extra
 
 func place(control: Control, rect: Rect2):
@@ -440,6 +478,19 @@ func update_values():
 	var next := mini(rank+1,PlayerRanks.THRESHOLDS.size()-1)
 	rank_meter.max_value = PlayerRanks.THRESHOLDS[next]
 	rank_meter.value = rank_meter.max_value if next == rank else game.coins
+	var remaining: int = maxi(0, PlayerRanks.THRESHOLDS[next] - game.coins)
+	fitted_field("next_rank","Высшее звание" if next == rank else "До звания «%s» ещё %s монет" % [PlayerRanks.NAMES[next],game.format_number(remaining)])
+	var live_series: bool = game.combo >= 2 and Time.get_ticks_msec() - game.last_tap_ms < 700
+	series_panel.visible = live_series
+	fields.tap_series.visible = live_series
+	fitted_field("tap_series","Серия: %d" % game.combo)
+	task_meter.value = mini(game.daily_taps,game.FEATURED_TASK_GOAL)
+	if game.FEATURED_TASK_ID in game.claimed:
+		fitted_field("task_status","Получено ✓")
+	elif game.daily_taps >= game.FEATURED_TASK_GOAL:
+		fitted_field("task_status","Забрать")
+	else:
+		fitted_field("task_status","%d / %d" % [game.daily_taps,game.FEATURED_TASK_GOAL])
 	upgrade_button.disabled = game.coins < game.power * 100
 	update_construction()
 	fitted_field("notice",game.toast.text if game.toast.visible else "")
