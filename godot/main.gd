@@ -475,7 +475,7 @@ func _ready():
 			var startup_offline_reward = startup_offline_seconds*passive_income()
 			credit_coins(startup_offline_reward)
 
-			energy = minf(capacity,energy+startup_offline_seconds*regen)
+			energy = minf(capacity,energy+startup_offline_seconds*energy_regen_per_second())
 			game_unlocked = true
 			profile_avatar.texture = null
 			show_screen(3)
@@ -666,7 +666,7 @@ func restore_login():
 	var offline_reward = offline_seconds*passive_income()
 	credit_coins(offline_reward)
 
-	energy = minf(capacity,energy+offline_seconds*regen)
+	energy = minf(capacity,energy+offline_seconds*energy_regen_per_second())
 	header_panel.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
 	load_audio_settings()
 	update_music_volume()
@@ -1494,6 +1494,10 @@ func tap_page():
 	tap_reference.configure(self)
 	set_header_visible(false)
 
+func exit_game():
+	save_game()
+	get_tree().quit()
+
 func copy_game_invite():
 	DisplayServer.clipboard_set("Возрождение ЧР — https://james95vu-ui.github.io/Ai/")
 	notify("Ссылка на игру скопирована")
@@ -1539,6 +1543,12 @@ func notifications_page():
 	body.add_child(button("Назад",show_screen.bind(current)))
 
 
+func energy_regen_per_second(level_value: int = -1) -> float:
+	return float(regen if level_value < 0 else level_value)/3.0
+
+func energy_rate_text(rate: float) -> String:
+	return ("%.2f" % rate).rstrip("0").rstrip(".").replace(".",",")
+
 func energy_page():
 	clear()
 	var reserve = card("Запас энергии","")
@@ -1550,9 +1560,9 @@ func energy_page():
 	meter.custom_minimum_size.y = 20
 	meter.add_theme_stylebox_override("fill",style(Color("#35b56b"),9,0))
 	reserve.add_child(meter)
-	reserve.add_child(label("Восстановление: +%d/с" % regen,18))
+	reserve.add_child(label("Восстановление: +%s/с" % energy_rate_text(energy_regen_per_second()),18))
 	body.add_child(game_button("Ёмкость +50 • %s монет" % format_number(capacity),"energy",buy.bind("energy"),76,21))
-	body.add_child(game_button("Регенерация +1/с • %s монет" % format_number(regen*500),"energy",buy.bind("regen"),76,21))
+	body.add_child(game_button("Регенерация до +%s/с • %s монет" % [energy_rate_text(energy_regen_per_second(regen+1)),format_number(regen*500)],"energy",buy.bind("regen"),76,21))
 	energy_refill_button = game_button("Восстановить • %s монет" % format_number(capacity*2),"energy",refill_energy,76,21,true)
 	body.add_child(energy_refill_button)
 	refresh()
@@ -1597,13 +1607,13 @@ func upgrades_page():
 	add_upgrade_card("Доход в час","coin-growth","Пассивный доход монет","income")
 	add_upgrade_card("Монеты за нажатие","tap","Базовая награда за нажатие","power")
 	add_upgrade_card("Максимум энергии","energy","Максимальный запас энергии","energy")
-	add_upgrade_card("Скорость восстановления","boost","Сколько энергии восстанавливается за секунду","regen")
+	add_upgrade_card("Скорость восстановления","boost","Сейчас: +%s энергии/с" % energy_rate_text(energy_regen_per_second()),"regen")
 
 func add_upgrades_header():
 	var brand := HBoxContainer.new()
 	brand.alignment = BoxContainer.ALIGNMENT_CENTER
 	body.add_child(brand)
-	var mark := texture_view(REDESIGN_ASSETS+"icons/build.svg",Vector2(63,66))
+	var mark := texture_view(REDESIGN_ASSETS+"icons/city-silhouette.svg",Vector2(83,66))
 	mark.modulate = Color("#4ae9ff")
 	brand.add_child(mark)
 	var wordmark := VBoxContainer.new()
@@ -3578,7 +3588,7 @@ func _process(delta):
 	if server_progress_clock >= 15.0:
 		server_progress_clock = 0.0
 		refresh_server_city()
-	energy = minf(capacity,energy+delta*regen)
+	energy = minf(capacity,energy+delta*energy_regen_per_second())
 	passive += delta
 	if passive >= 1:
 		var seconds = int(passive)
@@ -3676,8 +3686,7 @@ func handle_back_action() -> bool:
 			if focused is LineEdit:
 				focused.release_focus()
 				return true
-			save_game()
-			get_tree().quit()
+			exit_game()
 		return true
 
 	if page_back_action.is_valid():
@@ -3707,7 +3716,7 @@ func _notification(what):
 		var reward = seconds*passive_income()
 		credit_coins(reward)
 
-		energy = minf(capacity,energy+seconds*regen)
+		energy = minf(capacity,energy+seconds*energy_regen_per_second())
 		check_day()
 		save_game()
 		if reward > 0:
