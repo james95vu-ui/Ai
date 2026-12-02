@@ -8,7 +8,7 @@ const SPARKS = preload("res://ui/tap_sparks.gd")
 const PlayerRanks = preload("res://ui/player_ranks.gd")
 const Characters = preload("res://ui/character_avatars.gd")
 const ART_SIZE = Vector2(853, 1188)
-const TAP_RECT = Rect2(238,533,377,377)
+const TAP_RECT = Rect2(238,516,377,377)
 const IVORY = Color("#f5f4fa")
 const VIOLET = Color("#a178f5")
 const MUTED = Color("#bfc1cc")
@@ -142,13 +142,15 @@ func update_header_portrait():
 		header_portrait.texture = Characters.texture(avatar_id)
 
 func setup_tapper_header():
-	texture_at(NavigationArt.icon(8), Rect2(183,22,82,70))
+	texture_at(load(UI_ICONS+"city-silhouette.svg"),Rect2(178,19,88,72)).modulate = GOLD
 	text_at("Возрождение ЧР",Rect2(274,22,400,49),42,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
 	text_at("Восстановим города вместе!",Rect2(274,67,365,28),22,MUTED,HORIZONTAL_ALIGNMENT_LEFT)
-	texture_at(load(UI_ICONS+"text-chat.svg"),Rect2(701,35,39,39))
-	hit(Rect2(683,20,75,70),"Чат города",game.online_page.bind("chat"))
-	text_at("⋮",Rect2(766,20,64,70),38)
-	hit(Rect2(766,20,64,70),"Ещё",game.show_screen.bind(6))
+	texture_at(load(UI_ICONS+"text-chat.svg"),Rect2(671,35,39,39))
+	hit(Rect2(650,20,75,70),"Чат города",game.online_page.bind("chat"))
+	text_at("⋮",Rect2(725,20,56,70),38)
+	hit(Rect2(725,20,56,70),"Ещё",game.show_screen.bind(6))
+	text_at("×",Rect2(782,20,63,70),53)
+	hit(Rect2(782,20,63,70),"Выйти из игры",game.exit_game)
 
 	var avatar_panel := panel(Rect2(28,114,92,92),circle_style())
 	avatar_panel.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
@@ -195,7 +197,6 @@ func setup_medallion():
 	balance_icon = reference_icon(7,Rect2(227,413,90,90))
 	field("coins",Rect2(316,414,544,93),76,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
 	hit(Rect2(200,414,537,93),"Личный кошелёк",game.statistics_page.bind(true))
-	field("next_rank",Rect2(53,496,747,35),24,MUTED)
 	active_section = centre_section
 	var tap_rect := TAP_RECT
 	medallion = texture_at(MEDALLION,tap_rect)
@@ -478,8 +479,6 @@ func update_values():
 	var next := mini(rank+1,PlayerRanks.THRESHOLDS.size()-1)
 	rank_meter.max_value = PlayerRanks.THRESHOLDS[next]
 	rank_meter.value = rank_meter.max_value if next == rank else game.coins
-	var remaining: int = maxi(0, PlayerRanks.THRESHOLDS[next] - game.coins)
-	fitted_field("next_rank","Высшее звание" if next == rank else "До звания «%s» ещё %s монет" % [PlayerRanks.NAMES[next],game.format_number(remaining)])
 	var live_series: bool = game.combo >= 2 and Time.get_ticks_msec() - game.last_tap_ms < 700
 	series_panel.visible = live_series
 	fields.tap_series.visible = live_series
