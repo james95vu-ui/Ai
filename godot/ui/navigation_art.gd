@@ -23,21 +23,21 @@ static func icon(cell: int) -> AtlasTexture:
 		textures[cell] = cropped
 	return textures[cell]
 
-static func panel() -> StyleBoxFlat:
+static func panel(tapper: bool = false) -> StyleBoxFlat:
 	var frame := StyleBoxFlat.new()
-	frame.bg_color = Color("#111f32")
-	frame.border_color = Color("#37607c")
+	frame.bg_color = Color("#171923") if tapper else Color("#111f32")
+	frame.border_color = Color("#393b47") if tapper else Color("#37607c")
 	frame.set_border_width_all(3)
 	frame.set_corner_radius_all(26)
 	frame.set_content_margin_all(10.0)
 	return frame
 
-static func selection() -> StyleBoxFlat:
+static func selection(tapper: bool = false) -> StyleBoxFlat:
 	var ring := StyleBoxFlat.new()
-	ring.bg_color = Color("#13354c")
-	ring.border_color = Color("#3edcf8")
+	ring.bg_color = Color("#30251b") if tapper else Color("#13354c")
+	ring.border_color = Color("#edbe48") if tapper else Color("#3edcf8")
 	ring.set_border_width_all(3)
 	ring.set_corner_radius_all(24)
-	ring.shadow_color = Color("#22d5fb50")
+	ring.shadow_color = Color("#ffc84c65") if tapper else Color("#22d5fb50")
 	ring.shadow_size = 12
 	return ring
