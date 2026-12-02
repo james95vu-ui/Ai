@@ -17,6 +17,9 @@ const NavigationArt = preload("res://ui/navigation_art.gd")
 const BUILDING_TYPES = ["Жилой дом","Школа","Парк","Больница","Дорога","Мечеть","Магазин","Стадион","Мост","Деловой центр"]
 const BUILDING_PAYMENT = 100
 const MAX_SIMULTANEOUS_TAP_TOUCHES = 5
+const FEATURED_TASK_ID = 1
+const FEATURED_TASK_GOAL = 500
+const FEATURED_TASK_REWARD = 1000
 var tap_reference: Control
 var selected_building = ""
 var building_funds: Dictionary = {}
@@ -2222,7 +2225,7 @@ func quests_page():
 	if quest_filter == 0:
 		task_card("Ежедневный подарок",1,1,250,daily_reward_day == day,claim_daily)
 		task_card("Строитель дня",daily_builds,10,1500,5 in claimed,claim.bind(5,1500))
-		for q in [[0,"100 нажатий",daily_taps,100,250],[1,"500 нажатий",daily_taps,500,1000],[2,"2000 нажатий",daily_taps,2000,5000],[3,"Потратить 1000 монет",daily_spent,1000,400],[4,"Потратить 10000 монет",daily_spent,10000,3000]]:
+		for q in [[0,"100 нажатий",daily_taps,100,250],[FEATURED_TASK_ID,"500 нажатий",daily_taps,FEATURED_TASK_GOAL,FEATURED_TASK_REWARD],[2,"2000 нажатий",daily_taps,2000,5000],[3,"Потратить 1000 монет",daily_spent,1000,400],[4,"Потратить 10000 монет",daily_spent,10000,3000]]:
 			task_card(q[1],q[2],q[3],q[4],q[0] in claimed,claim.bind(q[0],q[4]))
 	elif quest_filter == 1:
 		task_card("15 000 нажатий за неделю",weekly_taps,15000,25000,weekly_claimed,claim_weekly)
@@ -3155,9 +3158,16 @@ func claim_daily():
 	notify("Ежедневная награда получена: +250 монет")
 	show_screen(2)
 
-func claim(id: int, reward: int):
+func open_featured_task():
 	check_day()
-	var goals = [100,500,2000,1000,10000,10]
+	if daily_taps >= FEATURED_TASK_GOAL and FEATURED_TASK_ID not in claimed:
+		claim(FEATURED_TASK_ID,FEATURED_TASK_REWARD,3)
+	else:
+		open_quests(0)
+
+func claim(id: int, reward: int, return_screen: int = 2):
+	check_day()
+	var goals = [100,FEATURED_TASK_GOAL,2000,1000,10000,10]
 	if id < 0 or id >= goals.size():
 		return
 	if (daily_taps if id < 3 else (daily_builds if id == 5 else daily_spent)) < goals[id]:
@@ -3169,7 +3179,11 @@ func claim(id: int, reward: int):
 	claimed.append(id)
 	credit_coins(reward)
 	save_game()
-	show_screen(2)
+	if return_screen == 3:
+		notify("Награда получена: +"+format_number(reward))
+		refresh()
+	else:
+		show_screen(return_screen)
 
 func check_day():
 	var week = int(floor((Time.get_unix_time_from_system()+259200.0)/604800.0))
