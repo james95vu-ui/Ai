@@ -1,6 +1,11 @@
 name: Build Vozrozhdenie ChR signed APK
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - 'release/**'
+    paths:
+      - .github/android-release.request
 concurrency:
   group: godot-livekit-${{ github.ref }}
   cancel-in-progress: true
@@ -43,7 +48,7 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses > /tmp/android-licenses.log 2>&1 || { cat /tmp/android-licenses.log; exit 1; }
           set -o pipefail
-          "$SDKMANAGER" --sdk_root="$SDK" --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          "$SDKMANAGER" --sdk_root="$SDK" --install "platforms;android-35" "build-tools;35.0.1" "platform-tools"
           test -f "$SDK/platforms/android-35/android.jar"
       - name: Build LiveKit Android library
         uses: gradle/actions/setup-gradle@v4
@@ -66,22 +71,22 @@ jobs:
         run: |
           mkdir -p godot/addons/city_voice/bin
           cp android-voice/build/outputs/aar/*.aar godot/addons/city_voice/bin/cityvoice-release.aar
-      - name: Install Godot 4.4.1 and Android export templates
+      - name: Install Godot 4.7.2 and Android export templates
         run: |
-          curl -fL -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
+          curl -fL -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
           unzip -q /tmp/godot.zip -d /tmp
-          sudo mv /tmp/Godot_v4.4.1-stable_linux.x86_64 /usr/local/bin/godot
+          sudo mv /tmp/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
           chmod +x /usr/local/bin/godot
-          curl -fL -o /tmp/templates.tpz https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz
-          mkdir -p "$HOME/.local/share/godot/export_templates/4.4.1.stable"
+          curl -fL -o /tmp/templates.tpz https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.7.2.stable"
           unzip -q /tmp/templates.tpz -d /tmp/godot-templates
-          cp /tmp/godot-templates/templates/* "$HOME/.local/share/godot/export_templates/4.4.1.stable/"
+          cp /tmp/godot-templates/templates/* "$HOME/.local/share/godot/export_templates/4.7.2.stable/"
       - name: Install Android Gradle build template
         working-directory: godot
         run: |
           mkdir -p android/build
-          unzip -oq "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_source.zip" -d android/build
-          printf '4.4.1.stable\n' > android/.build_version
+          unzip -oq "$HOME/.local/share/godot/export_templates/4.7.2.stable/android_source.zip" -d android/build
+          printf '4.7.2.stable\n' > android/.build_version
           touch android/build/.gdignore
           test -f android/build/build.gradle
           mkdir -p "$HOME/.config/godot"
@@ -94,8 +99,6 @@ jobs:
           /tmp/voz-font-env/bin/python godot/tools/generate_display_font.py godot/ui/fonts/vozrozhdenie_display.ttf
           test -s godot/ui/fonts/vozrozhdenie_display.ttf
           /tmp/voz-font-env/bin/python godot/tools/prepare_portraits.py
-          /tmp/voz-font-env/bin/python godot/tools/prepare_stage_art.py
-          /tmp/voz-font-env/bin/python godot/tools/upscale_city_stage_art.py
           /tmp/voz-font-env/bin/python godot/tools/verify_city_graphics.py
       - name: Prepare background soundtrack
         run: |
@@ -122,14 +125,14 @@ jobs:
           [[ "$CERT" == "$EXPECTED_CERT" ]] || { echo "::error::Signing certificate changed"; exit 1; }
           VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
           sed -i "s|^version/code=.*|version/code=$VERSION_CODE|" export_presets.cfg
-          sed -i "s|^version/name=.*|version/name=\"0.4.$GITHUB_RUN_NUMBER\"|" export_presets.cfg
+          sed -i "s|^version/name=.*|version/name=\"0.5.$GITHUB_RUN_NUMBER\"|" export_presets.cfg
           mkdir -p build
           godot --headless --path . --editor --quit
           godot --headless --path . --export-release Android build/vozrozhdenie-chr.apk
-          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.1/apksigner"
           ACTUAL_CERT="$("$APKSIGNER" verify --print-certs build/vozrozhdenie-chr.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
           [[ "$ACTUAL_CERT" == "$EXPECTED_CERT" ]] || { echo "::error::APK signing certificate mismatch"; exit 1; }
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/vozrozhdenie-chr.apk | grep -E '^package:|^application-label:'
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging build/vozrozhdenie-chr.apk | grep -E '^package:|^application-label:'
       - uses: actions/upload-artifact@v4
         with:
           name: vozrozhdenie-chr-apk

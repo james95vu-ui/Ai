@@ -448,8 +448,8 @@ func chat_tabs(voice_selected: bool):
 	voice_button.disabled = not host.voice_chat_enabled
 	ChatArt.decorate(text_button,"dark" if voice_selected else "gold")
 	ChatArt.decorate(voice_button,"gold" if voice_selected else "dark")
-	ChatArt.button_icon(text_button,load("res://ui/icons/chat.svg"),28)
-	ChatArt.button_icon(voice_button,load("res://ui/icons/mic.svg"),28)
+	ChatArt.button_icon(text_button,load("res://assets/redesign/icons/text-chat.svg"),28)
+	ChatArt.button_icon(voice_button,load("res://assets/redesign/icons/voice.svg"),28)
 	for tab in [text_button,voice_button]:
 		tab.clip_text = true
 		tabs.add_child(tab)
