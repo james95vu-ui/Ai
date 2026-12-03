@@ -1,3214 +1,493 @@
 {
   "visual_matching_verified": false,
-  "miniature_assignment": "set order mapped to existing city order; provisional",
   "assets": [
     {
-      "path": "godot/stages/achkhoy_martan/stage_01.webp",
-      "sha256": "0aa75554dee45d22d1ba2faa2afe05f9823c70489a6e29e6bbb0011b2854edaf",
-      "size": [
-        328,
-        198
-      ]
-    },
-    {
-      "path": "godot/stages/achkhoy_martan/stage_02.webp",
-      "sha256": "3b57c3ebc14db400c81cf4029b830c24c02477d5a181e58ce3dce407b75d490a",
-      "size": [
-        328,
-        198
-      ]
-    },
-    {
-      "path": "godot/stages/achkhoy_martan/stage_03.webp",
-      "sha256": "402a63bf727c55ad996ac7d26ec7ec405d6908c000e9612642aede782238a6db",
-      "size": [
-        328,
-        198
-      ]
-    },
-    {
-      "path": "godot/stages/achkhoy_martan/stage_04.webp",
-      "sha256": "60332c3a8e70ebf560b7148ecc930c7bf81b2c0d58011c69dccefd9b19a543b3",
-      "size": [
-        328,
-        198
-      ]
-    },
-    {
-      "path": "godot/stages/achkhoy_martan/stage_05.webp",
-      "sha256": "a877dd41248d1a668165cf0b96172f7ad5029edfdc355e9515a226aeae300756",
-      "size": [
-        328,
-        198
-      ]
-    },
-    {
-      "path": "godot/stages/achkhoy_martan/stage_06.webp",
-      "sha256": "36597286b39aefc7856abdbd44dfceda2ea30e74ada916193bbbce201f74992e",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/achkhoy_martan/stage_07.webp",
-      "sha256": "b547e29c0a212e2326cb535cdf17cde2a9df7603fb24a501b3d0f684f6306fc7",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/achkhoy_martan/stage_08.webp",
-      "sha256": "b513cca953625e207ed00a1092530fac0d12d2c76d4bebeec12747d4a8e1e250",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/achkhoy_martan/stage_09.webp",
-      "sha256": "6c876be03785ceb1eb69684ddb34d6e7294fad9b4233edd9f2d2d552a5d17d05",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/achkhoy_martan/stage_10.webp",
-      "sha256": "68b516afde9d6d2787664d334af58b554d0ff5e139d347cca5943e3b662ce2b3",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/achkhoy_martan/stage_11.webp",
-      "sha256": "47d497c2a53171f0f3803651fd7087ea09a2ba9f84e39ffbb9fcb0eb77e256e2",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/achkhoy_martan/stage_12.webp",
-      "sha256": "59cea317cb90e8111daf545d1cdadc8086814387ee11078280fde4d3d63c5c7e",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/achkhoy_martan/stage_13.webp",
-      "sha256": "96a77e35e9b6f5fd0b022ed65a1114eab76125fa7ffb9e143735359412c50b77",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/f_08_11_1.webp",
+      "sha256": "70d75e76c9540932d8576ff82c386be4d979ad451bf7196c075091e0dd9e4d44"
     },
     {
-      "path": "godot/stages/achkhoy_martan/stage_14.webp",
-      "sha256": "d72dceede1ec3a9adffa08de065ed6120fe4ad9259d100e1c4f6e4b96beab11a",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/f_08_11_2.webp",
+      "sha256": "af3b237ae1bd9b0256d51df7d1c0bcc5d87b8e1ff4bc0de27fb68ca492346d33"
     },
     {
-      "path": "godot/stages/achkhoy_martan/stage_15.webp",
-      "sha256": "9a2660c7ae1ba2fa69c7bedb5785731ee66ea9aace55450da1ebd9a1655a1315",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/f_08_11_3.webp",
+      "sha256": "7957a52882c858d0f100c6d6bcac89a3b080d4ddcf3dfc3e027e7cc4b72352a4"
     },
     {
-      "path": "godot/stages/achkhoy_martan/stage_16.webp",
-      "sha256": "cc7880bcb7fe7286c417055eeeffc763b51bce3be8d586a343556f2f36b965dd",
-      "size": [
-        328,
-        198
-      ]
+      "path": "godot/assets/redesign/avatars/f_08_11_4.webp",
+      "sha256": "9283fc5b0b8bba7d7d3c45142b5d9df4dcfc87a1ec074938e03d0ad4a6818cf4"
     },
     {
-      "path": "godot/stages/achkhoy_martan/stage_17.webp",
-      "sha256": "193ff23fa491a7a9464ccdf01ff2c0e57bf636b312f8c3b9242124418aa5a5a8",
-      "size": [
-        328,
-        198
-      ]
+      "path": "godot/assets/redesign/avatars/f_08_11_5.webp",
+      "sha256": "587606f01dd9dff6c0afd2f82fb306ae02f0839eab9850bbc17ddce8bad05791"
     },
     {
-      "path": "godot/stages/achkhoy_martan/stage_18.webp",
-      "sha256": "e48d9d9a02bf2b4081ba07f54eedaaaf3713884e85f6200df3b2580ac55ebd41",
-      "size": [
-        328,
-        198
-      ]
+      "path": "godot/assets/redesign/avatars/f_12_14_1.webp",
+      "sha256": "755b089feeab95e32c9fd5a151acac29979abc6a18f95f53af015e8f9135ae91"
     },
     {
-      "path": "godot/stages/achkhoy_martan/stage_19.webp",
-      "sha256": "8610f0902b6f74174b18108d3956a945693a42c19db6e079f7b52b206543048c",
-      "size": [
-        328,
-        198
-      ]
+      "path": "godot/assets/redesign/avatars/f_12_14_2.webp",
+      "sha256": "975c81eff640a9f753be33c1a91862fb565282eadacd3d004082c6fda65f3387"
     },
     {
-      "path": "godot/stages/achkhoy_martan/stage_20.webp",
-      "sha256": "40b72eba3856e117e3f808d5610d0f8026677108bfa406a099c6f8990a215fb8",
-      "size": [
-        328,
-        198
-      ]
+      "path": "godot/assets/redesign/avatars/f_12_14_3.webp",
+      "sha256": "b4f357d1da7c5a6042001ed6e660a922c8f62dcc3e765336b5baaa8f63046824"
     },
     {
-      "path": "godot/stages/argun/stage_01.webp",
-      "sha256": "9383d9d28aee22f044f50587d29d01919c4ea81f188e64c1125d4cb16d1ec2af",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/f_12_14_4.webp",
+      "sha256": "b8f9736ff463987f6e8b20171cef0b8eebaa38d3bb7df09a7d6c7d919befa4dc"
     },
     {
-      "path": "godot/stages/argun/stage_02.webp",
-      "sha256": "d8c4fcdfee240e6abc227518ace89a0aeb23efec12b5c224a2c54f2dbf9fb0aa",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/f_12_14_5.webp",
+      "sha256": "28b74a4f84451d1d46ef8e9385f1c7338c895d4a5f1ac45921cffc09b88dd367"
     },
     {
-      "path": "godot/stages/argun/stage_03.webp",
-      "sha256": "346476805dcd24aa26a8934a21b0d657f53dbeff0bcf9e56053bd62b738c606b",
-      "size": [
-        329,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/f_15_17_1.webp",
+      "sha256": "44a33bd2c7f0d95cd976193443733dbff24367be72dd1a14d3295ad2d99fac82"
     },
     {
-      "path": "godot/stages/argun/stage_04.webp",
-      "sha256": "2509baf58550482361aac5b44e7a9307fb3d8cd755f15b090d66d4fbb191ac10",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/f_15_17_2.webp",
+      "sha256": "4532fd3a3a97be5473762530315ecb897d84a11be84ea742add2140a6859911b"
     },
     {
-      "path": "godot/stages/argun/stage_05.webp",
-      "sha256": "ae121dcffc0fa5bb2348042a4ca687b685f51f31223e67e5a79c171b6ef09375",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/f_15_17_3.webp",
+      "sha256": "18fab737d43565b3d0d42cab47ff56ca9b90b52a694937d5214c7651caf4f559"
     },
     {
-      "path": "godot/stages/argun/stage_06.webp",
-      "sha256": "cda42dcb38829d56e4d1bb9b9bc10dbce24c1a7be83effd3fafc06a40f1a7bce",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/f_15_17_4.webp",
+      "sha256": "7f984e8a602c0b3b308ba5895d61d8673708ae1d5206bb2250aa922ef0af90b4"
     },
     {
-      "path": "godot/stages/argun/stage_07.webp",
-      "sha256": "0e75ed1723818c406b191f06a3e8fed15cc39c66d3247cf91386eb45393aa7c2",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/f_15_17_5.webp",
+      "sha256": "6e742a327a3eb8d25750ed08c9135bd3eb4f644ab3a1f2a819b6ceb3ae7acd3f"
     },
     {
-      "path": "godot/stages/argun/stage_08.webp",
-      "sha256": "2bbd6f342ece0e52a1b9aaed957ab403abadacc79d3afa2666fb5e22219de575",
-      "size": [
-        329,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/f_18_21_1.webp",
+      "sha256": "c49aea613221b1bcb01e31a2705cf3aa32694b54bfca0dba957c3b065683bce1"
     },
     {
-      "path": "godot/stages/argun/stage_09.webp",
-      "sha256": "a23c3d74a5ad8b59308aaf81de73556b0c920c0f40bf0dba080402f5f24f38f1",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/f_18_21_2.webp",
+      "sha256": "12efc8d9d9112717461006d65353571fc250cee761ce53fd1b9ea43bbff56d79"
     },
     {
-      "path": "godot/stages/argun/stage_10.webp",
-      "sha256": "d61ed4377a82641067f59fe44bcf406166e1022bbea46b6205e23290a4a771cc",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/f_18_21_3.webp",
+      "sha256": "b31e22332c3b9a969a3b2c3ce19910c520274cccaed42c14d2cb8c890087a691"
     },
     {
-      "path": "godot/stages/argun/stage_11.webp",
-      "sha256": "d11a78b0a920fbffa074aaec40fa926d10ca62fa8a1aff37131fe78e4e343337",
-      "size": [
-        328,
-        198
-      ]
+      "path": "godot/assets/redesign/avatars/f_18_21_4.webp",
+      "sha256": "ab8207d8fc7a2e8ee021e0436bb93f6a1c041652f152399e21ba42ed880378c1"
     },
     {
-      "path": "godot/stages/argun/stage_12.webp",
-      "sha256": "3918d21401c1db6324000e6121ad7290fde795987010e6800b52b8cf44ac6f67",
-      "size": [
-        328,
-        198
-      ]
+      "path": "godot/assets/redesign/avatars/f_18_21_5.webp",
+      "sha256": "597d4818b5d741603d5d8ed8fb0fbc088b0c656f77a898ed707d98ef15f3464b"
     },
     {
-      "path": "godot/stages/argun/stage_13.webp",
-      "sha256": "6768294442b14aaf94d4cbd8214e56877d54b795371a9a922ec735a8190b70c2",
-      "size": [
-        329,
-        198
-      ]
+      "path": "godot/assets/redesign/avatars/f_22_25_1.webp",
+      "sha256": "cfad56945f3b9b2dca37199257954250bdbadad011257ec2fd17f076e3da5fb2"
     },
     {
-      "path": "godot/stages/argun/stage_14.webp",
-      "sha256": "627424587dd2d617d272145420640d3ce3a1aa6ebca586fae3393b6a7abf6450",
-      "size": [
-        328,
-        198
-      ]
+      "path": "godot/assets/redesign/avatars/f_22_25_2.webp",
+      "sha256": "feff946c8f35024e8c517889cde3a94fd16c87db018a0883c31b7e53a2f795c7"
     },
     {
-      "path": "godot/stages/argun/stage_15.webp",
-      "sha256": "e6921dad5a36eaaee5fe8141485186c1ccc6a4b0f7c6ab320e491985fbf484c6",
-      "size": [
-        328,
-        198
-      ]
+      "path": "godot/assets/redesign/avatars/f_22_25_3.webp",
+      "sha256": "479bd4025aae9dd8b04687ef02137df96803826034d6dfce39a7dcb0310c1382"
     },
     {
-      "path": "godot/stages/argun/stage_16.webp",
-      "sha256": "47fe1d706ad10775dcd884a8e8c73e7cbd4346eda2c0a845513ea718c409aa07",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/f_22_25_4.webp",
+      "sha256": "e8b49e00adee1a6cba42cd2f908fe8b993b0cfc26d3dfcc0ca97e16c4a384161"
     },
     {
-      "path": "godot/stages/argun/stage_17.webp",
-      "sha256": "45baf03bc3b39131cbb80e11e2cef62277410eb1efa76d0b85d95bbb1c404092",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/f_22_25_5.webp",
+      "sha256": "ceea322aaf8ca0e91ba2bcec0ee3b717538178496b46172ae9f25658f7d281bd"
     },
     {
-      "path": "godot/stages/argun/stage_18.webp",
-      "sha256": "6982c3944e0c4909784453cfa897283dea4100bc666707868bcf1493ba0d19bb",
-      "size": [
-        329,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/m_08_11_1.webp",
+      "sha256": "93f9dfa68308c257202726640d11ea4b058da495c9d6937b0fadc13de1a5d862"
     },
     {
-      "path": "godot/stages/argun/stage_19.webp",
-      "sha256": "8e546f2d6b9aedcd3d1d81d6a6538252a043c8667f48f66077e4ffb068f48889",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/m_08_11_2.webp",
+      "sha256": "c179535c31225f60dab49602d220fc4b8b464df9c83a7ab12b2f07bd69df04e6"
     },
     {
-      "path": "godot/stages/argun/stage_20.webp",
-      "sha256": "c506f44d9e92dce85e29b5a562561f61518acf962eac92c0ff57038ce03273a5",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/m_08_11_3.webp",
+      "sha256": "8e1fca339f9f11816509c15369ead51ff5b92ad7b5ef43b4df871db69d203e34"
     },
     {
-      "path": "godot/stages/grozny/stage_01.webp",
-      "sha256": "e428e6fc557b3f63f14b8cf893ecc3b5e6458212cf36f88c8162b95283de25a3",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/m_08_11_4.webp",
+      "sha256": "b13e276e6ebd15164e855c0f87abbe415a19809e986c33ae1b409a664fd8fbc4"
     },
     {
-      "path": "godot/stages/grozny/stage_02.webp",
-      "sha256": "d2fc04a6d05afd792026f0f762aad722c74af2f181bb772811ae632a7f59fe47",
-      "size": [
-        329,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/m_08_11_5.webp",
+      "sha256": "e45c39c77cb7b24e3cd00572169c28ea2b45c57d5faf045ea1963b23c3475ad0"
     },
     {
-      "path": "godot/stages/grozny/stage_03.webp",
-      "sha256": "c823cf3af9339e9d4d276b89003ffb91c2a8933227b344e8243d494c480520a8",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/m_12_14_1.webp",
+      "sha256": "3c3e5b2ec999bb8a301452ef9bff4464893e12b6c7fe4a33d47188f9048ab558"
     },
     {
-      "path": "godot/stages/grozny/stage_04.webp",
-      "sha256": "cb1ce0e8ef969dfcf1743810cf1509d53830ebb1a86c49c03a74884a08749984",
-      "size": [
-        329,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/m_12_14_2.webp",
+      "sha256": "19fee9ba6e0426a6712bda831496a580be66a6177dcf8435af300e1fe9725f0d"
     },
     {
-      "path": "godot/stages/grozny/stage_05.webp",
-      "sha256": "4b5b36c9de2993a21adcb9e16e2feeab86e55c0bd4a1132be10db51b1efbfcad",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/m_12_14_3.webp",
+      "sha256": "44ec3f4d4b81b1f6052f8c56e3c9f90c4a3f71e2d96422ac96f14404d8f281d1"
     },
     {
-      "path": "godot/stages/grozny/stage_06.webp",
-      "sha256": "bbd8941ecd610f3d8555ba597f0d05fd526a174a947c3f5dba81a8c1db6d0232",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/m_12_14_4.webp",
+      "sha256": "f033c9a540cb7d57cace7824e853cae67950d889602ab155285862c97df763e2"
     },
     {
-      "path": "godot/stages/grozny/stage_07.webp",
-      "sha256": "9ecf280b05a6d4f924dea6d3ca74b16589cfa92dec939f5610fb185ed45e442a",
-      "size": [
-        329,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/m_12_14_5.webp",
+      "sha256": "87e8bc392a591d68711a46d97799bb8aef73c5ff77989aa45c9774eca9af9331"
     },
     {
-      "path": "godot/stages/grozny/stage_08.webp",
-      "sha256": "1300f4c7dc28a116ab69824585231a6bde9e407ab176f7b4cb35dca6fb3244ac",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/m_15_17_1.webp",
+      "sha256": "ee545b69aa15eb99ae6b6136526ebe7a75436220b7716fc8a3c4d1d2aae0aeb1"
     },
     {
-      "path": "godot/stages/grozny/stage_09.webp",
-      "sha256": "38fd3ea6a23f70e75f82fce145133a0552872fa6bafaf494d1dbaa96f6ac8332",
-      "size": [
-        329,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/m_15_17_2.webp",
+      "sha256": "ecf69f7f4797c731a319aaa76df3a042c048afdffa48c7a86619282cdfed7a4f"
     },
     {
-      "path": "godot/stages/grozny/stage_10.webp",
-      "sha256": "5eef46fc41ddffc02a22c2a13b07a441860c25a08f8d2f5a3d2539ff408bd146",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/m_15_17_3.webp",
+      "sha256": "ab7b3c838e853977232201219c0354e4e7e3eee5b4314a4944ccd86a565bb669"
     },
     {
-      "path": "godot/stages/grozny/stage_11.webp",
-      "sha256": "76d822e729a00d8fde1c22bbb5b44c55a27d4358816bf203703eb79f5a99f5c0",
-      "size": [
-        328,
-        198
-      ]
+      "path": "godot/assets/redesign/avatars/m_15_17_4.webp",
+      "sha256": "3afb0c4ec74483ef525f313f89a95ad68ae2ac4bdd2ac649a938c526a31fc03f"
     },
     {
-      "path": "godot/stages/grozny/stage_12.webp",
-      "sha256": "fbd0b58768f9f4cca2a46d904c2a53a112c5fe431539b7ae5d0e42725dcc196e",
-      "size": [
-        329,
-        198
-      ]
+      "path": "godot/assets/redesign/avatars/m_15_17_5.webp",
+      "sha256": "3f3da43ea6895e1f64c67b21a30f11d0c21f3c676d9ef4b9ab60aae4dd259f32"
     },
     {
-      "path": "godot/stages/grozny/stage_13.webp",
-      "sha256": "f4fa7d4ffac02662edeaf6fe40a646b1e93ef4d3492df96a8fb00264cfb80c60",
-      "size": [
-        328,
-        198
-      ]
+      "path": "godot/assets/redesign/avatars/m_18_21_1.webp",
+      "sha256": "621309566aee8c812124b1c4d854228e21360eadeabae9072df9dc36feb260a4"
     },
     {
-      "path": "godot/stages/grozny/stage_14.webp",
-      "sha256": "39395081c9e9c57bd0acf16fcff871a626d02e30f1559a7464cd2315b71a9a97",
-      "size": [
-        329,
-        198
-      ]
+      "path": "godot/assets/redesign/avatars/m_18_21_2.webp",
+      "sha256": "e9847daf2ef28ddd90bf9709015f8b1334bbf1bdb116e8a22a6a8037ab542b02"
     },
     {
-      "path": "godot/stages/grozny/stage_15.webp",
-      "sha256": "80d72c927cf981c431eb3d30175ec0296360ac01a16a77f64a8ef600df79ee23",
-      "size": [
-        328,
-        198
-      ]
+      "path": "godot/assets/redesign/avatars/m_18_21_3.webp",
+      "sha256": "60d658579233b8c84e8e52d420047e96f01cdc74ab1078a6074181efff5d2e4d"
     },
     {
-      "path": "godot/stages/grozny/stage_16.webp",
-      "sha256": "88aa74b4f386a98c6e6605469d5a897c01521481762ea5565d2a9a3b8ee154c0",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/m_18_21_4.webp",
+      "sha256": "c0287293bd336b5bab729a77950455b5e70e29fe711525ebaefdd5e09403defd"
     },
     {
-      "path": "godot/stages/grozny/stage_17.webp",
-      "sha256": "1d031ef7cd0b6b1ea87879b3b120d77728832dc8109b0f14042be1e11205e6cc",
-      "size": [
-        329,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/m_18_21_5.webp",
+      "sha256": "a1c1e93170bd95b89e9073a8f20d72cbc639d01395dd10edec63e8502ef7b157"
     },
     {
-      "path": "godot/stages/grozny/stage_18.webp",
-      "sha256": "b7b8d77251872420cac366b777dba01aca0bd9588c4c1281373bd52768c2e8a3",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/m_22_25_1.webp",
+      "sha256": "a989e629a67faa2661d2d322ecd4c5299819e1b85f9cdcc7ecf47d74a4192046"
     },
     {
-      "path": "godot/stages/grozny/stage_19.webp",
-      "sha256": "a60cab1b2a70874c0a71910aae33766c458fb3e3b98a9f69acd73b61e36561e5",
-      "size": [
-        329,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/m_22_25_2.webp",
+      "sha256": "35cf8e42a822476bb04f20a919b601e0495fa546b393194599f4769ef45a24e3"
     },
     {
-      "path": "godot/stages/grozny/stage_20.webp",
-      "sha256": "03d02f7ba3cda956f727db9e60e1067037e1e23dd2f4b373d6bad49dfe51901e",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/m_22_25_3.webp",
+      "sha256": "b25f648c346f325867234dc3c59f321b6261103846f29329d08a98bf44e5cfcd"
     },
     {
-      "path": "godot/stages/gudermes/stage_01.webp",
-      "sha256": "866a063f4f0243292abf989542e487fee8aa6e966629124f1b558ffc7281c26e",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/m_22_25_4.webp",
+      "sha256": "38f0afd517adf16406b1239557b36bf742ce49e61f87b106727716153114cbc8"
     },
     {
-      "path": "godot/stages/gudermes/stage_02.webp",
-      "sha256": "bd7061f664afde70c16a2e33d9de4bad5ee944afcce55103f05e035f193e5918",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/avatars/m_22_25_5.webp",
+      "sha256": "efa8cfe4fe288ea20a3981423135d9213e0909ebddab1a3dfadd369c025f806b"
     },
     {
-      "path": "godot/stages/gudermes/stage_03.webp",
-      "sha256": "f23a5b503d19b94193c9df44b4ab617012dd9a35f896c4d7cb08bd373959b094",
-      "size": [
-        329,
-        197
-      ]
+      "path": "godot/assets/redesign/city_panoramas/achkhoy_martan.webp",
+      "sha256": "ef2f3577859a3640fce23e99d33f30c905b44432556e346ae24f987c77ad38f4"
     },
     {
-      "path": "godot/stages/gudermes/stage_04.webp",
-      "sha256": "5aa419fc0f59a00f18f6dc930815df284187e6407ad13a8d2be58af37da74408",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/city_panoramas/argun.webp",
+      "sha256": "5a45713a950c13fe1ae58c8284749861eda47a3ed99bfd82f7072418f17ac998"
     },
     {
-      "path": "godot/stages/gudermes/stage_05.webp",
-      "sha256": "6b57838c4734b9234ead6fa41ee11c4711ef7b04460b9c600da4a7afeadcf878",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/city_panoramas/grozny.webp",
+      "sha256": "a720a6128f68a605afa2772fd723dc373d1c8817efed9ccbad23e564697703ed"
     },
     {
-      "path": "godot/stages/gudermes/stage_06.webp",
-      "sha256": "88d74ba955064702fdba44d5a94339ac92c76b9e30dae9ad0f8365505caf60d7",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/city_panoramas/gudermes.webp",
+      "sha256": "f4d7f392bceae0691b60f1377598322f70b4d8987e9fdd32f52c96dde6bb629a"
     },
     {
-      "path": "godot/stages/gudermes/stage_07.webp",
-      "sha256": "51db648baa677b910b75c1c98b2294d535f6cf1766ff9f33d21f489786b71d2f",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/city_panoramas/kurchaloy.webp",
+      "sha256": "0c9bcd18e791559ca2e8af1966d9f739decbc615f5b2339a64b92a05a54b1fe1"
     },
     {
-      "path": "godot/stages/gudermes/stage_08.webp",
-      "sha256": "15a8ca90228e9cb68a7b5bde3c308bbcd3211e6fd8833df882d960f41c2f16c1",
-      "size": [
-        329,
-        197
-      ]
+      "path": "godot/assets/redesign/city_panoramas/oyskhara.webp",
+      "sha256": "ca5c1e2ae56526b392f3382f93122ac0561f9bd65a31240707013f0ef07dc16f"
     },
     {
-      "path": "godot/stages/gudermes/stage_09.webp",
-      "sha256": "6774a17a439fadedd3a0ce3a76d372615da3fda6ae47cc46bbed81079b27373e",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/city_panoramas/sernovodskoye.webp",
+      "sha256": "78d4e995572d3fd720e28e1e6ecbaf479ff25ff2885fbc39f50bd7b351f4db74"
     },
     {
-      "path": "godot/stages/gudermes/stage_10.webp",
-      "sha256": "093c81d34a3826904b7f2c4aabb47bab38651c147652c5f5e46a07b59b9013ae",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/city_panoramas/shali.webp",
+      "sha256": "2a06c34119ec50663bf02c9c719148ef6fe950248edd4392ceaf98cceb8a32e5"
     },
     {
-      "path": "godot/stages/gudermes/stage_11.webp",
-      "sha256": "96faf6dcd52bc52879128dbe182371e38e652305211fa6f97b98bfbd53cc18a8",
-      "size": [
-        328,
-        198
-      ]
+      "path": "godot/assets/redesign/city_panoramas/shatoy.webp",
+      "sha256": "d501f72dea916a44f0a307ee0fa9b8cee14929469f4dca60f1a7e870ac2f6bf6"
     },
     {
-      "path": "godot/stages/gudermes/stage_12.webp",
-      "sha256": "2052a3fc4a209957092074edfc9bf519240491a6aa1cdd75e01e728fe0585c70",
-      "size": [
-        328,
-        198
-      ]
+      "path": "godot/assets/redesign/city_panoramas/urus_martan.webp",
+      "sha256": "b79f5c4aca5b207a5132249c827c8a2a50df04f98a6f0f52624bdabebde28b8e"
     },
     {
-      "path": "godot/stages/gudermes/stage_13.webp",
-      "sha256": "0beb17954c90d2bc1555871a515c8ea10dc90bb1ae8c974934bc85bba246487d",
-      "size": [
-        329,
-        198
-      ]
+      "path": "godot/assets/redesign/icons/boost.svg",
+      "sha256": "8df8dfcc3377c1908022ae1944854ab576df684b2fe12866757813d0ac7705eb"
     },
     {
-      "path": "godot/stages/gudermes/stage_14.webp",
-      "sha256": "913c088969a58ae02515593559b86db0e86d9e4c3eface694097810d4d9e4077",
-      "size": [
-        328,
-        198
-      ]
+      "path": "godot/assets/redesign/icons/build.svg",
+      "sha256": "70c03d0ddaaaa69812fd2e0c353ebb59e4ec8d84e7f2713933421ff61713007d"
     },
     {
-      "path": "godot/stages/gudermes/stage_15.webp",
-      "sha256": "8c695ac181be2957350386718fecfda998697a62873e46ebb2c8faf9fa3233f9",
-      "size": [
-        328,
-        198
-      ]
+      "path": "godot/assets/redesign/icons/calendar.svg",
+      "sha256": "eacf9f2b5b988b831662e5ac9740d68ca8b0b93752aa56770cb074f6938033cd"
     },
     {
-      "path": "godot/stages/gudermes/stage_16.webp",
-      "sha256": "44716607214b9bfa3b575c0724998067f666cfe5ba510adcb7e8c272cc7c0ddb",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/icons/cities.svg",
+      "sha256": "1b1aaed53d06917de626cab5d69f84967418a23cfe1c241b955db7707178ef84"
     },
     {
-      "path": "godot/stages/gudermes/stage_17.webp",
-      "sha256": "6ca6817c5b02b5874b83df2a24ff2261369ab3d4b90e26f5b85c8e3943b55a8c",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/icons/city-silhouette.svg",
+      "sha256": "fa2a4457e5efda6bcc40ab3925561cf999ba4c4a038c11fb66bbcfad68b3e8a7"
     },
     {
-      "path": "godot/stages/gudermes/stage_18.webp",
-      "sha256": "0d1f971d74e69794db571d8f07ad15bf28d7e474077308a24f646e9d02fcb672",
-      "size": [
-        329,
-        197
-      ]
+      "path": "godot/assets/redesign/icons/coin-growth.svg",
+      "sha256": "678a1b860c203266c37a1ed57bdc25753bd34a378a9863938ca317ee29e3f6f1"
     },
     {
-      "path": "godot/stages/gudermes/stage_19.webp",
-      "sha256": "fe042f8a5f57fd5a30958b6b85b8a98a20c8a3bb9f22d3597d63dc49f4a98f6d",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/icons/coin.svg",
+      "sha256": "570663075eeeadd5003e9cf2d280abeaf97c9bace3b863cf323a5dd925e70871"
     },
     {
-      "path": "godot/stages/gudermes/stage_20.webp",
-      "sha256": "2ac5268ecf20deb9877ef178cf6b0c3f8b88c09b96a2fc788fb3e7dd90b67f37",
-      "size": [
-        328,
-        197
-      ]
+      "path": "godot/assets/redesign/icons/energy.svg",
+      "sha256": "1f46e40b54535626559e4865ff8f86a356fe2d7f7d42b1bd6a2ac81129767849"
     },
     {
-      "path": "godot/stages/kurchaloy/stage_01.webp",
-      "sha256": "6428a52cc78578cd15d10123bf7f4ef34b960ec1c3b3601e6691f52fb5c1e16e",
-      "size": [
-        328,
-        178
-      ]
+      "path": "godot/assets/redesign/icons/friends.svg",
+      "sha256": "1b6b47a11a3b19ebb6a57a186da48da8b390025db17168f882cd5b82427a7c14"
     },
     {
-      "path": "godot/stages/kurchaloy/stage_02.webp",
-      "sha256": "1bf77bd8a4e241ab043a0cb94833a97d944977295b42c9d61205bb26e85852f4",
-      "size": [
-        328,
-        178
-      ]
+      "path": "godot/assets/redesign/icons/gift.svg",
+      "sha256": "30d4134764221174df2c187dc7a017d46e45ece2b6102cfa2ef21305b910b2f0"
     },
     {
-      "path": "godot/stages/kurchaloy/stage_03.webp",
-      "sha256": "cbeaf936bd2667988bc3e52aa848003b116ec29d1aa577fd77e37c3b900dbcb4",
-      "size": [
-        328,
-        178
-      ]
+      "path": "godot/assets/redesign/icons/income.svg",
+      "sha256": "02e28cf33dd81451d1ca24c1dd6ea93bc50702450a3ea11e31aa648ae28094f5"
     },
     {
-      "path": "godot/stages/kurchaloy/stage_04.webp",
-      "sha256": "58aac5bc06335263a9e26aa89a2b2f3a7b3908ac53f1112863344cd3bfd1627b",
-      "size": [
-        328,
-        178
-      ]
+      "path": "godot/assets/redesign/icons/profile.svg",
+      "sha256": "34908da3bc89c89858ca9abebe84d29196cf658aba81e98fbc93535475b5639c"
     },
     {
-      "path": "godot/stages/kurchaloy/stage_05.webp",
-      "sha256": "01660a11bbd70d7bfed1b4242de7e233100ac8009a30736f04e32a77792c2002",
-      "size": [
-        328,
-        178
-      ]
+      "path": "godot/assets/redesign/icons/settings.svg",
+      "sha256": "fe4c08447dc9cfe6a7e4a64edc4ff59a7f02abbf47f260b5bef606cc25d1ae88"
     },
     {
-      "path": "godot/stages/kurchaloy/stage_06.webp",
-      "sha256": "c65a6bba3175ebe725f5c5e64f101df72301a7b17a6e5886a220e05cd4a0e360",
-      "size": [
-        328,
-        178
-      ]
+      "path": "godot/assets/redesign/icons/tap.svg",
+      "sha256": "a794762c1d11cf520911b036f53120750fb3a498b880d6aae46d77b029d996f0"
     },
     {
-      "path": "godot/stages/kurchaloy/stage_07.webp",
-      "sha256": "d1a10e8984ccb44d13a45777e54f13fa1a45df859ec7282ef4913a84bccfcf76",
-      "size": [
-        328,
-        178
-      ]
+      "path": "godot/assets/redesign/icons/tasks.svg",
+      "sha256": "8036f2ac64dbed4dfa5332f225a96b017bd58b153c06d1bc38d7dc0f49642224"
     },
     {
-      "path": "godot/stages/kurchaloy/stage_08.webp",
-      "sha256": "c712b75e26190d8bdc3a0b3d5c48ca5ab048589ca3a84bc4f5d979e3fc7ad3ba",
-      "size": [
-        328,
-        178
-      ]
+      "path": "godot/assets/redesign/icons/text-chat.svg",
+      "sha256": "74021fec73b55f310f4cc54e2ac25f414562148d289d48a9ce445240e83c916c"
     },
     {
-      "path": "godot/stages/kurchaloy/stage_09.webp",
-      "sha256": "a391416e4532ee4469546a3bb22d9bdf3ff4292f6066fd6cc53ab708eecef5b9",
-      "size": [
-        328,
-        178
-      ]
+      "path": "godot/assets/redesign/icons/upgrades.svg",
+      "sha256": "c5c72ee5d30442f954c83ae8ff3343a90f608b5e6111d8190fa68fa20ca09c5e"
     },
     {
-      "path": "godot/stages/kurchaloy/stage_10.webp",
-      "sha256": "7bab2c7b31e90b2d874b7321cd3e031ca785c81a99d8064da8e8aeece0e576e1",
-      "size": [
-        328,
-        178
-      ]
+      "path": "godot/assets/redesign/icons/voice.svg",
+      "sha256": "0672711a9968a837567bb3766e4c7fecca2c0f5a04010151ac9db1ace6bdcdcd"
     },
     {
-      "path": "godot/stages/kurchaloy/stage_11.webp",
-      "sha256": "03761cb5ab278c3f99c087155eba76533e5ed98218d56f8157c3e1e537513527",
-      "size": [
-        328,
-        179
-      ]
+      "path": "godot/assets/redesign/map_markers/stage_01.webp",
+      "sha256": "6a30022d6b74e6c47a4892fb295ca89e680369b9a2989629be0e4727a63c3bbb"
     },
     {
-      "path": "godot/stages/kurchaloy/stage_12.webp",
-      "sha256": "b9120a7b86b7b9d2ec100722a09de66a3adec7a9e7ac9e9408114b0ac43b5f60",
-      "size": [
-        328,
-        179
-      ]
+      "path": "godot/assets/redesign/map_markers/stage_02.webp",
+      "sha256": "792b1fa13e374bce4e8c1481d557f00c62449d54037cdcf6841fb11e5a4aa4e3"
     },
     {
-      "path": "godot/stages/kurchaloy/stage_13.webp",
-      "sha256": "36ab4d48b990d9afd7d5d80f8bc7e4afd7898fff2aafc9a4d9538ed99c354bc7",
-      "size": [
-        328,
-        179
-      ]
+      "path": "godot/assets/redesign/map_markers/stage_03.webp",
+      "sha256": "469b85435a70f141a63199d1766891ad2b19a18d3212bf410a0f1831e0cd5b08"
     },
     {
-      "path": "godot/stages/kurchaloy/stage_14.webp",
-      "sha256": "d4c93d99ddd7bb2cfa574462e2bf9b6d6c74c00130dc180cad7aa4b6eabd0f3c",
-      "size": [
-        328,
-        179
-      ]
+      "path": "godot/assets/redesign/map_markers/stage_04.webp",
+      "sha256": "dee13212ecc29bf3e123b16aea2939a4663db768cb1daa67ea9c2119527ad3b6"
     },
     {
-      "path": "godot/stages/kurchaloy/stage_15.webp",
-      "sha256": "8591d44a4e60ec196fd806040c86a5586548b63958f88e3f51249b08b83469f5",
-      "size": [
-        328,
-        179
-      ]
+      "path": "godot/assets/redesign/map_markers/stage_05.webp",
+      "sha256": "49ead7fdb5cf39328b5ee2d2f915bb30205863615096929c1fc04dd9c71ce341"
     },
     {
-      "path": "godot/stages/kurchaloy/stage_16.webp",
-      "sha256": "daee3d201d5cb9a5011f24eded2bf956d7de6f1459199c04440f258cd16470e4",
-      "size": [
-        328,
-        178
-      ]
+      "path": "godot/assets/redesign/map_markers/stage_06.webp",
+      "sha256": "67658fb5a15185c80557ad161a71f77266ff58530255157fe023798bb78772c0"
     },
     {
-      "path": "godot/stages/kurchaloy/stage_17.webp",
-      "sha256": "d458e9559a57fd3223aba726b9a2a63268c24d818585756598453c23987a8402",
-      "size": [
-        328,
-        178
-      ]
+      "path": "godot/assets/redesign/map_markers/stage_07.webp",
+      "sha256": "3111899186d0ecd6db1d052a0c9bdf58131b998bf5bc949725f2f90e8bc943af"
     },
     {
-      "path": "godot/stages/kurchaloy/stage_18.webp",
-      "sha256": "c0cabe6879a5b8896c8beea28e57e8a5c26b553b20d83e3a497e500ed3c027d9",
-      "size": [
-        328,
-        178
-      ]
+      "path": "godot/assets/redesign/map_markers/stage_08.webp",
+      "sha256": "4b9689321278b13838d95b51af2c18c76e5a91db0d501754aac0b7bb48e7c70e"
     },
     {
-      "path": "godot/stages/kurchaloy/stage_19.webp",
-      "sha256": "49847af9b4d272bb8795363f3446bcf2f7916e82e91e028777d2202f9c44aa5d",
-      "size": [
-        328,
-        178
-      ]
+      "path": "godot/assets/redesign/map_markers/stage_09.webp",
+      "sha256": "fa4efbbdba6664e5a8d52a7d39510a89ede3f5eaa734e426a03a7ef76d5de194"
     },
     {
-      "path": "godot/stages/kurchaloy/stage_20.webp",
-      "sha256": "61119197d773d0644ed2b019b26c5bbbf1465a86b448ba58a4ada5c910f160ce",
-      "size": [
-        328,
-        178
-      ]
+      "path": "godot/assets/redesign/map_markers/stage_10.webp",
+      "sha256": "103567ab8a7f7aa855c1e6e2584a6d2f05a60bfc8eb07e83393f6dac9c093e75"
     },
     {
-      "path": "godot/stages/oyskhara/stage_01.webp",
-      "sha256": "fba2c9af2de197fb32de95252304fa509d3dcf981ba6a754eff73592aa7aa7c6",
-      "size": [
-        301,
-        202
-      ]
+      "path": "godot/assets/redesign/map_markers/stage_11.webp",
+      "sha256": "c308cdc96e313b403e4e257a029e33b183213bbb67dcbe580dc97f4d78e43b54"
     },
     {
-      "path": "godot/stages/oyskhara/stage_02.webp",
-      "sha256": "9f85081b58e4c488b5e0e00a885bb386973e9d990bfc9ef2f7ed3e66b4aab5be",
-      "size": [
-        301,
-        202
-      ]
+      "path": "godot/assets/redesign/map_markers/stage_12.webp",
+      "sha256": "c244c341ec197e4dca56e520c26bf625ec03170a4ad0577236e2ecdad38e81f9"
     },
     {
-      "path": "godot/stages/oyskhara/stage_03.webp",
-      "sha256": "fea1fe616bd47244cdd737ee1f48f5b67a7aee94c54e6bed3c1b3e5c9886e361",
-      "size": [
-        302,
-        202
-      ]
+      "path": "godot/assets/redesign/map_markers/stage_13.webp",
+      "sha256": "20b6b278d3bbd94b5114dbfbab39fae5766b4ba637eac504054bb6aaf75ef957"
     },
     {
-      "path": "godot/stages/oyskhara/stage_04.webp",
-      "sha256": "805463b571f92970b9055a9e17abcf419ca2bf18e55a1b49c0bf5096a7c0fa69",
-      "size": [
-        301,
-        202
-      ]
+      "path": "godot/assets/redesign/map_markers/stage_14.webp",
+      "sha256": "ce2b23ed46e083d48e5bc75e6eeb1188fa11dc67a863c7242b659e47e3c093c7"
     },
     {
-      "path": "godot/stages/oyskhara/stage_05.webp",
-      "sha256": "227f31fbfd310df4a025e7880d4a43e963de0ef5dfd6cc6cf7f0a11429889f29",
-      "size": [
-        301,
-        202
-      ]
+      "path": "godot/assets/redesign/map_markers/stage_15.webp",
+      "sha256": "a608ee69e3a408c6a036b2ae5feafc1ea5bc7a6f210e020fc3738a06dbacd2bb"
     },
     {
-      "path": "godot/stages/oyskhara/stage_06.webp",
-      "sha256": "2f0489352fd7f870a78787711bc74aa26432e77a49e55b8681c1256be4a3d9f0",
-      "size": [
-        301,
-        202
-      ]
+      "path": "godot/assets/redesign/map_markers/stage_16.webp",
+      "sha256": "2b605b48dcb6366ebefa92962092bd57129e5ede1be2ebb4fd0e72e41a4c3b7a"
     },
     {
-      "path": "godot/stages/oyskhara/stage_07.webp",
-      "sha256": "0ee2440ccb97d6b38885b893ae3d5d3f224f9d964b82068cc906aac2113f20d3",
-      "size": [
-        301,
-        202
-      ]
+      "path": "godot/assets/redesign/map_markers/stage_17.webp",
+      "sha256": "c39c1c68392ae6271338851709bf0a36f4c98ba246b3716076f77167e3ee3ae2"
     },
     {
-      "path": "godot/stages/oyskhara/stage_08.webp",
-      "sha256": "78a4ebc6d63c4ab908906f9678dcdc8bbeef509609406d38119b0b71b9650a6e",
-      "size": [
-        302,
-        202
-      ]
+      "path": "godot/assets/redesign/map_markers/stage_18.webp",
+      "sha256": "2460d8a63e8e80608fb30a394da96a68423577088dcb70f9aa78faeff2140058"
     },
     {
-      "path": "godot/stages/oyskhara/stage_09.webp",
-      "sha256": "e7ad9fc12100961e5258ac8a50963787036378dcd6b0201762f24061e03feb99",
-      "size": [
-        301,
-        202
-      ]
+      "path": "godot/assets/redesign/map_markers/stage_19.webp",
+      "sha256": "1f5c7be4f90eac5daed15451740e224e1d4da09ac37ae67b932613e413b44a94"
     },
     {
-      "path": "godot/stages/oyskhara/stage_10.webp",
-      "sha256": "93e2ed06ef9e34238408bffec516a648ff0c64078bc90b8be1860fe5a599255c",
-      "size": [
-        301,
-        202
-      ]
+      "path": "godot/assets/redesign/map_markers/stage_20.webp",
+      "sha256": "58f363545213244681911b067d7721d945f50fbe8cfb4c63a2649568d466625f"
     },
     {
-      "path": "godot/stages/oyskhara/stage_11.webp",
-      "sha256": "f8b7ea117425a308077705b1e50ae44336f7f49773b8a7bbe262069908f9702b",
-      "size": [
-        301,
-        202
-      ]
+      "path": "godot/assets/redesign/restoration_layers/stage_01.webp",
+      "sha256": "c077d69f803023a20e26f824d0cb05758d7667bb62563d2cccec6ec8964e6396"
     },
     {
-      "path": "godot/stages/oyskhara/stage_12.webp",
-      "sha256": "1a5b1c5e0e86d48ebefa655c9fd835eea5be3aa109752ecc00271e955e7697b7",
-      "size": [
-        301,
-        202
-      ]
+      "path": "godot/assets/redesign/restoration_layers/stage_02.webp",
+      "sha256": "29d89db4c5c38476112be673c44c4a0fb3def858429c36bb353fd0605f07d416"
     },
     {
-      "path": "godot/stages/oyskhara/stage_13.webp",
-      "sha256": "3b083ae439bcdb7aafb7dc338beaee79f527fae07706327f61a36b9d68149b98",
-      "size": [
-        302,
-        202
-      ]
+      "path": "godot/assets/redesign/restoration_layers/stage_03.webp",
+      "sha256": "fd96e63a5bdbf52784b78634deb685728d6305b98939e591c200e1f7b385be91"
     },
     {
-      "path": "godot/stages/oyskhara/stage_14.webp",
-      "sha256": "a187d3ad26b618e3fc7d51ec0703cb2ac1c6ddaa594013532cd6086e8f8ff2f0",
-      "size": [
-        301,
-        202
-      ]
+      "path": "godot/assets/redesign/restoration_layers/stage_04.webp",
+      "sha256": "9543bc798706a1999df4c6481ed95a1018eab88d2f535bffa79904ba847f8350"
     },
     {
-      "path": "godot/stages/oyskhara/stage_15.webp",
-      "sha256": "0c49fd4ce506e0ab8dddd5b47e9994318e25e9491331dd2db65dfd73560dbdca",
-      "size": [
-        301,
-        202
-      ]
+      "path": "godot/assets/redesign/restoration_layers/stage_05.webp",
+      "sha256": "6a7ba55a65269ef848d01a97c1bb75ce2b0134f6d3cf7095f433205915258b29"
     },
     {
-      "path": "godot/stages/oyskhara/stage_16.webp",
-      "sha256": "8d7ac6dae1d7de15ec610e159a121c886704649529e4ea8ddfa2bdc5e3cf0903",
-      "size": [
-        301,
-        202
-      ]
+      "path": "godot/assets/redesign/restoration_layers/stage_06.webp",
+      "sha256": "29f3bab0cbda0ecc7f11efadddc9eaf563b47b42482767ab6ee22b4c3968888b"
     },
     {
-      "path": "godot/stages/oyskhara/stage_17.webp",
-      "sha256": "130a98a114469ecd6bc0fc84c57787a6e851514bed69d805c17fef9d32df381f",
-      "size": [
-        301,
-        202
-      ]
+      "path": "godot/assets/redesign/restoration_layers/stage_07.webp",
+      "sha256": "2c93afd6ca4ce425affec2407ef5634a84225d8d9798d5ab889850d6aa340cb4"
     },
     {
-      "path": "godot/stages/oyskhara/stage_18.webp",
-      "sha256": "5af7f208003a8b638b431feed4cc98687c9287079315ebf128c11fe612e579d5",
-      "size": [
-        302,
-        202
-      ]
+      "path": "godot/assets/redesign/restoration_layers/stage_08.webp",
+      "sha256": "714687588b312f1f8a76d2b808139760291188ba781bf37b5d8b8fd52ebfea28"
     },
     {
-      "path": "godot/stages/oyskhara/stage_19.webp",
-      "sha256": "dc5725b779bc5a4fae9143eea8375f51dea00a6180a2e6287ac1480695a7c471",
-      "size": [
-        301,
-        202
-      ]
+      "path": "godot/assets/redesign/restoration_layers/stage_09.webp",
+      "sha256": "c55a07665de0e6b4d9f87c25731b7d515461d24493f863a57e90d67c0b2771ca"
     },
     {
-      "path": "godot/stages/oyskhara/stage_20.webp",
-      "sha256": "303ce1af11d100563b6089db3e46a057c64f63230789d4ee69fce3adb58740eb",
-      "size": [
-        301,
-        202
-      ]
+      "path": "godot/assets/redesign/restoration_layers/stage_10.webp",
+      "sha256": "3e9523a4526e7354020ce55c0dc7538dd351917fca44a4119f33b7fa559353c2"
     },
     {
-      "path": "godot/stages/sernovodskoye/stage_01.webp",
-      "sha256": "9092b80dad94e6d586d3dd962efad7bf69b0b57f0c2f361d1d4b78c735434550",
-      "size": [
-        328,
-        179
-      ]
+      "path": "godot/assets/redesign/restoration_layers/stage_11.webp",
+      "sha256": "33dd4d118d2d1bcf5be101911c7c928291116dfbba7c472ddf8d6ee2e930fbeb"
     },
     {
-      "path": "godot/stages/sernovodskoye/stage_02.webp",
-      "sha256": "5df0fc0941f1996997b018cc90adfb9647a4e9e878961ebfb775ff5ab35c06dc",
-      "size": [
-        328,
-        179
-      ]
+      "path": "godot/assets/redesign/restoration_layers/stage_12.webp",
+      "sha256": "c04a0e852ca259f8f7a41999eaf19ec6f1137b0d68afead68681f9f76c63fe09"
     },
     {
-      "path": "godot/stages/sernovodskoye/stage_03.webp",
-      "sha256": "c4267c389469effc41c8ab48a862302c810b1968c03ad34ceef83056b16861f9",
-      "size": [
-        328,
-        179
-      ]
+      "path": "godot/assets/redesign/restoration_layers/stage_13.webp",
+      "sha256": "5fc7db0b6db0e086f01c72f9454af9ee7bd53b945cb65d72c5fe3577523fbf29"
     },
     {
-      "path": "godot/stages/sernovodskoye/stage_04.webp",
-      "sha256": "8ff4a57f53b538632bf0bde8961d6ad72895672e570b1bc66d399341b7cdbb41",
-      "size": [
-        328,
-        179
-      ]
+      "path": "godot/assets/redesign/restoration_layers/stage_14.webp",
+      "sha256": "69e11176eb33d18e941853241322fb50fd8e8e6fd8aac5bdaa02ae2ad2d0978b"
     },
     {
-      "path": "godot/stages/sernovodskoye/stage_05.webp",
-      "sha256": "052eb2f837a93a96a15fd5bbce634a19088873477135d638242986d1b4e59707",
-      "size": [
-        328,
-        179
-      ]
+      "path": "godot/assets/redesign/restoration_layers/stage_15.webp",
+      "sha256": "91b3c1ffab5c91b7cbf0e0ce3e1fd3662c339e5c2c26427fa9a92c4be40daa4e"
     },
     {
-      "path": "godot/stages/sernovodskoye/stage_06.webp",
-      "sha256": "821beb32a6adeef1673d17a710eb660aab9ba8af15989b23e0ff2ac1242c14c7",
-      "size": [
-        328,
-        178
-      ]
+      "path": "godot/assets/redesign/restoration_layers/stage_16.webp",
+      "sha256": "776fd5b53107664ed09ddf1299dfa2077da74996cf3b5405a37332bf1f605c8e"
     },
     {
-      "path": "godot/stages/sernovodskoye/stage_07.webp",
-      "sha256": "9b22c3b8cf1e1ed5121c3f328f4150577d8ca924f4be73e48208c05fc3f62ab6",
-      "size": [
-        328,
-        178
-      ]
+      "path": "godot/assets/redesign/restoration_layers/stage_17.webp",
+      "sha256": "ad6cbc8ae0feb7423f5a9cd45d0de846575be3d78ed8567c80576759474f7bf8"
     },
     {
-      "path": "godot/stages/sernovodskoye/stage_08.webp",
-      "sha256": "f740ee348d13a5edb47468e318e1c5ec0b4c5d1d435b12dfd8f7c028d5330791",
-      "size": [
-        328,
-        178
-      ]
+      "path": "godot/assets/redesign/restoration_layers/stage_18.webp",
+      "sha256": "dfff62637f69c2e14bbbc860be0126f87821e34271cc5551ab2aa4dbb8fd2ff0"
     },
     {
-      "path": "godot/stages/sernovodskoye/stage_09.webp",
-      "sha256": "8d55e527ac3aa124e2ef7523664136fc6b3ea78aa60c5a461318e8015160e79b",
-      "size": [
-        328,
-        178
-      ]
+      "path": "godot/assets/redesign/restoration_layers/stage_19.webp",
+      "sha256": "d0ba852aa25d3d89b7dfb8674fc9f10f729d1e862de20901167d0c1d26a114a8"
     },
     {
-      "path": "godot/stages/sernovodskoye/stage_10.webp",
-      "sha256": "adc5467123f0d9d9e81a5fde47f5fb6e2caed14b77131e2835585beb0813444d",
-      "size": [
-        328,
-        178
-      ]
+      "path": "godot/assets/redesign/restoration_layers/stage_20.webp",
+      "sha256": "04692afa840a4c01dfe8a8b2b3a5ca700a46e33dfb12bfe8a551e96fed934c0f"
     },
     {
-      "path": "godot/stages/sernovodskoye/stage_11.webp",
-      "sha256": "180f2a04790c88b83133bb1897a176f3ba01e90c67cb267c464e8228454296ac",
-      "size": [
-        328,
-        178
-      ]
+      "path": "godot/assets/redesign/ui/construction-cards.webp",
+      "sha256": "cd5fcadd7b759122de969d996b5ed1d0a5ffd9dd4bfbb7ed0926c67ee59060b0"
     },
     {
-      "path": "godot/stages/sernovodskoye/stage_12.webp",
-      "sha256": "7a4cc6cf336f531bbf54b7a549c245b32eccf0a38e77650ff38d414315773cef",
-      "size": [
-        328,
-        178
-      ]
+      "path": "godot/assets/redesign/ui/rank-badges.webp",
+      "sha256": "71db2165af92efe105eccd39fd7db2e6bb63d67f3c391a198a321f9e0f10c35e"
     },
     {
-      "path": "godot/stages/sernovodskoye/stage_13.webp",
-      "sha256": "63f40865e2d7943bb36fe21ae34eaf23eb489ffcbe2b0d6c6237b98a63c583ee",
-      "size": [
-        328,
-        178
-      ]
+      "path": "godot/assets/redesign/ui/tapper-background.webp",
+      "sha256": "85791ae8aef8948098c5db20baf151db029dd2d2e5931b6426082bdaf465cc4f"
     },
     {
-      "path": "godot/stages/sernovodskoye/stage_14.webp",
-      "sha256": "ef551b79be5ddedf729aa600647c9153801d8e10d92193cc9651c6db0fc14a24",
-      "size": [
-        328,
-        178
-      ]
-    },
-    {
-      "path": "godot/stages/sernovodskoye/stage_15.webp",
-      "sha256": "248748e6a2a1059bb753119673f37c11fa537a07ee2623d755f8a58f1b5ee555",
-      "size": [
-        328,
-        178
-      ]
-    },
-    {
-      "path": "godot/stages/sernovodskoye/stage_16.webp",
-      "sha256": "97bfe03ceb289637ce8d053653e9ccb006e9ce334a194a4de902eb19aa06d270",
-      "size": [
-        328,
-        179
-      ]
-    },
-    {
-      "path": "godot/stages/sernovodskoye/stage_17.webp",
-      "sha256": "6c1d740c85744be7b5aee0e521ec51dce1f2e0dd3795c2a686eaf1c4a4ace5de",
-      "size": [
-        328,
-        179
-      ]
-    },
-    {
-      "path": "godot/stages/sernovodskoye/stage_18.webp",
-      "sha256": "f69d6e46c3c16f814cfe4ae8882c9afb63794bdac6b6022c63a615a4e444ed57",
-      "size": [
-        328,
-        179
-      ]
-    },
-    {
-      "path": "godot/stages/sernovodskoye/stage_19.webp",
-      "sha256": "d4dbeb61954330e10d772f044703e990d658ea123d4357ee4569941a52e8d2d5",
-      "size": [
-        328,
-        179
-      ]
-    },
-    {
-      "path": "godot/stages/sernovodskoye/stage_20.webp",
-      "sha256": "ddb87c3af5463c2058bb690c04c80c98a0c5bd057a87b2fcb2a5e3b487e029de",
-      "size": [
-        328,
-        179
-      ]
-    },
-    {
-      "path": "godot/stages/shali/stage_01.webp",
-      "sha256": "2f513d045a7abfabc6d60b56658ced8328c5d9a968e66349c00ca57430f8fc1f",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/shali/stage_02.webp",
-      "sha256": "0df6632cd2288a0f41f448f1efe5cbf068b98f902942cc947facee3dec2acfc7",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/shali/stage_03.webp",
-      "sha256": "63c384f2d3b65b313092943e61199e892674bcf362545cd342498ba9a6234a51",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/shali/stage_04.webp",
-      "sha256": "607742bc09791f522534dd258e9892cb8d6eb03a1677a6cbb26bd5fea7bf0723",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/shali/stage_05.webp",
-      "sha256": "a9e5ff952e444dd29cc763e1fa0f8cbcbb9c44a0ec7a73607312d50d7d46118e",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/shali/stage_06.webp",
-      "sha256": "8b8c3539359940c25470e4c3099ff91416410dae1ae96522b83895cbae827710",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/shali/stage_07.webp",
-      "sha256": "21b5fb9f37f7f18e13c035f32b153e46209834a75ed63a5c0ba0505fcb23806c",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/shali/stage_08.webp",
-      "sha256": "88f722918ca8d39abeb867f3c832f7110e165fd76d0831336e386272a1d3e661",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/shali/stage_09.webp",
-      "sha256": "1c6b8fb3dde0e183288d7c60c30fbff87f8f4cae8e152525409318d310155104",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/shali/stage_10.webp",
-      "sha256": "6e9921463833b9463cac829aec6db67e77a12fea2548bd44e0c4e6a54d2820a6",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/shali/stage_11.webp",
-      "sha256": "7545abd7fa9c95adbb0b5bf6f10baeba14e32c479e3b00aa6649ea26d17baeef",
-      "size": [
-        328,
-        198
-      ]
-    },
-    {
-      "path": "godot/stages/shali/stage_12.webp",
-      "sha256": "be09cdc79549fef3970f4f23db826c3e2c826efb9ab0fcfc0bb07bce1b4bf238",
-      "size": [
-        328,
-        198
-      ]
-    },
-    {
-      "path": "godot/stages/shali/stage_13.webp",
-      "sha256": "5ae50a72f1cb0d6196034096bb2e747ff991a36d76cacfaa9f3ca5eb7f6cb23a",
-      "size": [
-        328,
-        198
-      ]
-    },
-    {
-      "path": "godot/stages/shali/stage_14.webp",
-      "sha256": "d7d20afd4827244ebda4d2af1ad637e24cf9d760d71742c94aab8c0117657fc8",
-      "size": [
-        328,
-        198
-      ]
-    },
-    {
-      "path": "godot/stages/shali/stage_15.webp",
-      "sha256": "4f149aaa286670b130ab27fdeafa752810121757c7dcee18e356cdad7d536e23",
-      "size": [
-        328,
-        198
-      ]
-    },
-    {
-      "path": "godot/stages/shali/stage_16.webp",
-      "sha256": "ae5a489fc9f0d652b0743ab95f7dfa77ba5fd7b8f61bafceec22c6a4d266cadd",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/shali/stage_17.webp",
-      "sha256": "5e01c7214c7cac8192349a1fec213dc53fab7e07df18590ae16d03907166f530",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/shali/stage_18.webp",
-      "sha256": "07126d9e156ac8a2bdd2c48da6d96bbf44074606d51939fff96f931ac9cf32ae",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/shali/stage_19.webp",
-      "sha256": "a8780d5a4970d4b4ae27889069b419fa066b981ebe94ff387e5e7294db9825da",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/shali/stage_20.webp",
-      "sha256": "0a7781fdd18bf5f535e16b98e75f2c4c1ca00bb4c58bddcc8adff948b6816a72",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/shatoy/stage_01.webp",
-      "sha256": "7ee87e612b301789b2a4eca1f250812c6b2b05bd29563d36eee2fab8572e0526",
-      "size": [
-        301,
-        202
-      ]
-    },
-    {
-      "path": "godot/stages/shatoy/stage_02.webp",
-      "sha256": "3f4efe7172fd0d8b69f412da68fe6b0ab44a462c88b8cf6038f3fc7f3e1e8d71",
-      "size": [
-        301,
-        202
-      ]
-    },
-    {
-      "path": "godot/stages/shatoy/stage_03.webp",
-      "sha256": "0d8426bc0ecde470868567d5a1f7cfa91e35ab066a3c0f8f0357470479787a0f",
-      "size": [
-        302,
-        202
-      ]
-    },
-    {
-      "path": "godot/stages/shatoy/stage_04.webp",
-      "sha256": "5397d00e572e99cf8eefb9bccbc4176b8cd9d900d70600295c4c5fbed12cbfd4",
-      "size": [
-        301,
-        202
-      ]
-    },
-    {
-      "path": "godot/stages/shatoy/stage_05.webp",
-      "sha256": "6a672e03e3d94004df16a534d4280cee685973076b8d7a714bfbca6ffb775a76",
-      "size": [
-        301,
-        202
-      ]
-    },
-    {
-      "path": "godot/stages/shatoy/stage_06.webp",
-      "sha256": "c45019ccad7ff46945e59d72239377eaec4ccc402596f536676ed4639080fcc6",
-      "size": [
-        301,
-        202
-      ]
-    },
-    {
-      "path": "godot/stages/shatoy/stage_07.webp",
-      "sha256": "943da349a8be36f1adfc777607cccc13b9d72f49c341c586b916d29f7e2b6283",
-      "size": [
-        301,
-        202
-      ]
-    },
-    {
-      "path": "godot/stages/shatoy/stage_08.webp",
-      "sha256": "2233e8b1f8a42e99118a27ea43a625f4c72f3f57829a3b3ec67e7a7186ea7692",
-      "size": [
-        302,
-        202
-      ]
-    },
-    {
-      "path": "godot/stages/shatoy/stage_09.webp",
-      "sha256": "48006f8a87bddbbc4f85a89c54a65df38ffa421eada96d35e69108b1a4d2c914",
-      "size": [
-        301,
-        202
-      ]
-    },
-    {
-      "path": "godot/stages/shatoy/stage_10.webp",
-      "sha256": "5b6a0fde6e526054b81d77a1c80b32784a7197d07cce57aced9dbf74431e8133",
-      "size": [
-        301,
-        202
-      ]
-    },
-    {
-      "path": "godot/stages/shatoy/stage_11.webp",
-      "sha256": "9ee504c721f452ffb67b2dd3934a42c0daea2bd09422da2117160985b67330ac",
-      "size": [
-        301,
-        202
-      ]
-    },
-    {
-      "path": "godot/stages/shatoy/stage_12.webp",
-      "sha256": "53e49d82967a2b884e0372e8b4b688b2c2e685c0c96f84ab5e95a2117fc48d4d",
-      "size": [
-        301,
-        202
-      ]
-    },
-    {
-      "path": "godot/stages/shatoy/stage_13.webp",
-      "sha256": "f4dfd25eb79e4d6068b78174c4244d54a384b2d769c04e80675ed1afe768ff52",
-      "size": [
-        302,
-        202
-      ]
-    },
-    {
-      "path": "godot/stages/shatoy/stage_14.webp",
-      "sha256": "b419caafaac963c170330b7979969d0eb7bf89619c0caf1872f921b79621454c",
-      "size": [
-        301,
-        202
-      ]
-    },
-    {
-      "path": "godot/stages/shatoy/stage_15.webp",
-      "sha256": "d30b8a1965cb61155366af84d7cf8b810dea03307d11e9b1499b51edeada9259",
-      "size": [
-        301,
-        202
-      ]
-    },
-    {
-      "path": "godot/stages/shatoy/stage_16.webp",
-      "sha256": "8052f188063716fd3478e8b13cfdfad6ab062b0edfcab602a4f76a91363015df",
-      "size": [
-        301,
-        202
-      ]
-    },
-    {
-      "path": "godot/stages/shatoy/stage_17.webp",
-      "sha256": "c9473baeae5678d1301ede2c175429b03ccde9fa65a05e38af3bd274814c868d",
-      "size": [
-        301,
-        202
-      ]
-    },
-    {
-      "path": "godot/stages/shatoy/stage_18.webp",
-      "sha256": "ad8ff77ed56ff243a211b515ee39fcd7b6db38010b8cdd565a82f38c7c561446",
-      "size": [
-        302,
-        202
-      ]
-    },
-    {
-      "path": "godot/stages/shatoy/stage_19.webp",
-      "sha256": "fddc4ea8ef89fa978a2a1a9d3252ba6e282517df3aee2c8f2d22d8b94244824f",
-      "size": [
-        301,
-        202
-      ]
-    },
-    {
-      "path": "godot/stages/shatoy/stage_20.webp",
-      "sha256": "edd9938957653737009762913daf77876c79c71aea926909cc5d281a0ca731fb",
-      "size": [
-        301,
-        202
-      ]
-    },
-    {
-      "path": "godot/stages/urus_martan/stage_01.webp",
-      "sha256": "ef3eff765a6136fc453e2db0961dd4869905e76fcd7fcb290c0d2a8f95891c23",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/urus_martan/stage_02.webp",
-      "sha256": "04f41dab9ccaf7ff92b78a1303a495b6cc997f3692d79b9f17aa0f47fb05e637",
-      "size": [
-        329,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/urus_martan/stage_03.webp",
-      "sha256": "ad90c805550516e9649f379ef6dfeadafcf85ea5547f3f076375dcf6298ea545",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/urus_martan/stage_04.webp",
-      "sha256": "8a3bfc249dd37892192b5f23a00fb3ba37a3078011689d62ea13ee2d1ea1e797",
-      "size": [
-        329,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/urus_martan/stage_05.webp",
-      "sha256": "9058c06faa52279ac9b2523ad442877a15ac24c0636305386b7b03f3435908a0",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/urus_martan/stage_06.webp",
-      "sha256": "1c295f42ff72b1abe72295ad5a0e01118e24f1163fe276212593682020e9855e",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/urus_martan/stage_07.webp",
-      "sha256": "c03af181a320252277fc113e287009fd873a857f333b4140feceab382ba2cae6",
-      "size": [
-        329,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/urus_martan/stage_08.webp",
-      "sha256": "b15792f9fb45334bad715040aeb963361338f13bebe0aae250d25550b209beda",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/urus_martan/stage_09.webp",
-      "sha256": "da95d79178d4bf321489f9c4e97313e618425e10b2a03c508cab200439a996de",
-      "size": [
-        329,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/urus_martan/stage_10.webp",
-      "sha256": "edf1bbdf8d2f5904a834e4bd2c6b338ad885fd82961e68e5056aa3b3f98f80a8",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/urus_martan/stage_11.webp",
-      "sha256": "a15ac950aee049dea45b9b6c100e7962af774950f053944749c96b6242efca19",
-      "size": [
-        328,
-        198
-      ]
-    },
-    {
-      "path": "godot/stages/urus_martan/stage_12.webp",
-      "sha256": "1e214daf1a9174e093b3393a3970229825edd4db4ade70f943d983c219513ca9",
-      "size": [
-        329,
-        198
-      ]
-    },
-    {
-      "path": "godot/stages/urus_martan/stage_13.webp",
-      "sha256": "04ff4fb97baebbfc84d527a952b536b010c3ff7d169cfc6af5af366d2c98d7ea",
-      "size": [
-        328,
-        198
-      ]
-    },
-    {
-      "path": "godot/stages/urus_martan/stage_14.webp",
-      "sha256": "37a80b3fe97a6d5e898fbc540a407ef77403674643023cc768bc9174e4d5448f",
-      "size": [
-        329,
-        198
-      ]
-    },
-    {
-      "path": "godot/stages/urus_martan/stage_15.webp",
-      "sha256": "4bc26d578deb9ce1380ceb7b64f0affcd283c5c266889cf5cd43f63729404496",
-      "size": [
-        328,
-        198
-      ]
-    },
-    {
-      "path": "godot/stages/urus_martan/stage_16.webp",
-      "sha256": "b9bfc31e929ae8d473d78637bb40ae90fab41a4222fb9e1888ca599f5828e67a",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/urus_martan/stage_17.webp",
-      "sha256": "e27ca1cf161387ed372e345e07e753b91c70f5187014e2788059b5bb9c4fa27a",
-      "size": [
-        329,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/urus_martan/stage_18.webp",
-      "sha256": "b5b1e9e5c9cc6d9a8a800262097ea5f28019a844971c19e35152f07c2a6bde40",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/urus_martan/stage_19.webp",
-      "sha256": "00e3e247ddef63805d43761fdd29a11168e506727fe8c0e869dda0e057924849",
-      "size": [
-        329,
-        197
-      ]
-    },
-    {
-      "path": "godot/stages/urus_martan/stage_20.webp",
-      "sha256": "186b2993a10b619e71cea55b9b1022cdfa5057f58a73d2d157590b641dee1339",
-      "size": [
-        328,
-        197
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/achkhoy_martan_01.webp",
-      "sha256": "2a67c3589473764f5a31e9f4ea81130d17a8a7800ba45fd4c757cd520df6da1b",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/achkhoy_martan_02.webp",
-      "sha256": "54a23a6e975506b14699c2e92cbc91a52adec44479922ee816fc91a59dafeebe",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/achkhoy_martan_03.webp",
-      "sha256": "a2ae178051b1956afe0abaac47424fb5b304c7ab0465ae543ee20c0f17f66e69",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/achkhoy_martan_04.webp",
-      "sha256": "7a759dc1e27453c14a5c9eb1f9d1f54c06fc927580c129bb91e51045c559a9e6",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/achkhoy_martan_05.webp",
-      "sha256": "0b0742fe4f2000bea95b8e83606c03a6133b3b10df0665cba0b71b4009864bc2",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/achkhoy_martan_06.webp",
-      "sha256": "68d7e3c327f7ccd58a17c6957bb3b83aade8def047b709fd2267ab0d499fcdbd",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/achkhoy_martan_07.webp",
-      "sha256": "b6ff747fd6f28776f0ef1212f0fab45dbd2a2d2f0c9042af641fa08de482257f",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/achkhoy_martan_08.webp",
-      "sha256": "cf465b7d2dee7790f81a088baf7d5ea2445a4368a7655e128fe756387af571fd",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/achkhoy_martan_09.webp",
-      "sha256": "dedd9c8f73a0385e01f5b4fe377310e861a1f6a17c10900bf0dc73aa1a0a8702",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/achkhoy_martan_10.webp",
-      "sha256": "fa4a67755ae4516316321f8f10307d8a065b1304f9c2ce7391c85619cfc892c5",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/achkhoy_martan_11.webp",
-      "sha256": "54ba399c9862695fe7262fbc1cbe7ae39d9ee493a73da1e862d9da7ece7cd9c3",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/achkhoy_martan_12.webp",
-      "sha256": "fa891a81d370e8e151c6d74ee3b605e943ace5263d5611f0dd47e9d229faf8c2",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/achkhoy_martan_13.webp",
-      "sha256": "705081a456ef461e3bca7b53a546db8ffec44605bbfa661fff3d83d9183eed21",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/achkhoy_martan_14.webp",
-      "sha256": "72e3f52499f25cf784c3a32c1f30e5143607b8b35904d989fe1a232559d2763b",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/achkhoy_martan_15.webp",
-      "sha256": "c60b445d57f3ab77efba4d50150e18162438081aad245cd6f0202dc4be15510b",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/achkhoy_martan_16.webp",
-      "sha256": "9243aee2c1b26b72b9bb1d00d211e071d888fb6d4475cf18f0986b5bf4b53d71",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/achkhoy_martan_17.webp",
-      "sha256": "d14f5a086e35d0fea0a4bb7836b346f05542eb6fc472aeeb2195579e9214c4c2",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/achkhoy_martan_18.webp",
-      "sha256": "905f2c9a7116afedf2eeeee463e4dbe27b19705ed612eb1dd3247128c5bb91be",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/achkhoy_martan_19.webp",
-      "sha256": "b08f96195c74ecbf7abcdb927a8b72adf5c840570e7e176873661763bc56e34c",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/achkhoy_martan_20.webp",
-      "sha256": "cd2caa7b0f9dee9bcfb01ad383c82b97039bcf6e771ed60329ca3d6cd62bc171",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/argun_01.webp",
-      "sha256": "4d812d7826038e010c364a26148e309e63be4de69bdf1e7e5bceb08bec0440af",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/argun_02.webp",
-      "sha256": "2fa84bbd371b222210ac45a949c84345285a86fe786bc7667e632bef3ecc4dbe",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/argun_03.webp",
-      "sha256": "d54b4fc0944bc5cb3787ba75cdbd28cdadd3fba89d920b009d93973f202fef72",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/argun_04.webp",
-      "sha256": "e1b7a03111e16ab6d479b3a473f7255ee40bfb9ee89761bb8313dda226ce6b47",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/argun_05.webp",
-      "sha256": "88dadf95ccaa371adaa2d165d57b582a06699bba87f3a9e814f55eb3bbe4fec7",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/argun_06.webp",
-      "sha256": "e8893b7a72850e5c2849f1e3b05491cfe6ff77b8eefa951fae42a8f02f86471e",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/argun_07.webp",
-      "sha256": "2cd04c5d73fcc27256e812c6b1fe9b94edd19061752bc22eb385c312185031a0",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/argun_08.webp",
-      "sha256": "3b8bde292dd2abf2571e500c8c9fda3b8cc3a9a73d6d64ef92d7dd1f2aa5cb6f",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/argun_09.webp",
-      "sha256": "3f5b65439b850b5e755c9caa6eabbb4956cae5d53921cc79ed445102518691cd",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/argun_10.webp",
-      "sha256": "dd61c6be5ff7edf54791b975b5a7aee4c5aecb955cf94eb161bb1ffa9d3c12ae",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/argun_11.webp",
-      "sha256": "4e278e1e12c9a83f8732bdf63fe81dc797b0fd0a5f6896bbdd578a9aa67cc0db",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/argun_12.webp",
-      "sha256": "7585f0c4f034b4377718f81ef4e8cdd3178ab5efab92cd0586ca9a5f92ea2399",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/argun_13.webp",
-      "sha256": "ec5fde2b6ff0573f0a4c198f756282baf65068867a4532d3ff467068890769bc",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/argun_14.webp",
-      "sha256": "580b6145af0793214acc5f01f497e5b54de3fbb4fcd2ec7fd6e82bc81d542fec",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/argun_15.webp",
-      "sha256": "8e378da5128a57aa653485b2c39d0f6e0d34fb1d79aea3fab3adf6c65a721349",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/argun_16.webp",
-      "sha256": "7ee0ea2ed12d1fa8d892253efed56e96a3de348028bccc9e189abeaa362f414a",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/argun_17.webp",
-      "sha256": "8a93db64601fc3059113231be2063212d9d0f38a2219a34d2d4404573900471a",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/argun_18.webp",
-      "sha256": "b3d06caba5bbce129e93d498ca8311ab83a5b8ac52d656c8709bdcc13410b6e6",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/argun_19.webp",
-      "sha256": "dcbb76eebd01c0c2f53f12fa880b280b0302209a92eceb1b81a3a829074efc10",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/argun_20.webp",
-      "sha256": "7a27daf30aaf0f756f252b19c23bd3327babd42089b70e65f02b704ba63de894",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/grozny_01.webp",
-      "sha256": "ff1604595324bd77c14c378c40c4b955ebd44a34e30e2105bd09100d564c045f",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/grozny_02.webp",
-      "sha256": "f481da829e6266b6ced59d52a9794031e02e0da82d6deb53c268eca5d2de309e",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/grozny_03.webp",
-      "sha256": "af1e838d200bced2869cdbf4b04f3daedad80cd546919e654f1b35355d3ba907",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/grozny_04.webp",
-      "sha256": "8a0741c49a1dfd5a5d08de9e8cf5bc1bffe23d5e62865a830e2f6882deaf517d",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/grozny_05.webp",
-      "sha256": "d328d027c2955ad274bf7c45c956cf1c8b27e5d53f929df776fbf3c14516dd8e",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/grozny_06.webp",
-      "sha256": "cf5b87b2abcb41c1277513e2b67f4f257b53898c7fc0eb354d99411706ff36f8",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/grozny_07.webp",
-      "sha256": "e02490708f59029fabc1d305dbcb4f1b8d770a6a83d4b3f63a47ac99556baccb",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/grozny_08.webp",
-      "sha256": "04236fa24f031a1106b50eb43fccedc2d21b8d7076511d3169addcf4b58c7b6f",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/grozny_09.webp",
-      "sha256": "e8748dd47ff98b1ae8e000af0233e3f5bfdfd50080bcf5b0b4316d8a8b18a341",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/grozny_10.webp",
-      "sha256": "c7518dd4e2b6c908c555de494ad1b143d8d6bce81015ac537ba7b4c63f2627cd",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/grozny_11.webp",
-      "sha256": "bb40b3efb6c0bd9aba5d899d10e30a73576f2a1af49f3e634e097674491d6867",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/grozny_12.webp",
-      "sha256": "f4b4b96a0b442e46f39d93e82c79fb3623aa7205d2a923323cc77b503cd7f69d",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/grozny_13.webp",
-      "sha256": "8365139bb15f4cb1e6ffaddfb2456c3e9b8b28cdca2bca68b0744778dfb18af1",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/grozny_14.webp",
-      "sha256": "6ba9832658aa308c565a68ec4beb8d2d82d28a7f751471714a7a2dae813747be",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/grozny_15.webp",
-      "sha256": "deb9e9883c7983049cc7c977a6f5ca895df4354741f86b3f85f144bf6ed42855",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/grozny_16.webp",
-      "sha256": "29415b3fbf6071d2170776ed5b27a190615adc2457de4f65d34f8db396b125df",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/grozny_17.webp",
-      "sha256": "526adfb87e2ee9a6c3422cbf5088f3c84d50dab85c9cf652320ed6ba5293c9a0",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/grozny_18.webp",
-      "sha256": "06a114311468cd041bad4f60809c04656311460b563625edf6886c27526f7fe7",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/grozny_19.webp",
-      "sha256": "98ddb00463aef626a6dbaa87d4886adae3b755fdd009b26c720509bbbe45ca76",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/grozny_20.webp",
-      "sha256": "179b4769a6f366c792a0807a73a2e36df03aaab6ea55dcf198e4902940ff3e19",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/gudermes_01.webp",
-      "sha256": "7a8c227beca239f65c1b8d62f1a4bb46f8f8da9809ee8bd3d3b8566c66b44a11",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/gudermes_02.webp",
-      "sha256": "4f5b9855d4bcf4822cb9b6128486e5ffcad57c3e02b904ea2e1ba54e9c4297ce",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/gudermes_03.webp",
-      "sha256": "4994974638527ad796e167c4da0c81cdcac71ac493654111d8d72496638efd0b",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/gudermes_04.webp",
-      "sha256": "bf2e15fb6ba54c8ac320a5567a46cd2e0f0faf774d7bcf9ce9ee45e63b2d4a1d",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/gudermes_05.webp",
-      "sha256": "a35ecbfe1256bd2d5961ad384f27d22489c0c708df68704f3999b1e4b5f52181",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/gudermes_06.webp",
-      "sha256": "7571c63beb7f864ddf30c85d75edf7ec9f40556bca6bc319cc7a5e5fa835b9ce",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/gudermes_07.webp",
-      "sha256": "8e22b9702094bd952efe04a9287cc5478c1b1d5094ffe0b6ebc522210f21dbd0",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/gudermes_08.webp",
-      "sha256": "a9bc9b978e14ab1b75f06ebea9426396752cfff26f979975c0b4c04890bc93c3",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/gudermes_09.webp",
-      "sha256": "1c922c6d75833b5fd5f069f59135a3883a69f96bbcc9106474136e2673ec5373",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/gudermes_10.webp",
-      "sha256": "bbb49f617aa3a414e1f185c36fc185567c2dde1482d7a28f76930acc8c17b851",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/gudermes_11.webp",
-      "sha256": "28ae4f92ae7462d6fa448f72ad09f0c3fd3956a1d6db28324dfd58de7c40c6cf",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/gudermes_12.webp",
-      "sha256": "60036a0fb5d72c5f3cb5381a7b0b99f9b082100398417c6fbc2f451ad70c72a0",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/gudermes_13.webp",
-      "sha256": "f3ce1dd0bd9907b7f45ac34990eb87eff14be03304e805cec12fb3e892851b41",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/gudermes_14.webp",
-      "sha256": "5954709654f94784a4d60fa58a29942e5b46789e5bc5d0c14162a725e0c26e42",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/gudermes_15.webp",
-      "sha256": "36ac7dc7a42b12d36d1bba641770d76b8689bd3299fe139145716bad6f7417f6",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/gudermes_16.webp",
-      "sha256": "20ff15975a9b465b014438b6aa45585d64e5811fef54ff6ea35a25717a801265",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/gudermes_17.webp",
-      "sha256": "36f4b3f0ce4a5306cb0c6ec99e38854f64af097aa901655ec431562b08146d89",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/gudermes_18.webp",
-      "sha256": "ccf8c3fc88dfae7ab70c7ccd0a8a82778f9babe1987d4221e7259303c2c5858c",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/gudermes_19.webp",
-      "sha256": "4f4084ded1599e675917888e16f4b5b88e8bda735f3aa54174c0422edb6ce484",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/gudermes_20.webp",
-      "sha256": "8897adbcfb4a61ef1dc7f69cf232436097dc889ab205fc09963296e7abced67c",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/kurchaloy_01.webp",
-      "sha256": "c44bff40c7417e5308a2c4904ce4fb09f81bbeb78c70a9a4ce76b2016e5642ea",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/kurchaloy_02.webp",
-      "sha256": "2dba217a9d03e8145f55ed44e869c79a77df43aaef40bf071ed5451a5ba8b8e3",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/kurchaloy_03.webp",
-      "sha256": "9f503482fed1330a053e0b4fac1b3fb41f8c65d3bef7f7a01c62e6b57aef3325",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/kurchaloy_04.webp",
-      "sha256": "82f836fbe60f47644a67cd5cdcb3f887bb271854f8d367ce4fc8a361ab180c36",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/kurchaloy_05.webp",
-      "sha256": "095a130decc992e2217abfaf82c641ef731cf09a0babc754b1fc2182d4b4bc49",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/kurchaloy_06.webp",
-      "sha256": "5324262a176c46d4ec8f6924af6ad272cc982b05be4cb5f4342239501835d63c",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/kurchaloy_07.webp",
-      "sha256": "733cdbe5ccd3d84c9f11e93ccfecceaa2e1fcfe41acea7c26048f29f1b7d3606",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/kurchaloy_08.webp",
-      "sha256": "93838a1833606e5c9841b88322993dafd91886aa160957b7efd176ddf3f37afe",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/kurchaloy_09.webp",
-      "sha256": "549d5e1a5a3ff0c188855a1573c12b00894c84c4246bf396255476ce9d6fe7ad",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/kurchaloy_10.webp",
-      "sha256": "e3014b151c55804bc0a617902e8d526c4cb14b9e193a0559850dd65acc10fabd",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/kurchaloy_11.webp",
-      "sha256": "72ef87b4e71255da98430335cebe05f18038346e28509ee49b2c3f5d1fcad77a",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/kurchaloy_12.webp",
-      "sha256": "d9957631ddcba2d0ba5dbb2be5385fd79479f0026c42e85f9cd3d0ed86d4a769",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/kurchaloy_13.webp",
-      "sha256": "fb4650f8a980fd6bfcf2c59cc1270d27c183767d945ae7e435effea002d21a96",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/kurchaloy_14.webp",
-      "sha256": "6545b10eb9488bedfe4294e2df2996e8084c321483c03cff4308afab65e8c2a9",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/kurchaloy_15.webp",
-      "sha256": "fc08ef44ed87391f337ce48690f77bf86ec9cb16eef78ff93768c46f939b2193",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/kurchaloy_16.webp",
-      "sha256": "d23c2fdcf61dca8317d77e7f90a96317ccdfae05a5aaac9d48cca99fc27eadf5",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/kurchaloy_17.webp",
-      "sha256": "8cf73042941bd93fda9e1e4619737045a4613fb1d650d7970585efa512fece10",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/kurchaloy_18.webp",
-      "sha256": "3abba6e50aa1fbe0e773232a22d39ba83e9598428e60ed5bebed6e59f6c4fd8c",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/kurchaloy_19.webp",
-      "sha256": "99d1d6e62b3d2300fdbb882434fc2e9bc24dcee2810ab6c35ade1b719094ab45",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/kurchaloy_20.webp",
-      "sha256": "282a326a73c5719b63a521528ff569ef32b7b5cdb81c26fdb61d175fddcce4e7",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/oyskhara_01.webp",
-      "sha256": "bde37def14606f3763bbed94f0524992d22e346d88dfaa1cbdef2e6048b41bdf",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/oyskhara_02.webp",
-      "sha256": "406a16d37e76c712109b73db593ea9780346b854e0dab69bcb30506e06ef27b5",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/oyskhara_03.webp",
-      "sha256": "03790494cade50a9ec5ada94c3bd7525474521db376e1e1476162cecc4c57125",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/oyskhara_04.webp",
-      "sha256": "532999c3755a513044a6a034a4c218c2ba08fa1644c925085539ebf047b9c0be",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/oyskhara_05.webp",
-      "sha256": "ee9d7a739363e997a44d41cce3c09502d3a9a8dc0d2835b02239c04977504672",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/oyskhara_06.webp",
-      "sha256": "d89d76379b3e37a6bff4f25d16e4035160279a5630416b0e0d9cb783d8f9f47e",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/oyskhara_07.webp",
-      "sha256": "a3ce0787b1442d4b9cdeba6e35a8fa8edab1726923a481555220cf1675f3412c",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/oyskhara_08.webp",
-      "sha256": "df067e2a4262d9174fd5101027524a654775ae509b8729c1369bfbf435024dd0",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/oyskhara_09.webp",
-      "sha256": "6eee8371f4b43d5e817d90c4334ac01a28451b0c027edcfd987da2ee25590b10",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/oyskhara_10.webp",
-      "sha256": "944705888467e2061f2d1a4c1086b44a81cf9964770831f934f1a13ab20f195f",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/oyskhara_11.webp",
-      "sha256": "69954b969c569e229a92c5bb10b11df7c068c4bf68e877c2f759b3e39edf86b1",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/oyskhara_12.webp",
-      "sha256": "34d62ceb23d534ae2e7c1e79871a7205c2dccb7791f4c59362877cf7c06b163b",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/oyskhara_13.webp",
-      "sha256": "ad0f9ad68793b5973092b0f17a7d6d0d358e1a39decd593504e810363f3312f3",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/oyskhara_14.webp",
-      "sha256": "6b329dab0908535d5542c97dcb5444d15c429a850ff8fc377af2dc819c35575c",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/oyskhara_15.webp",
-      "sha256": "47da18f9d0febd7c484b4cd62517b2328d5c171b2a6c4ef0b491c8aad1f8f71b",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/oyskhara_16.webp",
-      "sha256": "e72b02c34bcc740b73769cac8ad75c8400241b8b4fed95a363edc09c6b85e0cb",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/oyskhara_17.webp",
-      "sha256": "b6da3a6cb35192b0fa2061487670d9083fd2df0786b001cf60616dfb755f3a9c",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/oyskhara_18.webp",
-      "sha256": "18b89c44c853abaddea7e0dd8600e969b4d2cdf1b4cfe8968f892b3ef87984fa",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/oyskhara_19.webp",
-      "sha256": "18ab391b3c9308bf02b96eff3b332cebebf5ea00ecedd6ef597b9480f5ad70b0",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/oyskhara_20.webp",
-      "sha256": "a402226e609eead1c4fb43273ac20517649d5b12d9f7dd0a659e628093346bc7",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/sernovodskoye_01.webp",
-      "sha256": "f6f56128d62accf99f21cca5cf24ae95ddf2b9ff0ccddbb6c7c632d978e21416",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/sernovodskoye_02.webp",
-      "sha256": "4cda387c83ae5e1b141d3f3e079e6bd3a6c48725b32b3b06451bf2d373972715",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/sernovodskoye_03.webp",
-      "sha256": "1c864d6ec66a3b7231c845ec9070f0f9a6bcb2a93ffb16724ae0c5b8c2ef5ce5",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/sernovodskoye_04.webp",
-      "sha256": "5d911e608dbbd25305d00a6b312c6c3902f38a96794a897af4587bc873fa54fc",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/sernovodskoye_05.webp",
-      "sha256": "1c6c5c55661c437c17a51259b2e832868a55d675cfedccd66247e4063a78632f",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/sernovodskoye_06.webp",
-      "sha256": "5cc705d17f6722cdb8fcbf0644ca3962db357b4a117df2f0b4398b1fb74aa41b",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/sernovodskoye_07.webp",
-      "sha256": "3e2fa4c364e0c6fd825b85b0bb17dda0a63d99977897f030680e8f52e50ae0e4",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/sernovodskoye_08.webp",
-      "sha256": "4250d7651e8daa4841b9a1d326df849f79fe9741efafed358a6c3354b7758aa1",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/sernovodskoye_09.webp",
-      "sha256": "98c142227fbf5c0ce403ddd400377b6f02f4feee1ec064492a1040bdce8ce5fa",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/sernovodskoye_10.webp",
-      "sha256": "666da5fb858b35d49bbac663ce220fa101e8ce78f395dd3cad621495a9986969",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/sernovodskoye_11.webp",
-      "sha256": "5d9813401a8b2523d6f6a1651e9ba6353048eabf23ace7cbf0ba06e0b518ee46",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/sernovodskoye_12.webp",
-      "sha256": "ca77a3fee738abfbdc3dc26ec37bfbd6cebc214b96bd706a4a7df7c5cce72659",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/sernovodskoye_13.webp",
-      "sha256": "e382e7bf30b23be056a7b1f5446e825bb0f914786c1281e05718592e5dffe841",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/sernovodskoye_14.webp",
-      "sha256": "f836746e8aa2e0def0222d3fcfdb93d7fe80d2cccd2b38ff6e02d66ce83b7eeb",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/sernovodskoye_15.webp",
-      "sha256": "82c1cc499a460cc7314323a57d6861cfa5c654113df3dcf8da7eae62407c4021",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/sernovodskoye_16.webp",
-      "sha256": "c570b90751ba19b3d91954cae2be35fd6f33a5b8ca871260f2744da06b02abee",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/sernovodskoye_17.webp",
-      "sha256": "53252d5b22cadc20be416a8a619272830350c00f925abab4f611c242710e44e3",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/sernovodskoye_18.webp",
-      "sha256": "aefae85fd3c0d05bfb859ed1127239a51ca9fde0f25c92fbf19c86cc86e74cbc",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/sernovodskoye_19.webp",
-      "sha256": "9d2f30a59f1273bd69868afee6550a4e86a73ba78335f9ae932f11db5d3de495",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/sernovodskoye_20.webp",
-      "sha256": "ef4822d4048a0ff6a0d2e867b84cba26bfe096ee368a8801e52b79b32f5b503d",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shali_01.webp",
-      "sha256": "164733df4a3f9d612de40fb267938817917c6d4805dff2a1c9455caf09717418",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shali_02.webp",
-      "sha256": "e00e1f290a84648ba24bfeb72642d83eef765578927da592d2a6e92b8895fdf5",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shali_03.webp",
-      "sha256": "d867576947a2aba3ac7266ac276069ccc844776a2b89e4ffd4defbc8ad84b286",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shali_04.webp",
-      "sha256": "69ee0a529a5802139fd8973b6bf72c763f0c555964fdb079e3e0b6038375fcd4",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shali_05.webp",
-      "sha256": "829ede4795abe43d2062c973c258b8a1627c69b75f7500afda0ce2d24357d957",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shali_06.webp",
-      "sha256": "ca593ac60ad00df53b52542d0f4127821b93b94f70eacd0c35120ae5415b4472",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shali_07.webp",
-      "sha256": "55f3886093411620d279d78e3613ad7b6af3712a5ac95b6a5c4d601a8447a2b3",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shali_08.webp",
-      "sha256": "8f2cd63f7f845ac959cac79b8aa3d1197465f105d1d70a5b59f5aa465633294f",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shali_09.webp",
-      "sha256": "b0f08392cb4529d8a77e858733a7c405638cf811a8e9284664c794b98a35369d",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shali_10.webp",
-      "sha256": "95830236c17c224254c1033e173f7419b6f69efeba78da00fbd5c5756cf9c382",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shali_11.webp",
-      "sha256": "9dacba1e51555c73545d0405a40eb79775c15411bca3f62903bd257ca5e733a5",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shali_12.webp",
-      "sha256": "8a8a6793a5512b7df805a96112cc23fcb9d4e8e586b7680c572a09d00463ef5d",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shali_13.webp",
-      "sha256": "5aa5c1697b54d023bed24a8fe8d1158e55d1e3adc32c6f6072b2132a133a4b48",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shali_14.webp",
-      "sha256": "fb42366271670c89dc03f0dc38150b8f223482206782bc3027fdc3f856fe78b6",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shali_15.webp",
-      "sha256": "68035795fa8cd23595f2137ab794bd00a2a8ef4228deb488f2571511a3868dc2",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shali_16.webp",
-      "sha256": "d766dadeb28dceeea541b972ab5c8786d56a6618539ca8030e40c9b5a8060011",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shali_17.webp",
-      "sha256": "9fea65bf3887a1835ff9183c91c41060d2a36dc44835ec8a6a046f69c113b632",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shali_18.webp",
-      "sha256": "950512912f9b6faecdf639803683c566cc5e9e6e412e7c0287156d3a1d934c4e",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shali_19.webp",
-      "sha256": "e504451805d224252a4007969a050622b46ff917283f1286be6f1e8946fd6d5d",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shali_20.webp",
-      "sha256": "050aa452fc0f5c414a599d204854314951d7f91d94b5b6c0b6c8ef761116edc9",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shatoy_01.webp",
-      "sha256": "05cbf494a40dc98d212d7e340ad7067c93f3397ed24521a835407095dd77db31",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shatoy_02.webp",
-      "sha256": "4213df966df28511bd91942ef4cae35de53e1123ce34ebab8720131a970b5928",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shatoy_03.webp",
-      "sha256": "d5162a7b99ad0d8b91973d5802ebdcba239a5829d2b9ae632d455bb564934a10",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shatoy_04.webp",
-      "sha256": "5324f0dd97465e98266eb2ea990a9d696406cc2135a17a7bb5b3892cb78735a8",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shatoy_05.webp",
-      "sha256": "2589149d2f4c790a66b8a871be64b016c6a0eddf5eff6b68decd515fe2285f24",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shatoy_06.webp",
-      "sha256": "e9a13161ab1847d78134e973f5faf9b7e71b3109758b982fe31df5039b55bc74",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shatoy_07.webp",
-      "sha256": "81dcb63b2f84018a8a6a02c7532745b278e1b496a44185341bc28288138bf6ec",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shatoy_08.webp",
-      "sha256": "acf2153a4ed3f891961aa9bee71530d533b4f4570c1baa5f618a59d7f3912f4f",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shatoy_09.webp",
-      "sha256": "c100469e4f8104e9c0ac6fa0bc784e6871ec5cbed1ddd9707ad357b0ec3b4d5d",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shatoy_10.webp",
-      "sha256": "8b3aa946c15059d700668db6209ad07da8e077a2bc9cacc4a80c8447ed19a341",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shatoy_11.webp",
-      "sha256": "631648120a4b6d4cdda7c6d0e81682fdd22cbb09ee7d65db3aa8ffaadcb9ddc6",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shatoy_12.webp",
-      "sha256": "2cfc443688ee108944bfa0db9e988562d7bb242fe06c146d1614cfaac07adc95",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shatoy_13.webp",
-      "sha256": "10c2ee4a353b0f9858aa912a57022925e416ec9459c14d9f88ff3686e9b95c3f",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shatoy_14.webp",
-      "sha256": "414d05039d283c89f67586a25ec8a03ede79248249965ac34e5d18587d0fe63f",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shatoy_15.webp",
-      "sha256": "8378f074a6b042c280dc93a988f7621a7ea23a6a613894b2cb3b738152d44c31",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shatoy_16.webp",
-      "sha256": "e5d28b6017c58c0f58a45099fac3b08bfd62db553f0e7591aa6105a6fbb71c6e",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shatoy_17.webp",
-      "sha256": "b2d7cff3e9b408b071f6eb0548958a1cb0793c8eea9bad86b4665786cae14330",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shatoy_18.webp",
-      "sha256": "6a60134359d6a9a2c861aa0afea1dae5d01a16c6fbc2039e90f0ca4f2a1a77ca",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shatoy_19.webp",
-      "sha256": "97fb57c81323958c860f9c97a98115becbc2762271f244edefd211e7c616d400",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/shatoy_20.webp",
-      "sha256": "b861f07ea7747a71c7ccdeabb002dddfcd51c43d3239467712ac588d3f57b329",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/urus_martan_01.webp",
-      "sha256": "fe4d93bc240db7bd2b9be170f21b036942f2db7863c004ef4e7ef64a7d268d8b",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/urus_martan_02.webp",
-      "sha256": "8696c5d095737b4257cc00650a5bbdc189f063b2086cdffb442c59f9672c9c18",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/urus_martan_03.webp",
-      "sha256": "67162466334adc516241e54d011a51cd1a4b073afa729429db3a0abb2946dc20",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/urus_martan_04.webp",
-      "sha256": "697632fc57d3b0455aa2eb5577288fe5fa79a572bda2a8ad4af7f5d53c88d836",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/urus_martan_05.webp",
-      "sha256": "21a0beb1b5edcd0b582b54df4ddd942870a64c1125d5be5e8ac4b7bc56634d76",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/urus_martan_06.webp",
-      "sha256": "391efae79738cbe46a23a72851118c2aaf56e481e2f93672397754144b3983b7",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/urus_martan_07.webp",
-      "sha256": "4b34d8bce7b763423709aeda79c7f2d74ac1ea33a11bf5306519d020e6e90669",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/urus_martan_08.webp",
-      "sha256": "b82075792be3847cb929a8ae01f2cbee517ede534d0e1d8d6ba601bd05ae918c",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/urus_martan_09.webp",
-      "sha256": "307e91aa6764e75a3164d49e6d606570c07195eeeb051b943f2a0e9ffa7f250e",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/urus_martan_10.webp",
-      "sha256": "858e4d191601c48f757d1224723820fd104ed71b34bf75e93bdc5ee2c55c48fb",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/urus_martan_11.webp",
-      "sha256": "3e1a7efb7610c8a00e1ef936a08357c39897614b0648067d48f1432e65aba1ca",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/urus_martan_12.webp",
-      "sha256": "605ac78d785567a39bcd429df974598636a4e5f34f1f145f4c6d99708a0c2464",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/urus_martan_13.webp",
-      "sha256": "0ddb9899d686861a7c4c02e97f7469d2cfff1589a039eafd75dcdc47f58cab2f",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/urus_martan_14.webp",
-      "sha256": "f404dc1ba83b8f523881e69648ada48ee25b436efb51d36b28385b5186d32a63",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/urus_martan_15.webp",
-      "sha256": "9066366df48bae18291bb8e6acef4044f8cf5c17e135df495913742ec970169d",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/urus_martan_16.webp",
-      "sha256": "00cde195f37e2c13f3643f6362ccea9c2104f9959d8eb01186ff56cf256ced7e",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/urus_martan_17.webp",
-      "sha256": "220800cc32ce22cc908d91e664ca0eb0d31296ffb61f5ab056e9b437421f4eea",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/urus_martan_18.webp",
-      "sha256": "8c4d29c25463ca4d99a2b6ca9b7ab491afec3231a2fef4e4011134b1f5cabfd9",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/urus_martan_19.webp",
-      "sha256": "31b64d2bb37de343c8efe2046357f218f64ab7f4d8f70e842732fa05b34abfdb",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/city_markers/urus_martan_20.webp",
-      "sha256": "6beaf52920c3b4ed1cb53a7f5884700b43435eebe20807dc3b68a4ba54f45504",
-      "size": [
-        256,
-        256
-      ]
-    },
-    {
-      "path": "godot/ui/region_map.webp",
-      "sha256": "6fadf1f4fceb7107e58220abd9b67ef74cb83888ad69782b952c94352e1ad174",
-      "size": [
-        1463,
-        1536
-      ]
+      "path": "godot/assets/redesign/ui/urus-martan-medallion.webp",
+      "sha256": "cef192587fab17eb893b40da4de018ea925a43311c285a79d2748e8e2408a049"
     }
   ]
 }

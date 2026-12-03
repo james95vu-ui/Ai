@@ -1,13 +1,20 @@
 package com.vozrozhdenie.voice
 
+import android.app.Dialog
 import android.Manifest
 import android.content.Context
+import android.graphics.Color
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.os.SystemClock
 import android.content.pm.PackageManager
+import android.view.ViewGroup
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import io.livekit.android.LiveKit
 import io.livekit.android.room.Room
 import kotlinx.coroutines.*
@@ -28,7 +35,43 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
     @Volatile private var micBusy = false
     @Volatile private var speakerBusy = false
     private var generation = 0
+    private var miniGameDialog: Dialog? = null
     override fun getPluginName() = "CityVoice"
+
+    @UsedByGodot fun openMiniGame(html: String): Boolean {
+        val host = activity ?: return false
+        if (html.isBlank()) return false
+        if (miniGameDialog?.isShowing == true) return true
+        host.runOnUiThread {
+            if (miniGameDialog?.isShowing == true) return@runOnUiThread
+            val webView = WebView(host)
+            webView.setBackgroundColor(Color.rgb(16, 27, 22))
+            webView.settings.javaScriptEnabled = true
+            webView.settings.domStorageEnabled = true
+            webView.settings.allowFileAccess = false
+            webView.settings.allowContentAccess = false
+            webView.settings.cacheMode = WebSettings.LOAD_DEFAULT
+            webView.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    val url = request?.url?.toString() ?: return false
+                    return !url.startsWith(MINI_GAME_BASE_URL)
+                }
+            }
+            webView.loadDataWithBaseURL(MINI_GAME_BASE_URL, html, "text/html", "UTF-8", null)
+
+            val dialog = Dialog(host, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+            dialog.setContentView(webView)
+            dialog.setOnDismissListener {
+                webView.stopLoading()
+                webView.destroy()
+                miniGameDialog = null
+            }
+            miniGameDialog = dialog
+            dialog.show()
+            dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        return true
+    }
 
     private var lastHapticAt = 0L
     @UsedByGodot fun tapHaptic() {
@@ -216,6 +259,11 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
     override fun onMainPause() { leaveRoom() }
     override fun onMainDestroy() {
         leaveRoom()
+        activity?.runOnUiThread { miniGameDialog?.dismiss() }
         scope.cancel()
+    }
+
+    companion object {
+        private const val MINI_GAME_BASE_URL = "https://vozrozhdenie.local/mini-games/"
     }
 }

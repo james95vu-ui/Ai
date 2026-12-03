@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - ui-start-font-20261129
+      - codex/android-build-20261203
     paths:
       - .github/android-build.request
 concurrency:
@@ -80,8 +81,6 @@ jobs:
           cp vozrozhdenie-chr-android/app/src/main/assets/utro-nad-gorodom.ogg godot/music.ogg
           /tmp/voz-assets-env/bin/python godot/tools/generate_display_font.py godot/ui/fonts/vozrozhdenie_display.ttf
           /tmp/voz-assets-env/bin/python godot/tools/prepare_portraits.py
-          /tmp/voz-assets-env/bin/python godot/tools/prepare_stage_art.py
-          /tmp/voz-assets-env/bin/python godot/tools/upscale_city_stage_art.py
           /tmp/voz-assets-env/bin/python godot/tools/verify_city_graphics.py
       - name: Import and export
         run: |

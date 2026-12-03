@@ -2,8 +2,8 @@ extends RefCounted
 
 const FRAME = preload("res://assets/ui/avatar_frame.webp")
 const FRAME_SHADER = preload("res://ui/cosmetic_frame.gdshader")
-const DEFAULTS = {"frame":"emerald","tap":"classic","name":"plain","chat":"chat_plain","chat_bg":"chat_bg_plain"}
-const GROUPS = {"frame":"Рамки","tap":"Эффекты","name":"Имя"}
+const DEFAULTS = {"frame":"emerald","tap":"classic","name":"plain","chat":"chat_plain","chat_bg":"chat_bg_plain","world":"daylight"}
+const GROUPS = {"frame":"Рамки","tap":"Эффекты","name":"Имя","world":"Город"}
 const EFFECT_GROUPS = {"tap":"Нажатие","chat":"Текст чата","chat_bg":"Фон чата"}
 const ITEMS = {
 	"emerald":{"group":"frame","title":"Изумрудная рамка","detail":"Золото и изумрудная эмаль","price":0,"color":Color("#efd185")},
@@ -13,6 +13,8 @@ const ITEMS = {
 	"aurora":{"group":"frame","title":"Кристаллы Авроры","detail":"Сияющие кристаллы в серебряной оправе","price":7500,"color":Color("#8be4ff"),"texture":"res://assets/ui/cosmetic_frames/aurora_crystal.webp","portrait_rect":[0.211,0.215,0.576,0.576]},
 	"fire_vortex":{"group":"frame","title":"Огненный вихрь","detail":"Пылающее золото и рубиновые искры","price":9500,"color":Color("#ff974f"),"texture":"res://assets/ui/cosmetic_frames/fire_vortex.webp","portrait_rect":[0.213,0.215,0.553,0.553]},
 	"classic":{"group":"tap","title":"Обычные искры","detail":"Золотые искры при нажатии","price":0,"color":Color("#ffd46e")},
+	"city_awakening":{"group":"tap","title":"Город оживает","detail":"Башни света поднимаются при каждом касании","price":12000,"color":Color("#52eaff")},
+	"restoration_fireworks":{"group":"tap","title":"Салют восстановления","detail":"Праздничный залп при критическом нажатии","price":10000,"color":Color("#ffd36a")},
 	"comet":{"group":"tap","title":"Хвост кометы","detail":"Бирюзовое кольцо и расходящиеся искры","price":4000,"color":Color("#67f2ff")},
 	"sunburst":{"group":"tap","title":"Золотой фейерверк","detail":"Яркие звёзды и тёплое кольцо","price":9500,"color":Color("#ffae5a")},
 	"plain":{"group":"name","title":"Обычное имя","detail":"Стандартный цвет имени","price":0,"color":Color.WHITE},
@@ -34,6 +36,9 @@ const ITEMS = {
 	"chat_bg_gate":{"group":"chat_bg","title":"Страж горных ворот","detail":"Тёмный замок у входа в ущелье","price":9500,"texture":"res://assets/chat_backgrounds/gate.webp","color":Color("#a7b8c5")},
 	"chat_bg_highlands":{"group":"chat_bg","title":"Зелёные высоты","detail":"Башенный город среди летних гор","price":10500,"texture":"res://assets/chat_backgrounds/highlands.webp","color":Color("#96c681")},
 	"chat_bg_firelight":{"group":"chat_bg","title":"Ночной костёр","detail":"Северное сияние и свет горного огня","price":12000,"texture":"res://assets/chat_backgrounds/firelight.webp","color":Color("#8fd9d2")},
+	"daylight":{"group":"world","title":"Классический город","detail":"Исходное оформление тапалки","price":0,"color":Color.WHITE},
+	"night_grozny":{"group":"world","title":"Ночной Грозный","detail":"Городские огни в холодном бирюзовом сиянии","price":8500,"texture":"res://assets/redesign/city_panoramas/grozny.webp","tint":Color("#91b6da"),"shade":Color("#071426b5"),"glow":Color("#29dfff")},
+	"dawn_argun":{"group":"world","title":"Рассвет над Аргуном","detail":"Тёплый свет над городом и горами","price":9500,"texture":"res://assets/redesign/city_panoramas/argun.webp","tint":Color("#ffd2a1"),"shade":Color("#281a347c"),"glow":Color("#ffbf7a")},
 }
 
 static func portrait(picture: TextureRect, diameter: float, frame_id: String, animate: bool) -> Control:
@@ -61,6 +66,11 @@ static func portrait(picture: TextureRect, diameter: float, frame_id: String, an
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(frame)
 	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var frame_inset := diameter * 0.035
+	frame.offset_left = frame_inset
+	frame.offset_top = frame_inset
+	frame.offset_right = -frame_inset
+	frame.offset_bottom = -frame_inset
 	if frame_id != DEFAULTS.frame and not frame_item.has("texture"):
 		var material = ShaderMaterial.new()
 		material.shader = FRAME_SHADER
