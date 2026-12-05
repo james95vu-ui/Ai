@@ -243,51 +243,51 @@
     },
     {
       "path": "godot/assets/redesign/icons/boost.svg",
-      "sha256": "8df8dfcc3377c1908022ae1944854ab576df684b2fe12866757813d0ac7705eb"
+      "sha256": "b7206ec9b2bc70525048874f21c7b38b095c4a7c0ac11644feb3d76476a6b76d"
     },
     {
       "path": "godot/assets/redesign/icons/build.svg",
-      "sha256": "70c03d0ddaaaa69812fd2e0c353ebb59e4ec8d84e7f2713933421ff61713007d"
+      "sha256": "34eb66c174950958849c37b78d51e467065bc88393d6946bb0c2f270fac24f18"
     },
     {
       "path": "godot/assets/redesign/icons/calendar.svg",
-      "sha256": "eacf9f2b5b988b831662e5ac9740d68ca8b0b93752aa56770cb074f6938033cd"
+      "sha256": "1adfe2f916476aff6ca0521e102aaa1c450f53dbda663d7b0bd1b42f329932e7"
     },
     {
       "path": "godot/assets/redesign/icons/cities.svg",
-      "sha256": "1b1aaed53d06917de626cab5d69f84967418a23cfe1c241b955db7707178ef84"
+      "sha256": "81e0e20b02f4a44b59833a1726341ff943f46160ddd1a91a4fa6ab09a2e29fed"
     },
     {
       "path": "godot/assets/redesign/icons/city-silhouette.svg",
-      "sha256": "fa2a4457e5efda6bcc40ab3925561cf999ba4c4a038c11fb66bbcfad68b3e8a7"
+      "sha256": "87fd2deaae2b2f2ac99af7cfda9b3be06573c346dfe33544b8f63375ccfda6ec"
     },
     {
       "path": "godot/assets/redesign/icons/coin-growth.svg",
-      "sha256": "678a1b860c203266c37a1ed57bdc25753bd34a378a9863938ca317ee29e3f6f1"
+      "sha256": "fc8c2b38e5303e80d0634bee92d5005b00a20162539804c1a43cbd0627dfded9"
     },
     {
       "path": "godot/assets/redesign/icons/coin.svg",
-      "sha256": "570663075eeeadd5003e9cf2d280abeaf97c9bace3b863cf323a5dd925e70871"
+      "sha256": "ebf2df7b416525f4d51cd0f476d4ab71a23fb4fcc301686125bc02dcb0906197"
     },
     {
       "path": "godot/assets/redesign/icons/energy.svg",
-      "sha256": "1f46e40b54535626559e4865ff8f86a356fe2d7f7d42b1bd6a2ac81129767849"
+      "sha256": "99d1fc428f0b60db4d7801d5a8055fe9430687f1c0c5dca2e49fdcb9fb9685d2"
     },
     {
       "path": "godot/assets/redesign/icons/friends.svg",
-      "sha256": "1b6b47a11a3b19ebb6a57a186da48da8b390025db17168f882cd5b82427a7c14"
+      "sha256": "eebef2c819e0a7621e3508cf69931f176a6b9fb014eedb3b78ca4012183adb11"
     },
     {
       "path": "godot/assets/redesign/icons/gift.svg",
-      "sha256": "30d4134764221174df2c187dc7a017d46e45ece2b6102cfa2ef21305b910b2f0"
+      "sha256": "b2622fb2a59af825a17c4cd3a9c62504b5a3d380f72f15cca9793713fadae916"
     },
     {
       "path": "godot/assets/redesign/icons/income.svg",
-      "sha256": "02e28cf33dd81451d1ca24c1dd6ea93bc50702450a3ea11e31aa648ae28094f5"
+      "sha256": "d09ac4cb47b868e0cdf6d4a2aca08a9d82ab2d66a9ea868433aaa77c14386721"
     },
     {
       "path": "godot/assets/redesign/icons/profile.svg",
-      "sha256": "34908da3bc89c89858ca9abebe84d29196cf658aba81e98fbc93535475b5639c"
+      "sha256": "c4fa0f8ce084562260900f9ca5fd23e00a3087a3520f7d184ebb47d105878fc9"
     },
     {
       "path": "godot/assets/redesign/icons/profile/city.svg",
@@ -327,7 +327,7 @@
     },
     {
       "path": "godot/assets/redesign/icons/settings.svg",
-      "sha256": "fe4c08447dc9cfe6a7e4a64edc4ff59a7f02abbf47f260b5bef606cc25d1ae88"
+      "sha256": "0663b57ee98dca2711368a472670f155e32390d88a0d1c6da333e6c38beeb6ad"
     },
     {
       "path": "godot/assets/redesign/icons/shop/brand_laurel.svg",
@@ -379,23 +379,23 @@
     },
     {
       "path": "godot/assets/redesign/icons/tap.svg",
-      "sha256": "a794762c1d11cf520911b036f53120750fb3a498b880d6aae46d77b029d996f0"
+      "sha256": "55bc6a37902f592472f7b9b0eaa207d66f15dd53c817700b569ab23e0c99ed68"
     },
     {
       "path": "godot/assets/redesign/icons/tasks.svg",
-      "sha256": "8036f2ac64dbed4dfa5332f225a96b017bd58b153c06d1bc38d7dc0f49642224"
+      "sha256": "8b66ec87ab8b028716237252fe6044071331585caae29b9178fd77097ac0dbbc"
     },
     {
       "path": "godot/assets/redesign/icons/text-chat.svg",
-      "sha256": "74021fec73b55f310f4cc54e2ac25f414562148d289d48a9ce445240e83c916c"
+      "sha256": "50697c8ce55e2f91559285013bd086ccb3bcd7a44cf692c84dcb7331ef6c886c"
     },
     {
       "path": "godot/assets/redesign/icons/upgrades.svg",
-      "sha256": "c5c72ee5d30442f954c83ae8ff3343a90f608b5e6111d8190fa68fa20ca09c5e"
+      "sha256": "d8334a030457fe4af235cea9f3e0b5f5c232539e767568d83d8be6dd8cc1a2a6"
     },
     {
       "path": "godot/assets/redesign/icons/voice.svg",
-      "sha256": "0672711a9968a837567bb3766e4c7fecca2c0f5a04010151ac9db1ace6bdcdcd"
+      "sha256": "0ad87659c326396d87a2e0d3c10db6be3551e12690565a810e942b5150463b00"
     },
     {
       "path": "godot/assets/redesign/map_markers/stage_01.webp",
