@@ -1,2 +1,1 @@
-Build current Godot shop, economy and rank reward UI on 2026-12-05.
-Trigger Android build after installing the branch workflow. PR #11.
+Build current game with rewards-android.yml on 2026-12-05.
