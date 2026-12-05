@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="52" viewBox="0 0 680 52">
+  <defs>
+    <linearGradient id="fill" x2="0" y2="1"><stop stop-color="#052a17"/><stop offset=".5" stop-color="#001208"/><stop offset="1" stop-color="#001d10"/></linearGradient>
+    <linearGradient id="rim" x2="0" y2="1"><stop stop-color="#ffffdb"/><stop offset=".20" stop-color="#dfca69"/><stop offset=".54" stop-color="#9c7118"/><stop offset=".83" stop-color="#e1ba39"/><stop offset="1" stop-color="#fff1a3"/></linearGradient>
+    <linearGradient id="glint"><stop stop-color="#fff7c0" stop-opacity="0"/><stop offset=".26" stop-color="#ffeb8e"/><stop offset=".64" stop-color="#ffffff"/><stop offset="1" stop-color="#fff1a6" stop-opacity="0"/></linearGradient>
+  </defs>
+  <rect x="2" y="2" width="676" height="48" rx="17" fill="url(#fill)" stroke="#c5a244" stroke-opacity=".2" stroke-width="4"/>
+  <rect x="2" y="2" width="676" height="48" rx="17" fill="none" stroke="url(#rim)" stroke-width="2"/>
+  <rect x="5" y="5" width="670" height="42" rx="14" fill="none" stroke="#e9d385" stroke-opacity=".14"/>
+  <path d="M22 3H658M22 49H658" fill="none" stroke="url(#glint)" stroke-width="1"/>
+</svg>

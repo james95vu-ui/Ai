@@ -1,0 +1,1 @@
+Draft crops from generated UI reference. PNGs have baked backgrounds and some reference labels; not production-ready transparent sprites. Review before integration. Copy selected assets to godot/ui/ only after review.

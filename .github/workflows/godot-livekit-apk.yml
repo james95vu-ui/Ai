@@ -1,0 +1,141 @@
+name: Build Vozrozhdenie ChR signed APK
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'release/**'
+    paths:
+      - .github/android-release.request
+concurrency:
+  group: godot-livekit-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Require permanent signing credentials
+        env:
+          SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY_B64 || secrets.APK_KEYSTORE_BASE64 }}
+          SIGNING_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD || secrets.APK_KEYSTORE_PASSWORD }}
+          EXPECTED_CERT: ${{ secrets.ANDROID_SIGNING_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SIGNING_KEY" || -z "$SIGNING_PASSWORD" || ( -n "$EXPECTED_CERT" && ! "$EXPECTED_CERT" =~ ^[a-f0-9]{64}$ ) ]]; then
+            echo "::error::Configure the permanent Android signing secrets before building. See docs/android_signing.md."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Use runner Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDKMANAGER" ]]; then
+            SDKMANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          fi
+          test -x "$SDKMANAGER"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          # Avoid treating yes's expected SIGPIPE as a failed sdkmanager command.
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses > /tmp/android-licenses.log 2>&1 || { cat /tmp/android-licenses.log; exit 1; }
+          set -o pipefail
+          "$SDKMANAGER" --sdk_root="$SDK" --install "platforms;android-35" "build-tools;35.0.1" "platform-tools"
+          test -f "$SDK/platforms/android-35/android.jar"
+      - name: Build LiveKit Android library
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Compile CityVoice AAR
+        working-directory: android-voice
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if gradle assembleRelease --no-daemon --max-workers=2 2>&1 | tee /tmp/cityvoice-build.log; then
+              exit 0
+            fi
+            if ! grep -qiE '429|Too Many Requests' /tmp/cityvoice-build.log || [[ "$attempt" == 3 ]]; then
+              exit 1
+            fi
+            sleep "$((attempt * 60))"
+          done
+      - name: Copy voice plugin into Godot
+        run: |
+          mkdir -p godot/addons/city_voice/bin
+          cp android-voice/build/outputs/aar/*.aar godot/addons/city_voice/bin/cityvoice-release.aar
+      - name: Install Godot 4.7.2 and Android export templates
+        run: |
+          curl -fL -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          sudo mv /tmp/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
+          chmod +x /usr/local/bin/godot
+          curl -fL -o /tmp/templates.tpz https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          unzip -q /tmp/templates.tpz -d /tmp/godot-templates
+          cp /tmp/godot-templates/templates/* "$HOME/.local/share/godot/export_templates/4.7.2.stable/"
+      - name: Install Android Gradle build template
+        working-directory: godot
+        run: |
+          mkdir -p android/build
+          unzip -oq "$HOME/.local/share/godot/export_templates/4.7.2.stable/android_source.zip" -d android/build
+          printf '4.7.2.stable\n' > android/.build_version
+          touch android/build/.gdignore
+          test -f android/build/build.gradle
+          mkdir -p "$HOME/.config/godot"
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > "$HOME/.config/godot/editor_settings-4.7.tres"
+      - name: Generate original game display font
+        run: |
+          set -euo pipefail
+          python3 -m venv /tmp/voz-font-env
+          /tmp/voz-font-env/bin/pip install --disable-pip-version-check fonttools==4.55.3 Pillow==11.3.0
+          /tmp/voz-font-env/bin/python godot/tools/generate_display_font.py godot/ui/fonts/vozrozhdenie_display.ttf
+          test -s godot/ui/fonts/vozrozhdenie_display.ttf
+          /tmp/voz-font-env/bin/python godot/tools/prepare_portraits.py
+          /tmp/voz-font-env/bin/python godot/tools/verify_city_graphics.py
+      - name: Prepare background soundtrack
+        run: |
+          set -euo pipefail
+          if [[ ! -s godot/music.ogg && ! -s godot/music.wav ]]; then
+            python3 godot/tools/generate_music.py godot/music.wav
+          fi
+          test -s godot/music.ogg || test -s godot/music.wav
+      - name: Export and verify signed APK
+        working-directory: godot
+        env:
+          SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY_B64 || secrets.APK_KEYSTORE_BASE64 }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD || secrets.APK_KEYSTORE_PASSWORD }}
+          EXPECTED_CERT: ${{ secrets.ANDROID_SIGNING_CERT_SHA256 }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.APK_KEYSTORE_ALIAS || 'vozrozhdenie' }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/vozrozhdenie-release.p12"
+          trap 'rm -f "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"' EXIT
+          printf '%s' "$SIGNING_KEY" | base64 --decode > "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
+          unset SIGNING_KEY
+          CERT="$(keytool -exportcert -alias "$GODOT_ANDROID_KEYSTORE_RELEASE_USER" -keystore "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" -storepass:env GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD | sha256sum | cut -d' ' -f1)"
+          [[ -z "$EXPECTED_CERT" || "$CERT" == "$EXPECTED_CERT" ]] || { echo "::error::Signing certificate changed"; exit 1; }
+          VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          sed -i "s|^version/code=.*|version/code=$VERSION_CODE|" export_presets.cfg
+          sed -i "s|^version/name=.*|version/name=\"0.5.$GITHUB_RUN_NUMBER\"|" export_presets.cfg
+          mkdir -p build
+          godot --headless --path . --editor --quit
+          godot --headless --path . --export-release Android build/vozrozhdenie-chr.apk
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.1/apksigner"
+          ACTUAL_CERT="$("$APKSIGNER" verify --print-certs build/vozrozhdenie-chr.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          [[ "$ACTUAL_CERT" == "$CERT" ]] || { echo "::error::APK signing certificate mismatch"; exit 1; }
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging build/vozrozhdenie-chr.apk | grep -E '^package:|^application-label:'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vozrozhdenie-chr-apk
+          path: godot/build/vozrozhdenie-chr.apk
+          if-no-files-found: error
+          retention-days: 7
