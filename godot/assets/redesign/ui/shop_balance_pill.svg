@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="60" viewBox="0 0 360 60">
+  <defs>
+    <linearGradient id="body" x2="0" y2="1"><stop stop-color="#031509"/><stop offset=".5" stop-color="#000904"/><stop offset="1" stop-color="#00200a"/></linearGradient>
+    <linearGradient id="metal" x2="0" y2="1"><stop stop-color="#fcffe8"/><stop offset=".12" stop-color="#a9b39a"/><stop offset=".42" stop-color="#46613c"/><stop offset=".68" stop-color="#95741a"/><stop offset=".9" stop-color="#ffe55d"/><stop offset="1" stop-color="#ad6712"/></linearGradient>
+    <linearGradient id="glint"><stop stop-color="#ffc633" stop-opacity="0"/><stop offset=".2" stop-color="#fff5c2"/><stop offset=".55" stop-color="#ffd631"/><stop offset=".8" stop-color="#fffbe7"/><stop offset="1" stop-color="#d59316" stop-opacity="0"/></linearGradient>
+  </defs>
+  <rect x="3" y="4" width="354" height="54" rx="27" fill="#000b05" stroke="#000902" stroke-width="4"/>
+  <rect x="3" y="3" width="354" height="54" rx="27" fill="url(#body)" stroke="url(#metal)" stroke-width="2.5"/>
+  <path d="M30 6H330" fill="none" stroke="#f3ffdb" stroke-opacity=".35"/>
+  <path d="M30 55H330" fill="none" stroke="url(#glint)" stroke-width="1.6"/>
+</svg>
