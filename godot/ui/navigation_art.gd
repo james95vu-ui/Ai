@@ -32,6 +32,15 @@ static func panel(tapper: bool = false) -> StyleBoxFlat:
 	frame.set_content_margin_all(10.0)
 	return frame
 
+static func bottom_bar() -> StyleBoxFlat:
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = Color("#171717cc")
+	frame.border_color = Color("#dedede55")
+	frame.set_border_width_all(1)
+	frame.set_corner_radius_all(26)
+	frame.set_content_margin_all(10.0)
+	return frame
+
 static func selection(tapper: bool = false) -> StyleBoxFlat:
 	var ring := StyleBoxFlat.new()
 	ring.bg_color = Color("#30251b") if tapper else Color("#13354c")

@@ -19,11 +19,10 @@ if [[ ! -s "$web_template" ]]; then
   exit 2
 fi
 
-# Generate the same assets as the native visual preview.
+# Prepare player art and validate the current redesign assets.
 "$python" godot/tools/generate_display_font.py godot/ui/fonts/vozrozhdenie_display.ttf
 "$python" godot/tools/prepare_portraits.py
-"$python" godot/tools/prepare_stage_art.py
-"$python" godot/tools/upscale_city_stage_art.py
+"$python" godot/tools/verify_city_graphics.py
 "$godot" --headless --path godot --editor --import
 "$godot" --headless --path godot --check-only --script res://main.gd
 "$godot" --headless --path godot --export-release "Web Preview" "$output/index.html"

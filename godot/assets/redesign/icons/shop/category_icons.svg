@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="64" viewBox="0 0 320 64">
+  <defs><linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fffbd4"/><stop offset=".5" stop-color="#fff06c"/><stop offset="1" stop-color="#c88721"/></linearGradient></defs>
+  <g stroke="url(#gold)" fill="none" stroke-width="3.5">
+    <rect x="12" y="12" width="40" height="40" rx="1"/>
+    <rect x="75" y="14" width="42" height="36" rx="2"/>
+    <path d="m77 46 13-16 9 9 7-10 10 17"/>
+    <circle cx="160" cy="32" r="24"/>
+  </g>
+  <g fill="#fff7d1"><rect x="8" y="8" width="8" height="8"/><rect x="48" y="8" width="8" height="8"/><rect x="8" y="48" width="8" height="8"/><rect x="48" y="48" width="8" height="8"/></g>
+  <g fill="#ffe267"><circle cx="86" cy="24" r="3.5"/><path d="M163 12 148 34H158L155 52 174 27H163L170 12Z"/></g>
+  <g fill="url(#gold)">
+    <path d="M198 49 213 13H218L233 49H225L222 40H207L204 49ZM209 34H220L215 20Z"/>
+    <path fill-rule="evenodd" d="M250 49H245V46Q240 52 235 48Q229 42 236 37Q240 35 245 37V35Q244 30 236 34L234 30Q248 23 250 35ZM245 40Q234 37 236 44Q240 49 245 43Z"/>
+    <path d="M252 13H256V8H260V13H265V17H260V22H256V17H252Z"/>
+    <path d="M270 47 285 10H291L307 47H298L295 38H280L277 47ZM282 32H293L288 17Z"/>
+  </g>
+  <path d="M274 53H282" stroke="#ff5e63" stroke-width="4"/><path d="M282 53H290" stroke="#ffce42" stroke-width="4"/><path d="M290 53H298" stroke="#57eb8b" stroke-width="4"/><path d="M298 53H307" stroke="#8d68ff" stroke-width="4"/>
+</svg>

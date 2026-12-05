@@ -26,22 +26,22 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/voz-godot
-          key: godot-linux-4.4.1
+          key: godot-linux-4.7.2
       - uses: actions/cache@v4
         with:
           path: |
             godot/.godot/imported
             ~/.cache/pip
-          key: visual-import-4.4.1-${{ hashFiles('godot/ui/**', 'godot/stages/**', 'godot/tools/prepare*.py', 'godot/tools/portrait_packs/**') }}
-          restore-keys: visual-import-4.4.1-
+          key: visual-import-4.7.2-${{ hashFiles('godot/ui/**', 'godot/assets/redesign/**', 'godot/tools/generate_display_font.py', 'godot/tools/prepare_portraits.py', 'godot/tools/portrait_packs/**') }}
+          restore-keys: visual-import-4.7.2-
       - name: Install renderer
         run: |
           command -v xvfb-run >/dev/null && command -v xauth >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y xvfb xauth libgl1-mesa-dri; }
           mkdir -p ~/.cache/voz-godot
           if [[ ! -x ~/.cache/voz-godot/godot ]]; then
-          curl -fL -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
+          curl -fL -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
           unzip -q /tmp/godot.zip -d /tmp
-          install /tmp/Godot_v4.4.1-stable_linux.x86_64 ~/.cache/voz-godot/godot
+          install /tmp/Godot_v4.7.2-stable_linux.x86_64 ~/.cache/voz-godot/godot
           fi
           echo "$HOME/.cache/voz-godot" >> "$GITHUB_PATH"
       - name: Prepare resources
@@ -50,8 +50,6 @@ jobs:
           /tmp/visual-env/bin/pip install fonttools==4.55.3 Pillow==11.3.0
           /tmp/visual-env/bin/python godot/tools/generate_display_font.py godot/ui/fonts/vozrozhdenie_display.ttf
           /tmp/visual-env/bin/python godot/tools/prepare_portraits.py
-          /tmp/visual-env/bin/python godot/tools/prepare_stage_art.py
-          /tmp/visual-env/bin/python godot/tools/upscale_city_stage_art.py
           if [[ "$VISUAL_MODE" == full ]]; then
           /tmp/visual-env/bin/python godot/tools/verify_city_graphics.py
           if [[ ! -s godot/music.ogg && ! -s godot/music.wav ]]; then
