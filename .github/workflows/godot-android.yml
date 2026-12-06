@@ -4,7 +4,11 @@ on:
   push:
     branches:
       - ui-start-font-20261129
-      - codex/android-update-20261206
+    paths:
+      - .github/android-build.request
+  pull_request:
+    branches:
+      - codex/android-build-20261203
     paths:
       - .github/android-build.request
 concurrency:
