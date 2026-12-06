@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Cosmetics = preload("res://ui/cosmetics.gd")
-const Effect = preload("res://ui/chat_style_fx.gd")
+const Decoration = preload("res://ui/chat_text_decoration.gd")
 
 static func apply_background(bubble: PanelContainer, id: String):
 	if id == "chat_bg_plain" or not Cosmetics.ITEMS.has(id):
@@ -40,9 +40,9 @@ static func apply(bubble: PanelContainer, message: Label, id: String, animate: b
 	message.add_theme_color_override("font_shadow_color",item.color.darkened(0.62))
 	message.add_theme_constant_override("shadow_offset_y",1)
 	bubble.set_meta("chat_style",id)
-	if animate:
-		var effect = Effect.new()
-		effect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		message.add_child(effect)
-		effect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		effect.play(id,item.color)
+	var effect := Decoration.new()
+	effect.configure(id,animate)
+	message.add_child(effect)
+	effect.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	effect.offset_top = -32
+	effect.offset_bottom = 4

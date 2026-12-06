@@ -14,6 +14,7 @@ var clock = 0.0
 var retry_city = ""
 var connected_since = 0
 var leave_error = ""
+var can_publish = true
 
 func configure(client: Node):
 	api = client
@@ -60,6 +61,7 @@ func join(city_id: String):
 		error = "Неверные параметры голосовой комнаты"
 		room_city = ""
 		return
+	can_publish = bool(response.data.get("can_publish",true))
 	phase = "joining"
 	deadline = Time.get_ticks_msec()+25000
 	bridge.joinRoom(url,token)
@@ -90,7 +92,7 @@ func speaker_busy() -> bool:
 	return connected() and bridge.has_method("isSpeakerBusy") and bool(bridge.isSpeakerBusy())
 
 func toggle_mic():
-	if not connected() or mic_busy():
+	if not connected() or mic_busy() or not can_publish:
 		return
 	if not mic_enabled() and not bool(bridge.hasMicPermission()):
 		bridge.requestMicPermission()

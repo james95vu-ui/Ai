@@ -25,8 +25,9 @@ func _ready() -> void:
 func set_preview_city_level(args: Array) -> void:
 	if args.is_empty():
 		return
-	var game = get_parent()
-	var level: int = clampi(int(args[0]),1,20)
+	set_city_level(get_parent(), clampi(int(args[0]),1,20))
+
+static func set_city_level(game: Node, level: int) -> void:
 	for index in range(game.CITIES.size()):
 		var city_name: String = game.CITIES[index]
 		game.map_city_rows[city_name] = {"city_level":level}
@@ -53,15 +54,9 @@ func snapshot(_args: Array) -> void:
 		rect.tab = game.NAV_TABS[button.get_index()]
 		navigation.append(rect)
 	var store_buttons: Dictionary = {}
-	var capacity_button: Button
-	var back_button: Button
 	for button in game.body.find_children("*", "Button", true, false):
-		if button.text.begins_with("Ёмкость +50"):
-			capacity_button = button
-		elif button.text == "Назад":
-			back_button = button
 		var name := str(button.name)
-		if name == "CosmeticsShop" or name.begins_with("Cosmetic"):
+		if name.begins_with("CosmeticGroup_") or name.begins_with("ShopPrice_"):
 			var button_rect := bounds(button)
 			button_rect.disabled = button.disabled
 			store_buttons[name] = button_rect
@@ -105,6 +100,7 @@ func snapshot(_args: Array) -> void:
 		own_city_texture = own_city_texture.atlas
 	JavaScriptBridge.get_interface("window").vozPreviewState = JSON.stringify({
 		"tab": game.current,
+		"shopOpen": game.shop_screen_open,
 		"cosmetics": game.equipped_cosmetics,
 		"storeButtons": store_buttons,
 		"economy": [game.stage,game.contribution,game.power,game.capacity,game.regen,game.passive_income(),game.daily_spent,game.critical_level],
@@ -145,8 +141,8 @@ func snapshot(_args: Array) -> void:
 		"buildingPercent": game.building_completion(selected) if not selected.is_empty() else 0,
 		"contribute": bounds(reference.contribute_button) if is_instance_valid(reference) else {},
 		"cityContribution": game.contribution,
-		"capacityButton": bounds(capacity_button),
-		"backButton": bounds(back_button),
+		"capacityButton": bounds(game.upgrade_buttons.get("energy")),
+		"backButton": bounds(game.overlay_close_button),
 	})
 
 func bounds(control: Control) -> Dictionary:

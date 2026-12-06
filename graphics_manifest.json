@@ -243,75 +243,159 @@
     },
     {
       "path": "godot/assets/redesign/icons/boost.svg",
-      "sha256": "8df8dfcc3377c1908022ae1944854ab576df684b2fe12866757813d0ac7705eb"
+      "sha256": "b7206ec9b2bc70525048874f21c7b38b095c4a7c0ac11644feb3d76476a6b76d"
     },
     {
       "path": "godot/assets/redesign/icons/build.svg",
-      "sha256": "70c03d0ddaaaa69812fd2e0c353ebb59e4ec8d84e7f2713933421ff61713007d"
+      "sha256": "34eb66c174950958849c37b78d51e467065bc88393d6946bb0c2f270fac24f18"
     },
     {
       "path": "godot/assets/redesign/icons/calendar.svg",
-      "sha256": "eacf9f2b5b988b831662e5ac9740d68ca8b0b93752aa56770cb074f6938033cd"
+      "sha256": "1adfe2f916476aff6ca0521e102aaa1c450f53dbda663d7b0bd1b42f329932e7"
     },
     {
       "path": "godot/assets/redesign/icons/cities.svg",
-      "sha256": "1b1aaed53d06917de626cab5d69f84967418a23cfe1c241b955db7707178ef84"
+      "sha256": "81e0e20b02f4a44b59833a1726341ff943f46160ddd1a91a4fa6ab09a2e29fed"
     },
     {
       "path": "godot/assets/redesign/icons/city-silhouette.svg",
-      "sha256": "fa2a4457e5efda6bcc40ab3925561cf999ba4c4a038c11fb66bbcfad68b3e8a7"
+      "sha256": "87fd2deaae2b2f2ac99af7cfda9b3be06573c346dfe33544b8f63375ccfda6ec"
     },
     {
       "path": "godot/assets/redesign/icons/coin-growth.svg",
-      "sha256": "678a1b860c203266c37a1ed57bdc25753bd34a378a9863938ca317ee29e3f6f1"
+      "sha256": "fc8c2b38e5303e80d0634bee92d5005b00a20162539804c1a43cbd0627dfded9"
     },
     {
       "path": "godot/assets/redesign/icons/coin.svg",
-      "sha256": "570663075eeeadd5003e9cf2d280abeaf97c9bace3b863cf323a5dd925e70871"
+      "sha256": "ebf2df7b416525f4d51cd0f476d4ab71a23fb4fcc301686125bc02dcb0906197"
     },
     {
       "path": "godot/assets/redesign/icons/energy.svg",
-      "sha256": "1f46e40b54535626559e4865ff8f86a356fe2d7f7d42b1bd6a2ac81129767849"
+      "sha256": "99d1fc428f0b60db4d7801d5a8055fe9430687f1c0c5dca2e49fdcb9fb9685d2"
     },
     {
       "path": "godot/assets/redesign/icons/friends.svg",
-      "sha256": "1b6b47a11a3b19ebb6a57a186da48da8b390025db17168f882cd5b82427a7c14"
+      "sha256": "eebef2c819e0a7621e3508cf69931f176a6b9fb014eedb3b78ca4012183adb11"
     },
     {
       "path": "godot/assets/redesign/icons/gift.svg",
-      "sha256": "30d4134764221174df2c187dc7a017d46e45ece2b6102cfa2ef21305b910b2f0"
+      "sha256": "b2622fb2a59af825a17c4cd3a9c62504b5a3d380f72f15cca9793713fadae916"
     },
     {
       "path": "godot/assets/redesign/icons/income.svg",
-      "sha256": "02e28cf33dd81451d1ca24c1dd6ea93bc50702450a3ea11e31aa648ae28094f5"
+      "sha256": "d09ac4cb47b868e0cdf6d4a2aca08a9d82ab2d66a9ea868433aaa77c14386721"
     },
     {
       "path": "godot/assets/redesign/icons/profile.svg",
-      "sha256": "34908da3bc89c89858ca9abebe84d29196cf658aba81e98fbc93535475b5639c"
+      "sha256": "c4fa0f8ce084562260900f9ca5fd23e00a3087a3520f7d184ebb47d105878fc9"
+    },
+    {
+      "path": "godot/assets/redesign/icons/profile/city.svg",
+      "sha256": "8e57131a5510a723ec10237bf14277f932d46187732b5390078cbcfdc1b6d77f"
+    },
+    {
+      "path": "godot/assets/redesign/icons/profile/coins.svg",
+      "sha256": "aef6930b353cd42fbf8e9ac4ff22c0b220210b34fb27d84f21b1b4fa477f03a9"
+    },
+    {
+      "path": "godot/assets/redesign/icons/profile/group.svg",
+      "sha256": "b2238dd45bd37ac5a58a32965216fa20d0aaf3e1dd1be45d577839d58d89010a"
+    },
+    {
+      "path": "godot/assets/redesign/icons/profile/help.svg",
+      "sha256": "b3b9c03d19373162d8ec8bc0525aca03c8ed0560b0d12120f7ec3056d03b66fb"
+    },
+    {
+      "path": "godot/assets/redesign/icons/profile/income-bars.svg",
+      "sha256": "a5497c9ca5ab101576983bef659e58867adc6168643016c29356bb2cd0806740"
+    },
+    {
+      "path": "godot/assets/redesign/icons/profile/medal.svg",
+      "sha256": "89c566602bb1e49f9147a3a7d3f860bec936c687e471823b73390d3bf6cf974f"
+    },
+    {
+      "path": "godot/assets/redesign/icons/profile/pencil.svg",
+      "sha256": "6153c4de41681d1b1640fd132f2d444edbb843aa89ca4be44a69b1d6bd857c1e"
+    },
+    {
+      "path": "godot/assets/redesign/icons/profile/taps.svg",
+      "sha256": "3a04fc8b2a04b3f09437159a49bc70a1fcafa460cd0d4d8982d3b4daa44bd07b"
+    },
+    {
+      "path": "godot/assets/redesign/icons/profile/trophy.svg",
+      "sha256": "4b0110f03eb52e7968779c7377ac2d477c25240a435d4e51f1396ec21aa9bc7e"
     },
     {
       "path": "godot/assets/redesign/icons/settings.svg",
-      "sha256": "fe4c08447dc9cfe6a7e4a64edc4ff59a7f02abbf47f260b5bef606cc25d1ae88"
+      "sha256": "0663b57ee98dca2711368a472670f155e32390d88a0d1c6da333e6c38beeb6ad"
+    },
+    {
+      "path": "godot/assets/redesign/icons/shop/brand_laurel.svg",
+      "sha256": "bbd619270c8dcd765f6effaebd3fd05316eb92a8c3d56e8f56786dee34f2d1aa"
+    },
+    {
+      "path": "godot/assets/redesign/icons/shop/cart.svg",
+      "sha256": "afcc46ce739b9c19b584738f622bf424ae8d2aba9362b9db88c7c03ea69fcaf4"
+    },
+    {
+      "path": "godot/assets/redesign/icons/shop/category_icons.svg",
+      "sha256": "38bf7058aec2c1194f33aaa819f1be80860787e10c8edb0d83e9cbd2b4265d39"
+    },
+    {
+      "path": "godot/assets/redesign/icons/shop/chat.svg",
+      "sha256": "68f0167e211008a1d48e62fa1bba0ab03de5846a567844eb0fcf4285bcd1a195"
+    },
+    {
+      "path": "godot/assets/redesign/icons/shop/coin.svg",
+      "sha256": "dd76875b003b45015d0f2f2c50e36f6e0e7dcb3a24e9fc8ce4e4eff847eb5829"
+    },
+    {
+      "path": "godot/assets/redesign/icons/shop/effect_chat.svg",
+      "sha256": "88d1cfb8b8082c6c184d55ebb7775f05715ac2f41aa84095a93d6962a1977124"
+    },
+    {
+      "path": "godot/assets/redesign/icons/shop/effect.svg",
+      "sha256": "8ee004779828563679b8fab6d646e78a893f80059ae6cbd76ff063b2edfddfda"
+    },
+    {
+      "path": "godot/assets/redesign/icons/shop/frame.svg",
+      "sha256": "d870bdd37487c8d41e63c36f027515557790e9744d6552419e64032b13914dd6"
+    },
+    {
+      "path": "godot/assets/redesign/icons/shop/gem.svg",
+      "sha256": "828f37f8fafcab75ef003616f46d2d558ddb7e41ca8453cf7cbf2c086f7fbb94"
+    },
+    {
+      "path": "godot/assets/redesign/icons/shop/medal.svg",
+      "sha256": "65972179d47ce503dc8193ca9f5e6d4609239adc024b582e9c9d598fdd8066c4"
+    },
+    {
+      "path": "godot/assets/redesign/icons/shop/section_leaf.svg",
+      "sha256": "572ff9acf791b8d95bb86679098ed2d46b6ac9dfe13c0c40a4ad3d8b98be0c1b"
+    },
+    {
+      "path": "godot/assets/redesign/icons/shop/text.svg",
+      "sha256": "2687a10067370fb7d081d883bf2d40480fa56b6fb30cc08ef884cac76354c055"
     },
     {
       "path": "godot/assets/redesign/icons/tap.svg",
-      "sha256": "a794762c1d11cf520911b036f53120750fb3a498b880d6aae46d77b029d996f0"
+      "sha256": "55bc6a37902f592472f7b9b0eaa207d66f15dd53c817700b569ab23e0c99ed68"
     },
     {
       "path": "godot/assets/redesign/icons/tasks.svg",
-      "sha256": "8036f2ac64dbed4dfa5332f225a96b017bd58b153c06d1bc38d7dc0f49642224"
+      "sha256": "8b66ec87ab8b028716237252fe6044071331585caae29b9178fd77097ac0dbbc"
     },
     {
       "path": "godot/assets/redesign/icons/text-chat.svg",
-      "sha256": "74021fec73b55f310f4cc54e2ac25f414562148d289d48a9ce445240e83c916c"
+      "sha256": "50697c8ce55e2f91559285013bd086ccb3bcd7a44cf692c84dcb7331ef6c886c"
     },
     {
       "path": "godot/assets/redesign/icons/upgrades.svg",
-      "sha256": "c5c72ee5d30442f954c83ae8ff3343a90f608b5e6111d8190fa68fa20ca09c5e"
+      "sha256": "d8334a030457fe4af235cea9f3e0b5f5c232539e767568d83d8be6dd8cc1a2a6"
     },
     {
       "path": "godot/assets/redesign/icons/voice.svg",
-      "sha256": "0672711a9968a837567bb3766e4c7fecca2c0f5a04010151ac9db1ace6bdcdcd"
+      "sha256": "0ad87659c326396d87a2e0d3c10db6be3551e12690565a810e942b5150463b00"
     },
     {
       "path": "godot/assets/redesign/map_markers/stage_01.webp",
@@ -482,8 +566,36 @@
       "sha256": "71db2165af92efe105eccd39fd7db2e6bb63d67f3c391a198a321f9e0f10c35e"
     },
     {
+      "path": "godot/assets/redesign/ui/shop_balance_pill.svg",
+      "sha256": "55193693395252153653b4d190fc560b9174c36e8fe74cddd176f752284fc2f9"
+    },
+    {
+      "path": "godot/assets/redesign/ui/shop_balance_plus.svg",
+      "sha256": "b394a18319521e0160e292b1ecefe87ee1439ffd3d6ec0dde6e204525e6b5ed5"
+    },
+    {
+      "path": "godot/assets/redesign/ui/shop_plaque.svg",
+      "sha256": "47a6fbfaf785d263348b5a946bc6a4c1c3d861a1dc9f50ce14333477640b2b69"
+    },
+    {
+      "path": "godot/assets/redesign/ui/shop_tab_selected.svg",
+      "sha256": "28922a146e0a95f24474735e1ee4382e3d6c9a56242daa6088ed36770f0567ae"
+    },
+    {
+      "path": "godot/assets/redesign/ui/shop_tab.svg",
+      "sha256": "35f6cb8facfeb3957e72feb7f16f11164db43358ce30765e37e521ba1e3dbc74"
+    },
+    {
       "path": "godot/assets/redesign/ui/tapper-background.webp",
       "sha256": "85791ae8aef8948098c5db20baf151db029dd2d2e5931b6426082bdaf465cc4f"
+    },
+    {
+      "path": "godot/assets/redesign/ui/text_effect_price.svg",
+      "sha256": "52e5776ee11a4cb205cd85959cc9d270a09e76a840670068d916be6844a8e4f4"
+    },
+    {
+      "path": "godot/assets/redesign/ui/text_effect_row.svg",
+      "sha256": "32778cbab3ec29f81853724a77c3cc7772bd9fcd59bcd153f6da72467753cfe5"
     },
     {
       "path": "godot/assets/redesign/ui/urus-martan-medallion.webp",

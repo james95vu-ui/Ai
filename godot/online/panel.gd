@@ -638,7 +638,6 @@ func show_muted():
 	note("Скрытые участники","Сообщения этих участников скрываются только на вашем устройстве.")
 	for author in muted_authors.duplicate():
 		add_button("Показать снова • "+str(author).left(8),unmute_author.bind(str(author)))
-	add_button("Назад в чат",return_to_chat)
 
 func unmute_author(author: String):
 	muted_authors.erase(author)
@@ -712,7 +711,6 @@ func owner_page():
 				for report in response.data:
 					note("Жалоба №"+str(report.report_id),str(report.reason)+"\nСообщение: "+str(report.body))
 					add_button("Рассмотреть №"+str(report.report_id),review_report.bind(report))
-			add_button("Назад",open_admin.bind("admin"))
 		"admin_rooms":
 			var response = await api.call_rpc("game_owner_rooms")
 			if not alive():
@@ -730,7 +728,6 @@ func owner_page():
 				results.add_child(admin_list)
 				search.text_changed.connect(filter_admin_rooms)
 				filter_admin_rooms("")
-			add_button("Назад",open_admin.bind("admin"))
 	add_refresh()
 
 func open_admin(screen: String):

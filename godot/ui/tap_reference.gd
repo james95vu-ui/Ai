@@ -1,14 +1,15 @@
 extends Control
 
-const ART = preload("res://assets/redesign/ui/tapper-background.webp")
-const MEDALLION = preload("res://assets/redesign/ui/urus-martan-medallion.webp")
 const NavigationArt = preload("res://ui/navigation_art.gd")
 const ICON_CELLS = [0, 1, 2, 3, 3, 4, 5, 6, 7, 19, 9, 8, 7, 1, 10, 11, 6, 7, 12, 16, 17, 13, 14, 3]
 const SPARKS = preload("res://ui/tap_sparks.gd")
+const Cosmetics = preload("res://ui/cosmetics.gd")
 const PlayerRanks = preload("res://ui/player_ranks.gd")
 const Characters = preload("res://ui/character_avatars.gd")
 const ART_SIZE = Vector2(853, 1188)
 const TAP_RECT = Rect2(238,533,377,377)
+const MEDALLION_SCALE := 1.1
+const TAP_UPGRADE_RECT := Rect2(95,909,307,55)
 const IVORY = Color("#f5f4fa")
 const VIOLET = Color("#a178f5")
 const MUTED = Color("#bfc1cc")
@@ -18,6 +19,9 @@ const GOLD = Color("#ffda72")
 var game
 var artwork: Control
 var header_layer: Control
+var profile_header_layer: Control
+var background_image: TextureRect
+var background_shade: ColorRect
 var placing_header := false
 var header_portrait: TextureRect
 var header_avatar_holder: Control
@@ -59,18 +63,41 @@ func configure(host: Control):
 	screen_font.font_names = PackedStringArray(["Segoe UI", "Roboto", "Noto Sans", "DejaVu Sans"])
 	headline_font.font_names = screen_font.font_names
 	headline_font.font_weight = 700
-	var background := TextureRect.new()
-	background.texture = ART
-	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	background.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	add_child(background)
-	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var shade := ColorRect.new()
-	shade.color = Color("#11111eeb")
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(shade)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	background_image = TextureRect.new()
+	var world_id: String = game.equipped_cosmetics.get("world","daylight")
+	var world_item: Dictionary = Cosmetics.ITEMS.get(world_id,{})
+	background_image.texture = Cosmetics.background_texture(world_id)
+	background_image.modulate = world_item.get("tint",Color.WHITE)
+	background_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	background_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	background_image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	add_child(background_image)
+	background_image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	background_shade = ColorRect.new()
+	background_shade.color = world_item.get("shade",Color("#11111eeb"))
+	background_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(background_shade)
+	background_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if world_item.has("glow"):
+		var theme_glow := ColorRect.new()
+		theme_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var glow_shader := Shader.new()
+		glow_shader.code = """
+		shader_type canvas_item;
+		uniform vec4 glow_tint : source_color = vec4(0.1, 0.8, 1.0, 1.0);
+		void fragment() {
+			float left_glow = exp(-distance(UV, vec2(0.14, 0.67)) * 7.0) * 0.25;
+			float center_glow = exp(-distance(UV, vec2(0.51, 0.73)) * 6.0) * 0.13;
+			float right_glow = exp(-distance(UV, vec2(0.86, 0.64)) * 7.0) * 0.22;
+			COLOR = vec4(glow_tint.rgb, clamp(left_glow + center_glow + right_glow, 0.0, 0.32));
+		}
+		"""
+		var glow_material := ShaderMaterial.new()
+		glow_material.shader = glow_shader
+		glow_material.set_shader_parameter("glow_tint",world_item.glow)
+		theme_glow.material = glow_material
+		add_child(theme_glow)
+		theme_glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	artwork = Control.new()
 	artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -82,6 +109,17 @@ func configure(host: Control):
 	placing_header = true
 	setup_tapper_header()
 	placing_header = false
+	profile_header_layer = Control.new()
+	profile_header_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	profile_header_layer.size = ART_SIZE
+	artwork.add_child(profile_header_layer)
+	var tapper_header_layer := header_layer
+	header_layer = profile_header_layer
+	placing_header = true
+	setup_profile_header()
+	placing_header = false
+	header_layer = tapper_header_layer
+	profile_header_layer.hide()
 	centre_section = Control.new()
 	centre_section.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	artwork.add_child(centre_section)
@@ -92,11 +130,10 @@ func configure(host: Control):
 	artwork.add_child(bottom_section)
 	active_section = bottom_section
 	setup_featured_task()
-	setup_construction()
 	active_section = null
 	resized.connect(resize_scene)
-	resize_scene()
 	update_values()
+	resize_scene()
 
 func setup_header():
 	placing_header = true
@@ -174,7 +211,7 @@ func setup_tapper_header():
 	text_at("⋮",Rect2(766,20,56,70),38)
 	hit(Rect2(766,20,56,70),"Ещё",game.show_screen.bind(6))
 	text_at("×",Rect2(20,20,63,70),53)
-	hit(Rect2(20,20,63,70),"Назад или выход",game.handle_close_button)
+	hit(Rect2(20,20,63,70),"На главный экран или выход",game.handle_close_button)
 
 	var avatar_base := circle_style()
 	avatar_base.bg_color = Color(0, 0, 0, 0)
@@ -193,7 +230,7 @@ func setup_tapper_header():
 	field("player",Rect2(144,117,322,42),32,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
 	field("city",Rect2(144,161,322,38),26,MUTED,HORIZONTAL_ALIGNMENT_LEFT)
 	hit(Rect2(24,111,450,98),"Профиль",game.open_profile.bind(3))
-	panel(Rect2(496,126,331,59))
+	panel(Rect2(496,126,331,59),neutral_hud_panel(16))
 	texture_at(load(UI_ICONS+"tap.svg"),Rect2(511,137,42,38)).modulate = GOLD
 	text_at("Мини-игра",Rect2(563,127,207,57),23)
 	texture_at(load(UI_ICONS+"boost.svg"),Rect2(773,136,35,39)).modulate = GOLD
@@ -213,7 +250,7 @@ func setup_tapper_header():
 			top_rank_card_root.size = ART_SIZE
 			header_layer.add_child(top_rank_card_root)
 			active_section = top_rank_card_root
-		panel(rect)
+		panel(rect,neutral_hud_panel(16))
 		var icon_rect := Rect2(rect.position+Vector2(12,17),Vector2(48,52))
 		var card_icon := texture_at(load(UI_ICONS+"coin.svg"),icon_rect) if entry[2] == "top_rank" else reference_icon(entry[5],icon_rect)
 		if entry[2] == "top_rank":
@@ -242,6 +279,26 @@ func setup_tapper_header():
 	field("notice",Rect2(132,393,681,31),21,GOLD)
 	active_section = null
 
+func setup_profile_header():
+	var logo := texture_at(load(UI_ICONS+"city-silhouette.svg"),Rect2(178,19,88,72))
+	logo.modulate = Color("#2bdaf3")
+	text_at("Возрождение ЧР",Rect2(274,22,400,49),42,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
+	text_at("Восстановим города вместе!",Rect2(274,67,365,28),22,MUTED,HORIZONTAL_ALIGNMENT_LEFT)
+	text_at("×",Rect2(20,20,63,70),53,IVORY)
+	hit(Rect2(20,20,63,70),"На главный экран или выход",game.handle_close_button)
+	text_at("⋮",Rect2(766,20,56,70),38,IVORY)
+	hit(Rect2(766,20,56,70),"Ещё",game.show_screen.bind(6))
+
+func set_profile_mode(enabled: bool):
+	if is_instance_valid(profile_header_layer):
+		profile_header_layer.visible = enabled
+	if is_instance_valid(header_layer):
+		header_layer.visible = not enabled
+	if is_instance_valid(background_image):
+		background_image.visible = not enabled
+	if is_instance_valid(background_shade):
+		background_shade.visible = not enabled
+
 func setup_medallion():
 	balance_section = Control.new()
 	balance_section.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -250,8 +307,8 @@ func setup_medallion():
 	balance_icon = reference_icon(7,Rect2(227,416,90,90))
 	field("coins",Rect2(316,414,544,93),76,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
 	active_section = centre_section
-	var tap_rect := TAP_RECT
-	medallion = texture_at(MEDALLION,tap_rect)
+	var tap_rect := scaled_medallion_rect(TAP_RECT)
+	medallion = texture_at(Cosmetics.medallion_texture(game.equipped_cosmetics.tap),tap_rect)
 	medallion_material = ShaderMaterial.new()
 	medallion_material.shader = preload("res://ui/tap_medallion_tilt.gdshader")
 	medallion_material.set_shader_parameter("half_size",tap_rect.size*0.5)
@@ -273,7 +330,11 @@ func setup_medallion():
 	panel(Rect2(425,918,1,39),divider_style())
 	reference_icon(7,Rect2(507,912,43,51))
 	field("hourly",Rect2(558,911,262,53),29,IVORY,HORIZONTAL_ALIGNMENT_LEFT)
-	upgrade_button = hit(Rect2(95,909,307,61),"Улучшить нажатие",game.buy.bind("power"))
+	upgrade_button = hit(TAP_UPGRADE_RECT,"Улучшить нажатие",game.buy.bind("power"))
+
+func scaled_medallion_rect(rect: Rect2) -> Rect2:
+	var scaled_size := rect.size * MEDALLION_SCALE
+	return Rect2(rect.get_center() - scaled_size * 0.5, scaled_size)
 
 func show_tap_feedback(viewport_position: Vector2, amount: int, critical: bool):
 	var hit_position := centre_section.get_global_transform_with_canvas().affine_inverse()*viewport_position
@@ -310,14 +371,14 @@ func set_medallion_tilt(direction: Vector2):
 	medallion_material.set_shader_parameter("press_direction",direction)
 
 func setup_featured_task():
-	var card_rect := Rect2(25,978,803,67)
-	panel(card_rect)
-	texture_at(load(UI_ICONS+"calendar.svg"),Rect2(48,988,47,45)).modulate = GOLD
-	text_at("Задание дня",Rect2(113,982,321,29),23,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
-	text_at("Сделайте 1 000 нажатий",Rect2(113,1010,321,25),20,MUTED,HORIZONTAL_ALIGNMENT_LEFT)
-	task_meter = meter(Rect2(436,1005,214,13))
+	var card_rect := Rect2(25,1098,803,67)
+	panel(card_rect,neutral_hud_panel(16))
+	texture_at(load(UI_ICONS+"calendar.svg"),Rect2(48,1108,47,45)).modulate = GOLD
+	text_at("Задание дня",Rect2(113,1102,321,29),23,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
+	text_at("Сделайте 1 000 нажатий",Rect2(113,1130,321,25),20,MUTED,HORIZONTAL_ALIGNMENT_LEFT)
+	task_meter = meter(Rect2(436,1125,214,13))
 	task_meter.max_value = game.FEATURED_TASK_GOAL
-	field("task_status",Rect2(660,984,150,56),21,VIOLET,HORIZONTAL_ALIGNMENT_CENTER,true)
+	field("task_status",Rect2(660,1104,150,56),21,VIOLET,HORIZONTAL_ALIGNMENT_CENTER,true)
 	hit(card_rect,"Задание дня",game.open_featured_task)
 
 func setup_construction():
@@ -343,12 +404,19 @@ func resize_scene():
 	var viewport_size := get_viewport_rect().size
 	var hud_scale := minf(viewport_size.x / 853.0, viewport_size.y / 1672.0)
 	header_layer.position.y = (float(game.root.offset_top) - 20.0 * hud_scale) / factor
+	profile_header_layer.position.y = header_layer.position.y
 	var extra := maxf(0.0,available / factor - ART_SIZE.y)
 	centre_section.position.y = extra * 0.51
 	balance_section.position.y = -extra * 0.28
 	income_section.position.y = extra * 0.26
 	var growth := minf(96.0,extra * 0.29)
-	var expanded := TAP_RECT.grow(growth*0.5)
+	var expanded := scaled_medallion_rect(TAP_RECT.grow(growth*0.5))
+	# Share the extra space with the balance and income rows on shorter screens.
+	var row_shift := maxf(0.0,expanded.end.y + 4.0 - TAP_UPGRADE_RECT.position.y - income_section.position.y) * 0.5
+	expanded.position.y -= row_shift
+	income_section.position.y += row_shift
+	var balance_bottom := balance_section.position.y + balance_icon.position.y + balance_icon.size.y
+	balance_section.position.y -= maxf(0.0,balance_bottom + 4.0 - expanded.position.y)
 	medallion.position = expanded.position
 	medallion.size = expanded.size
 	medallion_material.set_shader_parameter("half_size",expanded.size*0.5)
@@ -372,6 +440,14 @@ func panel(rect: Rect2, appearance: StyleBox = null) -> Panel:
 	node.add_theme_stylebox_override("panel", reference_panel() if appearance == null else appearance)
 	place(node, rect)
 	return node
+
+func neutral_hud_panel(radius: int) -> StyleBoxFlat:
+	var appearance := StyleBoxFlat.new()
+	appearance.bg_color = Color("#171717cc")
+	appearance.border_color = Color("#dedede55")
+	appearance.set_border_width_all(1)
+	appearance.set_corner_radius_all(radius)
+	return appearance
 
 func circle_style() -> StyleBoxFlat:
 	var appearance := StyleBoxFlat.new()
@@ -511,13 +587,7 @@ func update_values():
 	fitted_field("player",game.nickname if not game.nickname.is_empty() and not VisualPreview.active() else "Игрок")
 	fitted_field("city",game.city)
 	fitted_field("coins",game.format_number(game.coins))
-	var balance: Label = fields.coins
-	var digits_width := balance.get_theme_font("font").get_string_size(
-		balance.text,HORIZONTAL_ALIGNMENT_LEFT,-1,balance.get_theme_font_size("font_size")
-	).x
-	balance_icon.position.x = (ART_SIZE.x - balance_icon.size.x - 12.0 - digits_width) * 0.5
-	balance_icon.position.y = fields.coins.position.y + (fields.coins.size.y - balance_icon.size.y) * 0.5 + 10.0
-	balance.position.x = balance_icon.position.x + balance_icon.size.x + 12.0
+	center_balance_group()
 	fitted_field("income","+"+game.format_number(game.total_income_per_hour()))
 	fitted_field("hourly","+"+game.format_number(game.total_income_per_hour())+" / час")
 	fitted_field("power","+"+game.format_number(game.tap_reward())+" за нажатие")
@@ -542,16 +612,28 @@ func update_values():
 		fitted_field("task_status","Забрать")
 	else:
 		fitted_field("task_status","%d / %d" % [game.daily_taps,game.FEATURED_TASK_GOAL])
-	upgrade_button.disabled = game.coins < game.power * 100
+	upgrade_button.disabled = not game.upgrade_available("power")
+	upgrade_button.tooltip_text = "Улучшить нажатие · " + game.upgrade_price_text("power")
 	update_construction()
-	fitted_field("notice",game.toast.text if game.toast.visible else "")
+	fitted_field("notice",game.current_notice())
+
+func center_balance_group():
+	var balance: Label = fields.coins
+	var balance_width := balance.get_theme_font("font").get_string_size(
+		balance.text,HORIZONTAL_ALIGNMENT_LEFT,-1,balance.get_theme_font_size("font_size")
+	).x
+	var group_width := balance_icon.size.x + 12.0 + balance_width
+	var group_left := (ART_SIZE.x - group_width) * 0.5
+	balance_icon.position.x = group_left
+	balance_icon.position.y = balance.position.y + (balance.size.y - balance_icon.size.y) * 0.5 + 10.0
+	balance.position.x = group_left + balance_icon.size.x + 12.0
 
 func set_coin_wallet_mode(enabled: bool, hide_rank_details: bool = false):
 	top_rank_card_root.show()
 	rank_section.visible = not hide_rank_details
 	if is_instance_valid(top_rank_hit):
 		top_rank_hit.hide()
-	if hide_rank_details:
+	if enabled:
 		top_rank_title.text = "Баланс монет"
 		top_rank_icon.texture = load(UI_ICONS+"coin.svg")
 		top_rank_icon.modulate = GOLD
@@ -565,6 +647,8 @@ func set_coin_wallet_mode(enabled: bool, hide_rank_details: bool = false):
 	fitted_field("top_rank","◆ "+game.format_number(game.super_coins))
 
 func update_construction():
+	if not fields.has("building") or not is_instance_valid(build_meter):
+		return
 	var key: String = game.selected_building
 	if key.is_empty():
 		fitted_field("building", "Выберите стройку")

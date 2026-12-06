@@ -94,7 +94,8 @@ func leave_pressed():
 	update_controls()
 
 func toggle_mic():
-	session.toggle_mic()
+	if host.microphone_enabled:
+		session.toggle_mic()
 	update_controls()
 
 func toggle_speaker():
@@ -126,10 +127,11 @@ func update_controls():
 	var speaker_wait = can_talk and session.speaker_busy()
 	var phase = session.phase
 	var allowed = can_talk and bool(session.bridge.hasMicPermission())
+	var mic_available: bool = host.microphone_enabled and session.can_publish
 	var count = session.participants() if can_talk else 0
 	var speaking = session.speaking_count() if can_talk else 0
 	var seconds = session.duration_seconds() if can_talk else 0
-	var key = JSON.stringify([ready,phase,session.error,correct_city,mic_on,muted,mic_wait,speaker_wait,allowed,count,speaking,seconds])
+	var key = JSON.stringify([ready,phase,session.error,correct_city,mic_on,muted,mic_wait,speaker_wait,allowed,mic_available,count,speaking,seconds])
 	if key == signature:
 		return
 	signature = key
@@ -156,7 +158,7 @@ func update_controls():
 	chat_button.visible = compact
 	actions.visible = active
 	mic_button.visible = connected
-	mic_button.disabled = not can_talk or mic_wait
+	mic_button.disabled = not can_talk or mic_wait or not mic_available
 	mic_button.text = "Включаем…" if mic_wait and not mic_on else ("Выключаем…" if mic_wait else ("Микр. вкл." if mic_on else "Микр. выкл."))
 	mic_button.icon = IconArt.badge(Art.icon("mic" if mic_on else "mic_off"))
 	mic_button.tooltip_text = "Выключить микрофон" if mic_on else "Включить микрофон"
@@ -171,8 +173,12 @@ func update_controls():
 	leave_button.visible = active
 	leave_button.text = "Отмена" if not connected and phase != "reconnecting" else "Выйти"
 	leave_button.disabled = phase == "disconnecting"
-	hint.visible = can_talk and (not allowed or speaking > 0 or muted or not compact)
-	if can_talk and not allowed:
+	hint.visible = can_talk and (not mic_available or not allowed or speaking > 0 or muted or not compact)
+	if not host.microphone_enabled:
+		hint.text = "Микрофон выключен в настройках."
+	elif not session.can_publish:
+		hint.text = "Микрофон ограничен модератором."
+	elif can_talk and not allowed:
 		hint.text = "Для разговора разрешите микрофон. При необходимости войдите снова."
 	elif muted:
 		hint.text = "Звук собеседников выключен"

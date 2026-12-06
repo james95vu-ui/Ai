@@ -12,10 +12,10 @@ config_version=5
 
 config/name="Возрождение ЧР"
 run/main_scene="res://main.tscn"
-boot_splash/show_image=false
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Vozrozhdenie-MCP-Preview"
 config/features=PackedStringArray("4.7")
+boot_splash/show_image=false
 config/icon="res://assets/redesign/icons/city-silhouette.svg"
 
 [display]

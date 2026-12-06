@@ -38,9 +38,10 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
     private var miniGameDialog: Dialog? = null
     override fun getPluginName() = "CityVoice"
 
-    @UsedByGodot fun openMiniGame(html: String) {
-        val host = activity ?: return
-        if (html.isBlank()) return
+    @UsedByGodot fun openMiniGame(html: String): Boolean {
+        val host = activity ?: return false
+        if (html.isBlank()) return false
+        if (miniGameDialog?.isShowing == true) return true
         host.runOnUiThread {
             if (miniGameDialog?.isShowing == true) return@runOnUiThread
             val webView = WebView(host)
@@ -49,11 +50,11 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
             webView.settings.domStorageEnabled = true
             webView.settings.allowFileAccess = false
             webView.settings.allowContentAccess = false
+            webView.settings.blockNetworkLoads = true
             webView.settings.cacheMode = WebSettings.LOAD_DEFAULT
             webView.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                    val url = request?.url?.toString() ?: return false
-                    return !url.startsWith(MINI_GAME_BASE_URL)
+                    return true
                 }
             }
             webView.loadDataWithBaseURL(MINI_GAME_BASE_URL, html, "text/html", "UTF-8", null)
@@ -69,6 +70,7 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
             dialog.show()
             dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
+        return true
     }
 
     private var lastHapticAt = 0L

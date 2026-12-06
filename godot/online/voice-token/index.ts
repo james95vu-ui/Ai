@@ -1,43 +1,89 @@
-// Deployment-ready outline; requires a configured LiveKit project and server-side secrets.
-// No service-role key, no client-provided room or identity grants.
-const response = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
-const b64url = (bytes: Uint8Array) =>
+const encoder = new TextEncoder();
+const base64url = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
-const encode = (value: unknown) => b64url(new TextEncoder().encode(JSON.stringify(value)));
+const encode = (value: unknown) => base64url(encoder.encode(JSON.stringify(value)));
+const reply = (status: number, body: unknown) =>
+  Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+
 Deno.serve(async (req: Request) => {
-  if (req.method !== "POST") return response({error:"Method not allowed"},405);
-  const authorization = req.headers.get("Authorization");
-  if (!authorization?.startsWith("Bearer ")) return response({error:"Authentication required"},401);
-  const url = Deno.env.get("SUPABASE_URL");
-  const key = Deno.env.get("SUPABASE_ANON_KEY");
-  const lkUrl = Deno.env.get("LIVEKIT_URL");
-  const lkKey = Deno.env.get("LIVEKIT_API_KEY");
-  const lkSecret = Deno.env.get("LIVEKIT_API_SECRET");
-  if (!url || !key || !lkUrl || !lkKey || !lkSecret) return response({error:"Voice not configured"},503);
-  const headers = {Authorization:authorization, apikey:key, "Content-Type":"application/json"};
-  const userRes = await fetch(url+"/auth/v1/user",{headers});
-  if (!userRes.ok) return response({error:"Invalid session"},401);
-  const user = await userRes.json();
-  if (typeof user.id !== "string") return response({error:"Invalid session"},401);
-  const progress = await fetch(url+"/rest/v1/rpc/city_my_progress",{method:"POST",headers,body:"{}"});
-  if (!progress.ok) return response({error:"City membership unavailable"},403);
-  const rows = await progress.json();
-  const city = rows?.[0]?.city_id;
-  if (typeof city !== "string" || !/^[a-z_]+$/.test(city)) return response({error:"Join a city first"},403);
-  const sanction = await fetch(url+"/rest/v1/rpc/game_my_sanctions",{method:"POST",headers,body:"{}"});
-  if (!sanction.ok) return response({error:"Cannot verify permissions"},403);
-  const sanctions = await sanction.json();
-  if (!Array.isArray(sanctions) || sanctions.some(s=>["voice","voice_chat","public_chat","gameplay"].includes(s.scope))) return response({error:"Voice access restricted"},403);
-  const rooms = await fetch(url+"/rest/v1/game_public_rooms?select=id&kind=eq.voice&enabled=eq.true&city_id=eq."+encodeURIComponent(city),{headers});
-  if (!rooms.ok) return response({error:"Voice room unavailable"},403);
-  const enabled = await rooms.json();
-  if (!Array.isArray(enabled) || enabled.length===0) return response({error:"Voice room disabled"},403);
-  const now = Math.floor(Date.now()/1000);
-  const room = "city-"+city;
-  const claims = {iss:lkKey,sub:user.id,nbf:now-5,exp:now+300,video:{roomJoin:true,room,canSubscribe:true,canPublish:true,canPublishData:false,canPublishSources:["microphone"]}};
-  const unsigned = encode({alg:"HS256",typ:"JWT"})+"."+encode(claims);
-  const signingKey = await crypto.subtle.importKey("raw",new TextEncoder().encode(lkSecret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
-  const signature = new Uint8Array(await crypto.subtle.sign("HMAC",signingKey,new TextEncoder().encode(unsigned)));
-  return response({url:lkUrl,room,token:unsigned+"."+b64url(signature)});
+  if (req.method !== "POST") return reply(405, { error: "method" });
+  const auth = req.headers.get("Authorization");
+  if (!auth || !/^Bearer [^ ]+$/.test(auth)) return reply(401, { error: "login_required" });
+
+  const base = Deno.env.get("SUPABASE_URL");
+  const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const authKey = Deno.env.get("SUPABASE_ANON_KEY");
+  const url = Deno.env.get("LIVEKIT_URL");
+  const key = Deno.env.get("LIVEKIT_API_KEY");
+  const secret = Deno.env.get("LIVEKIT_API_SECRET");
+  if (!base || !service || !authKey || !url || !key || !secret || !/^wss:\/\/[^\s]+$/.test(url)) {
+    return reply(503, { error: "voice_not_configured" });
+  }
+
+  try {
+    const body = await req.json().catch(() => null);
+    const id = body?.room_id;
+    if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1) {
+      return reply(400, { error: "room_id" });
+    }
+
+    const userResponse = await fetch(base + "/auth/v1/user", {
+      headers: { apikey: authKey, Authorization: auth },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!userResponse.ok) return reply(401, { error: "login_required" });
+    const user = await userResponse.json();
+    if (typeof user.id !== "string" || user.is_anonymous !== false) {
+      return reply(403, { error: "account_required" });
+    }
+
+    const read = async (table: string, params: Record<string, string>) => {
+      const result = await fetch(base + "/rest/v1/" + table + "?" + new URLSearchParams(params), {
+        headers: { apikey: service, Authorization: "Bearer " + service },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!result.ok) {
+        console.error("voice_database_read", table, result.status);
+        throw new Error("database");
+      }
+      return await result.json();
+    };
+
+    const rooms = await read("game_public_rooms", {
+      select: "city_id", id: "eq." + id, kind: "eq.voice", enabled: "eq.true",
+    });
+    if (rooms.length !== 1) return reply(403, { error: "room_unavailable" });
+    const cities = await read("cities", { select: "display_name", id: "eq." + rooms[0].city_id });
+    if (cities.length !== 1) return reply(403, { error: "room_unavailable" });
+    const now = new Date().toISOString();
+    const [members, sanctions, mutes] = await Promise.all([
+      read("city_members", { select: "city", user_id: "eq." + user.id, city: "eq." + cities[0].display_name, limit: "1" }),
+      read("game_player_sanctions", {
+        select: "id", player: "eq." + user.id, scope: "in.(public_chat,gameplay)",
+        revoked_at: "is.null", starts_at: "lte." + now, or: "(ends_at.is.null,ends_at.gt." + now + ")", limit: "1",
+      }),
+      read("game_public_room_mutes", {
+        select: "room_id", room_id: "eq." + id, player: "eq." + user.id, until_at: "gt." + now, limit: "1",
+      }),
+    ]);
+    if (!members.length) return reply(403, { error: "city_membership_required" });
+    if (sanctions.length) return reply(403, { error: "restricted" });
+
+    const room = "voice-" + id;
+    const canPublish = mutes.length === 0;
+    const timestamp = Math.floor(Date.now() / 1000);
+    const claims = {
+      iss: key, sub: user.id, nbf: timestamp - 5, exp: timestamp + 300,
+      video: { roomJoin: true, room, canSubscribe: true, canPublish, canPublishSources: ["microphone"], canPublishData: false },
+    };
+    const unsigned = encode({ alg: "HS256", typ: "JWT" }) + "." + encode(claims);
+    const signingKey = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const signature = await crypto.subtle.sign("HMAC", signingKey, encoder.encode(unsigned));
+    return reply(200, {
+      url, room, token: unsigned + "." + base64url(new Uint8Array(signature)), expires_in: 300, can_publish: canPublish,
+    });
+  } catch (error) {
+    console.error("voice_token_failure", error instanceof Error ? error.name : "unknown");
+    return reply(500, { error: "voice_request_failed" });
+  }
 });
