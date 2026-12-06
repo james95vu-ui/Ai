@@ -50,11 +50,11 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
             webView.settings.domStorageEnabled = true
             webView.settings.allowFileAccess = false
             webView.settings.allowContentAccess = false
+            webView.settings.blockNetworkLoads = true
             webView.settings.cacheMode = WebSettings.LOAD_DEFAULT
             webView.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                    val url = request?.url?.toString() ?: return false
-                    return !url.startsWith(MINI_GAME_BASE_URL)
+                    return true
                 }
             }
             webView.loadDataWithBaseURL(MINI_GAME_BASE_URL, html, "text/html", "UTF-8", null)

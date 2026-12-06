@@ -615,7 +615,7 @@ func update_values():
 	upgrade_button.disabled = not game.upgrade_available("power")
 	upgrade_button.tooltip_text = "Улучшить нажатие · " + game.upgrade_price_text("power")
 	update_construction()
-	fitted_field("notice",game.toast.text if game.toast.visible else "")
+	fitted_field("notice",game.current_notice())
 
 func center_balance_group():
 	var balance: Label = fields.coins
