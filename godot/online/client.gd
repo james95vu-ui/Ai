@@ -70,8 +70,7 @@ func call_api(path: String, payload: Dictionary, use_session: bool = false) -> D
 		var message = "Ошибка сервера "+str(response[1])
 		if data is Dictionary:
 			message = str(data.get("message",data.get("msg",data.get("error_description",data.get("error",message)))))
-		var voice_errors = {"account_required":"Для голосового чата войдите в аккаунт через Google.","city_membership_required":"Аккаунт не состоит в этом городе.","room_unavailable":"Голосовая комната недоступна.","restricted":"Доступ к чату ограничен.","voice_not_configured":"Голосовой сервер не настроен.","login_required":"Войдите в аккаунт повторно."}
-		return failure(str(voice_errors.get(message,message)))
+		return failure(message)
 	return {"ok":true,"data":data}
 
 func store_session(data: Variant, expected_user_id: String = "") -> Dictionary:
@@ -192,9 +191,3 @@ func call_rpc(name: String, payload: Dictionary = {}, authenticated: bool = true
 		if not session.ok:
 			return session
 	return await call_api("/rest/v1/rpc/"+name,payload,authenticated)
-
-func voice_token(room_id: int) -> Dictionary:
-	var session = await ensure_session()
-	if not session.ok:
-		return session
-	return await call_api("/functions/v1/livekit-token",{"room_id":room_id},true)

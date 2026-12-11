@@ -90,7 +90,7 @@ func snapshot(_args: Array) -> void:
 				continue
 			var message: Label = message_labels[0] as Label
 			var style: String = bubble.get_meta("chat_style")
-			chat_styles[style if not game.dedicated_voice_page else message.text] = style
+			chat_styles[style if not game.dedicated_chat_page else message.text] = style
 	var selected: String = game.selected_building
 	var city_marker = game.body.find_child("MapCityButton0",true,false)
 	var city_detail_stage: Label = game.body.find_child("CityDetailStage",true,false)
@@ -119,7 +119,7 @@ func snapshot(_args: Array) -> void:
 		"chatSend": bounds(game.body.find_child("ChatSend",true,false)),
 		"chatStyles": chat_styles,
 		"chatBackgrounds": chat_backgrounds,
-		"chatOpen": game.dedicated_voice_page and not game.body.find_children("*", "LineEdit", true, false).is_empty(),
+		"chatOpen": game.dedicated_chat_page and not game.body.find_children("*", "LineEdit", true, false).is_empty(),
 		"navigation": navigation,
 		"myCity": bounds(game.body.find_child("MyCityShortcut", true, false)),
 		"tap": bounds(game.tap_btn),

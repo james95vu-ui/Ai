@@ -1,4 +1,3 @@
-# Experimental CityVoice Android adapter
-Standalone Android library; not enabled in the ordinary Godot export. Compile and verify this module separately, package the AAR through a Godot v2 EditorExportPlugin with the pinned LiveKit dependency and required Maven repositories, and test a separate Gradle export. Do not enable until verified.
-The Godot client detects the CityVoice singleton. A token broker must be deployed to Supabase as voice-token and configured with LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET. Never commit secrets.
-This adapter is a prototype, not a verified binary. Connect with mic muted; permission requested only on explicit mic action. Leave on screen exit and app pause. Review SDK events, participant identity display, reconnect and moderation enforcement before release. A five-minute token expiration is not an active-session kick; server-side disconnect enforcement is needed.
+# Android bridge
+
+This module provides the Google sign-in callback, mini-game WebView and haptic feedback for the Godot Android export. Its existing plugin name and package are retained for compatibility.
