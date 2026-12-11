@@ -43,7 +43,7 @@ func capture():
 			game.scroll_view.scroll_vertical = 250
 			await process_frame
 			if not game.handle_back_action() or game.current != 3 or not is_instance_valid(game.tap_reference):
-				push_error("Back from profile did not return to the tapper")
+				push_error("Back from shop did not return to the tapper")
 				quit(1)
 				return
 		game.queue_free()
@@ -52,13 +52,12 @@ func capture():
 		return
 	game.show_screen(0)
 	await create_timer(0.5).timeout
-	var sliders = game.body.find_children("*","HSlider",true,false)
-	if sliders.is_empty():
-		push_error("Map preview slider missing")
+	if not is_instance_valid(game.body.find_child("MapCityArt_"+game.city_server_id(game.city),true,false)):
+		push_error("Map preview city marker missing")
 		quit(1)
 		return
 	for level in range(1,21):
-		sliders[0].value = level
+		VisualPreview.set_city_level(game,level)
 		await create_timer(0.15).timeout
 		if navigation_only and DisplayServer.get_name() == "headless":
 			continue

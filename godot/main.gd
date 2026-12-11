@@ -4,9 +4,6 @@ const Visual = preload("res://ui/royal_visual.gd")
 const IconArt = preload("res://ui/icon_art.gd")
 const OnlineClient = preload("res://online/client.gd")
 const OnlinePanel = preload("res://online/panel.gd")
-const VoiceSession = preload("res://online/voice_session.gd")
-const VoiceControls = preload("res://ui/city_voice_controls.gd")
-var voice_session: Node
 const Cosmetics = preload("res://ui/cosmetics.gd")
 const ChatTextDecoration = preload("res://ui/chat_text_decoration.gd")
 const TapSparks = preload("res://ui/tap_sparks.gd")
@@ -22,7 +19,8 @@ const FEATURED_TASK_ID = 8
 const FEATURED_TASK_GOAL = 1000
 const FEATURED_TASK_REWARD = 3000
 const WEEKLY_TAP_REWARD = 12000
-const OFFLINE_CAP_SECONDS = 8 * 60 * 60
+const OFFLINE_CAP_SECONDS = 2 * 60 * 60
+const OFFLINE_ENERGY_CAP_SECONDS = 8 * 60 * 60
 const Economy = preload("res://economy.gd")
 const BOOST_DURATION_SECONDS = 60
 const LEVEL_COIN_REWARD = 100
@@ -32,15 +30,9 @@ var coin_hunter_overlay: Control
 var selected_building = ""
 var building_funds: Dictionary = {}
 var active_tap_touches: Dictionary = {}
-var quick_voice: PanelContainer
-var quick_voice_city = ""
-var quick_voice_theme = -1
 var chat_shortcut: Button
-var dedicated_voice_page = false
+var dedicated_chat_page = false
 var text_chat_enabled = true
-var microphone_enabled = true
-var header_voice_join: Button
-var header_voice_mic: Button
 const ChatArt = preload("res://ui/chat_art.gd")
 const START_ART = preload("res://ui/start_landscape.svg")
 const Emblems = preload("res://ui/player_emblems.gd")
@@ -54,7 +46,7 @@ const GREEN = Color("#123e31")
 const CITIES = ["Грозный","Урус-Мартан","Аргун","Гудермес","Шали","Ачхой-Мартан","Курчалой","Серноводское","Шатой","Ойсхара"]
 const CITY_IDS = {"Грозный":"grozny","Урус-Мартан":"urus_martan","Аргун":"argun","Гудермес":"gudermes","Шали":"shali","Ачхой-Мартан":"achkhoy_martan","Курчалой":"kurchaloy","Серноводское":"sernovodskoye","Шатой":"shatoy","Ойсхара":"oyskhara"}
 const TABS = ["Карта","Город","Задания","Тапалка","Рейтинг","Настройки","Ещё","Улучшения","Профиль"]
-const NAV_TABS = [3, 7, 0, 2, 8]
+const NAV_TABS = [3, 7, 1, 2, 8]
 const NAV_LABELS = ["Тапалка", "Улучшения", "Города", "Задания", "Магазин"]
 const NAV_ICONS = ["tap", "upgrades", "cities", "tasks", "gift"]
 const REDESIGN_ASSETS = "res://assets/redesign/"
@@ -90,7 +82,6 @@ var daily_boosts = 0
 var completed_tasks_total := 0
 var music_on = true
 var sound_on = true
-var voice_chat_enabled = true
 var daily_notifications_enabled = true
 var city_notifications_enabled = true
 var effects_volume = 50
@@ -107,7 +98,7 @@ var nav: HBoxContainer
 var tap_btn: Button
 var elapsed = 0.0
 var passive = 0.0
-var toast: Label
+var notice_text := ""
 var audio: AudioStreamPlayer
 const AUDIO_SETTINGS = "user://audio_settings.json"
 const GAMEPLAY_SETTINGS = "user://gameplay_settings.json"
@@ -123,6 +114,7 @@ var last_saved = 0
 const theme_index = 0
 var building_group = 0
 var upgrade_buttons: Dictionary[String, Button] = {}
+var development_purchase_buttons: Dictionary[int, Button] = {}
 var refill_price_label: Label
 var boost_label: Label
 var boost_timer_progress: ProgressBar
@@ -183,6 +175,10 @@ var building_income = 0
 var milestones: Array = []
 var volume = 50
 var earned_rank := 0
+var restoration_stage := 0
+var restoration_work := 0
+const RESTORATION_GOALS := [5, 8, 12, 16, 20]
+const RESTORATION_STAGE_NAMES := ["Расчистка", "Фундамент", "Каменная кладка", "Кровля", "Последние штрихи"]
 var announced_rank := 0
 var rank_dialog: Control
 var total_spent = 0
@@ -229,6 +225,15 @@ var shared_hud: Control
 var SAVE_FILE = ""
 var SAVE_BACKUP = ""
 var SAVE_TEMP = ""
+var CLOUD_SYNC_FILE = ""
+var cloud_revision := 0
+var cloud_dirty := false
+var cloud_sync_busy := false
+var cloud_sync_clock := 0.0
+var cloud_sync_warning_shown := false
+var cloud_conflict_deferred := false
+var cloud_conflict_dialog: CanvasLayer
+var home_chat_overlay: CanvasLayer
 var game_unlocked = false
 var login_busy = false
 var city_choice_busy = false
@@ -287,9 +292,6 @@ func _ready():
 		display_font = load("res://ui/fonts/vozrozhdenie_display.ttf") as Font
 	online_client = OnlineClient.new()
 	add_child(online_client)
-	voice_session = VoiceSession.new()
-	add_child(voice_session)
-	voice_session.configure(online_client)
 	var bg = TextureRect.new()
 	city_art = bg
 	bg.texture = load(REDESIGN_ASSETS+"ui/tapper-background.webp")
@@ -364,28 +366,6 @@ func _ready():
 	profile_detail_hud.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	profile_detail_hud.clip_text = true
 	profile_column.add_child(profile_detail_hud)
-	var profile_voice_row = HBoxContainer.new()
-	profile_voice_row.add_theme_constant_override("separation",4)
-	profile_column.add_child(profile_voice_row)
-	header_voice_join = button("",toggle_header_voice,26,12)
-	header_voice_join.icon = ChatArt.icon("headphones")
-	header_voice_join.expand_icon = true
-	header_voice_join.add_theme_constant_override("icon_max_width",25)
-	header_voice_join.custom_minimum_size = Vector2(34,30)
-	header_voice_join.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	var active = is_instance_valid(voice_session) and voice_session.active()
-	header_voice_join.tooltip_text = "Leave voice chat" if active else "Join voice chat"
-	ChatArt.decorate(header_voice_join)
-	profile_voice_row.add_child(header_voice_join)
-	header_voice_mic = button("",toggle_header_mic,26,12)
-	header_voice_mic.icon = ChatArt.icon("mic")
-	header_voice_mic.expand_icon = true
-	header_voice_mic.add_theme_constant_override("icon_max_width",25)
-	header_voice_mic.custom_minimum_size = Vector2(34,30)
-	header_voice_mic.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	header_voice_mic.tooltip_text = "Включить микрофон"
-	ChatArt.decorate(header_voice_mic)
-	profile_voice_row.add_child(header_voice_mic)
 	var profile_hit = button("",func(): open_profile(current),1,18)
 	profile_hit.tooltip_text = "Профиль"
 	for state in ["normal","hover","pressed","hover_pressed"]:
@@ -492,8 +472,6 @@ func _ready():
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation",8)
 	scroll.add_child(body)
-	toast = label("",22,GOLD)
-	toast.hide()
 	nav = HBoxContainer.new()
 	nav.add_theme_constant_override("separation", 0)
 	nav_space = Control.new()
@@ -529,7 +507,7 @@ func _ready():
 		nickname = "Игрок"
 		avatar_id = "m_22_25_1"
 		profile_avatar.texture = null
-		coins = 150000
+		coins = 30000000
 		earned_coins = coins
 		super_coins = 10000
 		earned_rank = PlayerRanks.index_for(coins)
@@ -541,15 +519,15 @@ func _ready():
 		return
 	var resumed_local_game = false
 	var cached_account_id = str(online_client.user_id)
-	if not cached_account_id.is_empty():
-		set_account_save_paths(cached_account_id)
+	if set_account_save_paths(cached_account_id):
 		load_game()
 		if not city.is_empty() and Characters.valid(avatar_id):
 			var startup_offline_seconds = clampi(int(Time.get_unix_time_from_system())-last_saved,0,OFFLINE_CAP_SECONDS) if last_saved > 0 else 0
 			var startup_offline_reward = startup_offline_seconds*passive_income() + offline_development_reward(startup_offline_seconds)
 			credit_coins(startup_offline_reward)
 
-			energy = minf(capacity,energy+startup_offline_seconds*energy_regen_per_second())
+			var startup_energy_seconds = clampi(int(Time.get_unix_time_from_system())-last_saved,0,OFFLINE_ENERGY_CAP_SECONDS) if last_saved > 0 else 0
+			energy = minf(capacity,energy+startup_energy_seconds*energy_regen_per_second())
 			game_unlocked = true
 			profile_avatar.texture = null
 			show_screen(3)
@@ -577,10 +555,36 @@ func _ready():
 			login_screen()
 			login_status.text = auth_message
 
-func set_account_save_paths(account_id: String):
+func set_account_save_paths(account_id: String) -> bool:
+	if not OnlineClient.valid_account_id(account_id):
+		return false
 	SAVE_FILE = "user://player_"+account_id+".json"
 	SAVE_BACKUP = "user://player_"+account_id+".backup.json"
 	SAVE_TEMP = "user://player_"+account_id+".tmp.json"
+	CLOUD_SYNC_FILE = "user://player_"+account_id+".sync.json"
+	cloud_revision = 0
+	cloud_dirty = false
+	var sync_file := FileAccess.open(CLOUD_SYNC_FILE,FileAccess.READ)
+	if sync_file:
+		var sync_data = JSON.parse_string(sync_file.get_as_text())
+		sync_file.close()
+		if sync_data is Dictionary:
+			cloud_revision = saved_int(sync_data.get("revision"),0,0)
+	return true
+
+func _exit_tree():
+	# These caches outlive controls and hold renderer resources until cleared.
+	IconArt.badges.clear()
+	IconArt.tile_style = null
+	ChatArt.icons.clear()
+	ChatArt.styles.clear()
+	ChatArt.cached_panorama = null
+	Emblems.cache.clear()
+	Characters.cache.clear()
+	Characters.default_portrait = null
+	Characters.portrait_material = null
+	NavigationArt.textures.clear()
+	TapReference.panel_appearances.clear()
 
 func refresh_cached_session():
 	if silent_connect_busy or not game_unlocked or str(online_client.user_id).is_empty():
@@ -588,6 +592,8 @@ func refresh_cached_session():
 	silent_connect_busy = true
 	var result = await online_client.ensure_session()
 	if result.ok:
+		var had_local_save := not read_save(SAVE_FILE).is_empty()
+		await initialize_cloud_save(had_local_save)
 		await restore_server_name()
 		await refresh_server_city()
 		var avatar_result = await online_client.call_rpc("game_my_avatar")
@@ -705,23 +711,24 @@ func restore_login():
 		return
 	login_busy = true
 	set_login_ui(true,"Подключаем аккаунт…")
-	var result = await online_client.ensure_session()
+	var result = await online_client.ensure_session(true)
 	if not result.ok:
 		login_busy = false
 		set_login_ui(false,str(result.get("error","Не удалось войти")))
 		return
 	var account_id = str(online_client.user_id)
-	if account_id.is_empty():
+	if not set_account_save_paths(account_id):
 		login_busy = false
 		set_login_ui(false,"Не удалось определить аккаунт")
 		return
-	set_account_save_paths(account_id)
+	var local_save_exists := not read_save(SAVE_FILE).is_empty()
 	load_game()
 	await restore_server_name()
 	var avatar_result = await online_client.call_rpc("game_my_avatar")
 	if avatar_result.ok:
 		var saved_avatar = str(avatar_result.get("data",""))
 		avatar_id = saved_avatar if Characters.valid(saved_avatar) else ""
+	await initialize_cloud_save(local_save_exists)
 	var membership_result = await online_client.call_rpc("city_my_progress")
 	if not membership_result.ok or not membership_result.data is Array:
 		login_busy = false
@@ -746,7 +753,8 @@ func restore_login():
 	var offline_reward = offline_seconds*passive_income() + offline_development_reward(offline_seconds)
 	credit_coins(offline_reward)
 
-	energy = minf(capacity,energy+offline_seconds*energy_regen_per_second())
+	var offline_energy_seconds = clampi(int(Time.get_unix_time_from_system())-last_saved,0,OFFLINE_ENERGY_CAP_SECONDS) if last_saved > 0 else 0
+	energy = minf(capacity,energy+offline_energy_seconds*energy_regen_per_second())
 	header_panel.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
 	load_audio_settings()
 	update_music_volume()
@@ -878,7 +886,7 @@ func update_shared_hud_values():
 	fields.rank.add_theme_color_override("font_color",PlayerRanks.COLORS[rank])
 	shared_hud.call("fitted_field", "top_rank", PlayerRanks.NAMES[rank])
 	shared_hud.call("fitted_field", "rank", PlayerRanks.NAMES[rank]+" ›")
-	shared_hud.call("fitted_field", "notice", toast.text if is_instance_valid(toast) and toast.visible else "")
+	shared_hud.call("fitted_field", "notice", current_notice())
 	var rank_icon: TextureRect = shared_hud.get("rank_icon")
 	var top_rank_icon: TextureRect = shared_hud.get("top_rank_icon")
 	if is_instance_valid(rank_icon):
@@ -1019,7 +1027,7 @@ func button_release_feedback(b: Button):
 
 func icon_button(t: String, icon_name: String, action: Callable, h: int = 88, sz: int = 18) -> Button:
 	var b = button(t,action,h,sz)
-	var redesign_names = {"city":"cities","person":"profile","chat":"text-chat","mic":"voice","gear":"settings","trophy":"coin-growth","pin":"cities","shield":"build","crown":"city-silhouette","more":"settings"}
+	var redesign_names = {"city":"cities","person":"profile","chat":"text-chat","gear":"settings","trophy":"coin-growth","pin":"cities","shield":"build","crown":"city-silhouette","more":"settings"}
 	var redesign_path = REDESIGN_ASSETS+"icons/%s.svg" % redesign_names.get(icon_name,icon_name)
 	b.icon = load(redesign_path) if ResourceLoader.exists(redesign_path) else load(REDESIGN_ASSETS+"icons/build.svg")
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1068,7 +1076,7 @@ func clear():
 		tap_reference.queue_free()
 		tap_reference = null
 	server_progress_label = null
-	dedicated_voice_page = false
+	dedicated_chat_page = false
 	tap_sparks = null
 	profile_balance_value = null
 	profile_earned_value = null
@@ -1080,6 +1088,7 @@ func clear():
 	stage_meter = null
 	stage_label = null
 	upgrade_buttons.clear()
+	development_purchase_buttons.clear()
 	refill_price_label = null
 	boost_label = null
 	boost_timer_progress = null
@@ -1554,11 +1563,11 @@ func update_navigation_bounds():
 	# left an invisible dead strip that clipped shop cards above the bar.
 	nav_space.custom_minimum_size.y = bar_size.y
 	for index in range(nav.get_child_count()):
-		var selected: bool = (NAV_TABS[index] == current and (index != NAV_TABS.size()-1 or shop_screen_open)) or (NAV_TABS[index] == 0 and current in [1,4]) or (index == NAV_TABS.size()-1 and current in [5,6])
+		var selected: bool = (NAV_TABS[index] == current and (index != NAV_TABS.size()-1 or shop_screen_open)) or (NAV_TABS[index] == 1 and current in [0,4]) or (index == NAV_TABS.size()-1 and current in [5,6])
 		set_navigation_selected(nav.get_child(index) as Button, selected)
 
 func make_navigation_button(index: int) -> Button:
-	var navigation_action: Callable = open_bottom_shop if index == NAV_TABS.size() - 1 else show_screen.bind(1) if index == 2 else show_screen.bind(NAV_TABS[index])
+	var navigation_action: Callable = open_bottom_shop if index == NAV_TABS.size() - 1 else show_screen.bind(NAV_TABS[index])
 	var tab := button("", navigation_action, 0, 9)
 	tab.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tab.tooltip_text = NAV_LABELS[index]
@@ -2055,11 +2064,88 @@ func upgrades_page():
 	body.add_child(label("Прокачивайте параметры и увеличивайте доход",21,Color("#bfc1cc")))
 	add_upgrade_rank_progress()
 	add_upgrade_tabs("Основные")
+	var projects_button := button("Проекты возрождения  ›", restoration_page, 52, 20)
+	projects_button.add_theme_stylebox_override("normal", NavigationArt.panel(true))
+	body.add_child(projects_button)
 
 	add_upgrade_card("Доход в час","coin-growth",upgrade_preview("income"),"income")
 	add_upgrade_card("Монеты за нажатие","tap",upgrade_preview("power"),"power")
 	add_upgrade_card("Максимум энергии","energy",upgrade_preview("energy"),"energy")
 	add_upgrade_card("Скорость восстановления","boost",upgrade_preview("regen"),"regen")
+
+func restoration_page():
+	set_header_visible(true)
+	clear()
+	body.add_theme_constant_override("separation", 12)
+	upgrade_bold.font_names = PackedStringArray(["Segoe UI", "Roboto", "Noto Sans", "DejaVu Sans"])
+	upgrade_bold.font_weight = 700
+	var heading := upgrade_heading("Улучшения", 40)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.add_child(heading)
+	add_upgrade_tabs("")
+	var title := upgrade_heading("Проекты возрождения", 30)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.add_child(title)
+	var art := texture_view("res://assets/redesign/project-tower.jpg", Vector2(0, 170))
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	body.add_child(art)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", NavigationArt.panel(true))
+	body.add_child(panel)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 10)
+	panel.add_child(content)
+	content.add_child(upgrade_heading("Возрождение башни", 27))
+	if earned_rank < 6:
+		content.add_child(label("Откроется после звания «Предприниматель»", 19, Color("#dbe7f3")))
+		return
+	if restoration_stage >= RESTORATION_GOALS.size():
+		content.add_child(label("Башня восстановлена! Все награды получены.", 20, Color("#f4cb70")))
+		return
+	var goal: int = RESTORATION_GOALS[restoration_stage]
+	content.add_child(label("Этап %d / %d · %s" % [restoration_stage + 1, RESTORATION_GOALS.size(), RESTORATION_STAGE_NAMES[restoration_stage]], 19, Color("#e9dfbf")))
+	content.add_child(label("Выполнено работ: %d / %d" % [restoration_work, goal], 18, Color("#dbe7f3")))
+	var bar := ProgressBar.new()
+	bar.max_value = goal
+	bar.value = restoration_work
+	bar.show_percentage = false
+	bar.custom_minimum_size.y = 16
+	bar.add_theme_stylebox_override("fill", style(Color("#d6a440"), 8, 0))
+	bar.add_theme_stylebox_override("background", style(Color("#39404d"), 8, 0))
+	content.add_child(bar)
+	content.add_child(label("Награда за этап: %d супермонет" % ((restoration_stage + 1) * 10), 18, Color("#dbe7f3")))
+	var work_button := button("Работать  ·  100 энергии  ·  +1 работа", restoration_do_work.bind(false), 54, 19)
+	work_button.add_theme_stylebox_override("normal", upgrade_gold_button())
+	content.add_child(work_button)
+	if goal - restoration_work >= 4:
+		var team_button := button("Бригада  ·  350 энергии  ·  +4 работы", restoration_do_work.bind(true), 54, 19)
+		team_button.add_theme_stylebox_override("normal", NavigationArt.panel(true))
+		content.add_child(team_button)
+	body.add_child(label("Работы расходуют энергию; монеты сохраняются.", 17, Color("#bfc1cc")))
+
+func restoration_do_work(team: bool = false):
+	if earned_rank < 6 or restoration_stage >= RESTORATION_GOALS.size():
+		return
+	if team and RESTORATION_GOALS[restoration_stage] - restoration_work < 4:
+		return
+	var cost := 350 if team else 100
+	if energy < cost:
+		notify("Недостаточно энергии для работы")
+		return
+	energy -= cost
+	restoration_work += 4 if team else 1
+	if restoration_work >= RESTORATION_GOALS[restoration_stage]:
+		super_coins += (restoration_stage + 1) * 10
+		notify("Этап завершён! Получено %d супермонет" % ((restoration_stage + 1) * 10))
+		restoration_stage += 1
+		restoration_work = 0
+	save_game()
+	var previous_scroll := scroll_view.scroll_vertical if is_instance_valid(scroll_view) else 0
+	restoration_page()
+	if is_instance_valid(scroll_view):
+		scroll_view.set_deferred("scroll_vertical", previous_scroll)
+	refresh()
 
 func add_upgrade_rank_progress():
 	var row := HBoxContainer.new()
@@ -2778,6 +2864,7 @@ func development_upgrade_cards():
 		price.add_child(amount)
 		var purchase := button("Улучшить", purchase_development.bind(index), 48, 21)
 		purchase.name = "DevelopmentPurchase%d" % index
+		development_purchase_buttons[index] = purchase
 		purchase.size_flags_horizontal = Control.SIZE_SHRINK_END
 		purchase.custom_minimum_size.x = 150
 		var green := StyleBoxFlat.new()
@@ -3302,12 +3389,9 @@ func online_page(mode: String):
 	if mode in ["chat","chat_rooms"] and not text_chat_enabled:
 		notify("Текстовый чат выключен в настройках")
 		return
-	if mode == "voice" and not voice_chat_enabled:
-		notify("Голосовой чат выключен в настройках")
-		return
 	clear()
-	var is_chat = mode in ["chat","chat_rooms","voice"]
-	dedicated_voice_page = mode in ["chat","voice"]
+	var is_chat = mode in ["chat","chat_rooms"]
+	dedicated_chat_page = mode == "chat"
 	if is_chat:
 		set_header_visible(false)
 		body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -3364,49 +3448,6 @@ func toggle_text_chat():
 	save_gameplay_settings()
 	refresh_settings()
 
-func toggle_voice_chat():
-	voice_chat_enabled = not voice_chat_enabled
-	if not voice_chat_enabled and is_instance_valid(voice_session):
-		voice_session.leave()
-	save_gameplay_settings()
-	refresh_settings()
-
-func toggle_settings_mic():
-	microphone_enabled = not microphone_enabled
-	if is_instance_valid(voice_session) and voice_session.connected() and voice_session.mic_enabled() != microphone_enabled:
-		voice_session.toggle_mic()
-	save_gameplay_settings()
-	refresh_settings()
-
-func toggle_header_voice():
-	if not voice_chat_enabled:
-		notify("Голосовой чат выключен в настройках")
-	elif not voice_session.available():
-		notify("Голосовой чат недоступен на этом устройстве")
-	elif voice_session.active():
-		voice_session.leave()
-	else:
-		voice_session.join(city_server_id(city))
-	refresh_header_voice()
-
-func toggle_header_mic():
-	microphone_enabled = not microphone_enabled
-	if is_instance_valid(voice_session) and voice_session.connected() and voice_session.mic_enabled() != microphone_enabled:
-		voice_session.toggle_mic()
-	save_gameplay_settings()
-	refresh_header_voice()
-
-func refresh_header_voice():
-	if not is_instance_valid(header_voice_join) or not is_instance_valid(header_voice_mic):
-		return
-	var connected = is_instance_valid(voice_session) and voice_session.connected()
-	header_voice_join.disabled = not voice_chat_enabled
-	var active = is_instance_valid(voice_session) and voice_session.active()
-	header_voice_join.tooltip_text = "Leave voice chat" if active else "Join voice chat"
-	header_voice_mic.disabled = not voice_chat_enabled
-	var mic_on = voice_session.mic_enabled() if connected else microphone_enabled
-	header_voice_mic.tooltip_text = "Выключить микрофон" if mic_on else "Включить микрофон"
-
 func settings_page():
 	if is_instance_valid(settings_overlay):
 		return
@@ -3445,9 +3486,6 @@ func more_page():
 	var chat_entry = game_button("Чат города","chat",online_page.bind("chat"),126,22)
 	chat_entry.disabled = not text_chat_enabled
 	grid.add_child(chat_entry)
-	var voice_entry = game_button("Голосовой чат","mic",online_page.bind("voice"),126,22)
-	voice_entry.disabled = not voice_chat_enabled
-	grid.add_child(voice_entry)
 	grid.add_child(game_button("Мэр города","crown",online_page.bind("mayor"),126,22))
 	grid.add_child(game_button("Сервисы","more",services_page,126,22))
 	grid.add_child(game_button("События","calendar",events_page,126,22))
@@ -3583,11 +3621,13 @@ func profile_page():
 	name_row.add_theme_constant_override("separation",5)
 	details.add_child(name_row)
 	var name_label = upgrade_heading(nickname if nickname != "" else "Игрок",32)
-	name_label.size_flags_horizontal = Control.SIZE_FILL
-	name_label.custom_minimum_size.x = minf(240.0,float(name_label.text.length())*20.0)
+	name_label.name = "ProfileNickname"
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.custom_minimum_size.x = 0
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	name_label.clip_text = true
 	if equipped_cosmetics.name != Cosmetics.DEFAULTS.name:
 		Cosmetics.style_name(name_label,equipped_cosmetics.name)
 	name_row.add_child(name_label)
@@ -3600,6 +3640,8 @@ func profile_page():
 	name_edit_icon.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	name_edit_icon.position = Vector2(-11,-11)
 	name_row.add_child(edit_name)
+	name_label.resized.connect(fit_profile_nickname.bind(name_label))
+	call_deferred("fit_profile_nickname", name_label)
 	var location_row := HBoxContainer.new()
 	location_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	location_row.add_theme_constant_override("separation",5)
@@ -4961,6 +5003,7 @@ func shop_action_style(primary: bool) -> StyleBoxFlat:
 func equip_cosmetic(id: String):
 	if not game_unlocked or transfer_busy or not Cosmetics.ITEMS.has(id):
 		return
+	check_day()
 	var item: Dictionary = Cosmetics.ITEMS[id]
 	var previous: String = equipped_cosmetics[item.group]
 	if previous == id:
@@ -5013,8 +5056,21 @@ func load_cosmetics(data: Dictionary):
 	if equipped is Dictionary:
 		for group in Cosmetics.DEFAULTS:
 			var id = equipped.get(group,"")
-			if Cosmetics.ITEMS.has(id) and Cosmetics.ITEMS[id].group == group and (Cosmetics.ITEMS[id].price == 0 or owned_cosmetics.has(id)):
+			if id is String and Cosmetics.ITEMS.has(id) and Cosmetics.ITEMS[id].group == group and (Cosmetics.ITEMS[id].price == 0 or owned_cosmetics.has(id)):
 				equipped_cosmetics[group] = id
+
+func fit_profile_nickname(caption: Label):
+	if not is_instance_valid(caption) or caption.size.x <= 1:
+		return
+	var font := caption.get_theme_font("font")
+	if font == null:
+		return
+	var available := maxf(1.0, caption.size.x - 8.0)
+	var chosen := 32
+	while chosen > 18 and font.get_string_size(caption.text, HORIZONTAL_ALIGNMENT_LEFT, -1, chosen).x > available:
+		chosen -= 1
+	caption.add_theme_font_size_override("font_size", chosen)
+	caption.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY if font.get_string_size(caption.text, HORIZONTAL_ALIGNMENT_LEFT, -1, chosen).x > available else TextServer.AUTOWRAP_OFF
 
 func profile_wallet_card(parent: Control, title: String, value: String, icon_name: String, accent: Color) -> Label:
 	var shell := PanelContainer.new()
@@ -5977,12 +6033,12 @@ func claim(id: int, reward: int, return_screen: int = 2, super_reward: int = 0):
 
 func check_day():
 	var week = int(floor((Time.get_unix_time_from_system()+259200.0)/604800.0))
-	if week != week_key:
+	if week > week_key:
 		week_key = week
 		weekly_taps = 0
 		weekly_claimed = false
 	var today = Time.get_date_string_from_system()
-	if today != day:
+	if today > day:
 		day = today
 		daily_taps = 0
 		daily_spent = 0
@@ -6027,8 +6083,8 @@ func load_audio_settings():
 	f.close()
 	if settings is Dictionary:
 		music_on = bool(settings.get("music",music_on))
-		volume = clampi(int(settings.get("volume",volume)),0,100)
-		effects_volume = clampi(int(settings.get("effects_volume",effects_volume)),0,100)
+		volume = saved_int(settings.get("volume"),volume,0,100)
+		effects_volume = saved_int(settings.get("effects_volume"),effects_volume,0,100)
 	update_effects_volume()
 
 func load_gameplay_settings():
@@ -6043,15 +6099,13 @@ func load_gameplay_settings():
 		daily_notifications_enabled = bool(settings.get("daily_notifications",daily_notifications_enabled))
 		city_notifications_enabled = bool(settings.get("city_notifications",city_notifications_enabled))
 		text_chat_enabled = bool(settings.get("text_chat",text_chat_enabled))
-		voice_chat_enabled = bool(settings.get("voice_chat",voice_chat_enabled))
-		microphone_enabled = bool(settings.get("microphone",microphone_enabled))
 
 func save_gameplay_settings():
 	if VisualPreview.web():
 		return
 	var f = FileAccess.open(GAMEPLAY_SETTINGS,FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"daily_notifications":daily_notifications_enabled,"city_notifications":city_notifications_enabled,"text_chat":text_chat_enabled,"voice_chat":voice_chat_enabled,"microphone":microphone_enabled}))
+		f.store_string(JSON.stringify({"daily_notifications":daily_notifications_enabled,"city_notifications":city_notifications_enabled,"text_chat":text_chat_enabled}))
 		f.close()
 
 func save_audio_settings():
@@ -6066,14 +6120,6 @@ func update_music_volume():
 	if is_instance_valid(audio):
 		audio.volume_db = -80.0 if volume == 0 else linear_to_db(volume/100.0)-12.0
 
-func voice_uses_audio() -> bool:
-	if not Engine.has_singleton("CityVoice"):
-		return false
-	var bridge = Engine.get_singleton("CityVoice")
-	if bridge == null or not bridge.has_method("getVoiceState"):
-		return false
-	return str(bridge.getVoiceState()) in ["connecting","connected","reconnecting"]
-
 func sync_music():
 	if not is_instance_valid(audio) or audio.stream == null:
 		return
@@ -6081,7 +6127,7 @@ func sync_music():
 		audio.stop()
 		audio.stream_paused = false
 		return
-	if not music_foreground or voice_uses_audio():
+	if not music_foreground:
 		if audio.playing:
 			audio.stream_paused = true
 		return
@@ -6121,9 +6167,11 @@ func notify(t: String):
 		return
 	if t.begins_with("Новый этап города") and not city_notifications_enabled:
 		return
-	toast.text = t
-	toast.show()
+	notice_text = t
 	notice_until = Time.get_ticks_msec()+3000
+
+func current_notice() -> String:
+	return notice_text if Time.get_ticks_msec() < notice_until else ""
 
 func refresh():
 	check_day()
@@ -6148,7 +6196,6 @@ func refresh():
 		super_hud.text = format_number(super_coins)
 	if is_instance_valid(income_hud):
 		income_hud.text = "+%s /с" % format_number(passive_income())
-	refresh_header_voice()
 	hud.text = format_number(coins)
 	if is_instance_valid(profile_hud):
 		profile_hud.text = nickname if nickname != "" else "Игрок"
@@ -6199,40 +6246,15 @@ func refresh():
 		manager_training_button.disabled = managers == 0 or coins < manager_training_cost()
 
 func refresh_development_purchase_buttons():
-	var pending: Array[Node] = [body]
-	while not pending.is_empty():
-		var node: Node = pending.pop_back()
-		if node is Button and node.name.begins_with("DevelopmentPurchase"):
-			var index := int(node.name.trim_prefix("DevelopmentPurchase"))
-			if index >= 0 and index < development_levels.size():
-				var level := development_levels[index]
-				var cost := development_cost(index)
-				node.disabled = level >= 10 or coins < cost
-		for child in node.get_children():
-			pending.append(child)
-
-func update_quick_voice():
-	if not is_instance_valid(voice_session) or not is_instance_valid(root):
-		return
-	var show_panel = game_unlocked and not city.is_empty() and not dedicated_voice_page and voice_session.active()
-	if not show_panel:
-		if is_instance_valid(quick_voice):
-			quick_voice.hide()
-		return
-	if not is_instance_valid(quick_voice) or quick_voice_city != city or quick_voice_theme != theme_index:
-		if is_instance_valid(quick_voice):
-			root.remove_child(quick_voice)
-			quick_voice.queue_free()
-		quick_voice = VoiceControls.new()
-		root.add_child(quick_voice)
-		root.move_child(quick_voice,header_panel.get_index()+1)
-		quick_voice.configure(self,voice_session,city,city_server_id(city))
-		quick_voice_city = city
-		quick_voice_theme = theme_index
-	quick_voice.show()
+	for index in development_purchase_buttons:
+		development_purchase_buttons[index].disabled = development_levels[index] >= 10 or coins < development_cost(index)
 
 func _process(delta):
-	update_quick_voice()
+	cloud_sync_clock += delta
+	if cloud_sync_clock >= 10.0:
+		cloud_sync_clock = 0.0
+		if game_unlocked and not wizard_active and not transfer_busy and not cloud_conflict_deferred:
+			call_deferred("sync_cloud_save")
 	music_check_clock += delta
 	if music_check_clock >= 0.3:
 		music_check_clock = 0.0
@@ -6257,12 +6279,9 @@ func _process(delta):
 
 	show_rank_promotion()
 	elapsed += delta
-	if elapsed >= 5:
+	if elapsed >= 10:
 		elapsed = 0
 		save_game()
-	if is_instance_valid(toast) and Time.get_ticks_msec() >= notice_until:
-		toast.text = ""
-		toast.hide()
 	refresh_clock += delta
 	if refresh_clock >= 0.1 and is_instance_valid(hud):
 		refresh_clock = 0.0
@@ -6395,6 +6414,14 @@ func handle_scroll_mouse(event: InputEvent) -> bool:
 	return false
 
 func _input(event):
+	# The modal chat shade must receive every touch itself; otherwise the
+	# gameplay-level tap handler can reward touches that land under the chat.
+	if is_instance_valid(home_chat_overlay):
+		if event is InputEventScreenTouch and not event.pressed and active_tap_touches.has(event.index):
+			active_tap_touches.erase(event.index)
+			if active_tap_touches.is_empty():
+				button_release_feedback(tap_btn)
+		return
 	if is_instance_valid(settings_overlay):
 		return
 	if is_instance_valid(rank_dialog):
@@ -6438,6 +6465,18 @@ func _unhandled_key_input(event):
 			get_viewport().set_input_as_handled()
 
 func handle_back_action() -> bool:
+	if is_instance_valid(cloud_conflict_dialog):
+		return true
+	if is_instance_valid(home_chat_overlay):
+		var expanded_chat := home_chat_overlay.get_node_or_null("ExpandedHomeChat")
+		if is_instance_valid(expanded_chat):
+			if bool(expanded_chat.call("handle_back_action")):
+				return true
+			expanded_chat.call("close_expanded")
+		else:
+			home_chat_overlay.queue_free()
+			home_chat_overlay = null
+		return true
 	if is_instance_valid(rename_overlay):
 		close_rename_dialog()
 		return true
@@ -6492,20 +6531,25 @@ func _notification(what):
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
 		music_foreground = true
 		sync_music()
+		cloud_conflict_deferred = false
+		call_deferred("sync_cloud_save")
 	if not game_unlocked:
 		return
 	if what == NOTIFICATION_APPLICATION_PAUSED and is_instance_valid(hud):
 		paused_at = Time.get_ticks_msec()
 		save_game()
+		call_deferred("sync_cloud_save")
 	elif what == NOTIFICATION_APPLICATION_RESUMED and paused_at > 0 and is_instance_valid(hud):
-		var seconds = clampi(int((Time.get_ticks_msec()-paused_at)/1000.0),0,3600)
+		var elapsed_seconds = maxi(0, int((Time.get_ticks_msec()-paused_at)/1000.0))
+		var seconds = mini(elapsed_seconds, OFFLINE_CAP_SECONDS)
 		paused_at = 0
 		var reward = seconds*passive_income() + offline_development_reward(seconds)
 		credit_coins(reward)
 
-		energy = minf(capacity,energy+seconds*energy_regen_per_second())
+		energy = minf(capacity,energy+mini(elapsed_seconds,OFFLINE_ENERGY_CAP_SECONDS)*energy_regen_per_second())
 		check_day()
 		save_game()
+		call_deferred("sync_cloud_save")
 		if reward > 0:
 			notify("Офлайн-доход: +"+format_number(reward))
 		refresh()
@@ -6534,8 +6578,6 @@ func refresh_server_city():
 		var row: Dictionary = result.data[0]
 		server_city_name = str(row.get("city_name",""))
 		if server_city_name != city:
-			if is_instance_valid(voice_session):
-				voice_session.leave()
 			if server_city_name in CITIES:
 				archive_and_switch_city(server_city_name)
 				save_game()
@@ -6613,13 +6655,14 @@ func archive_and_switch_city(target: String):
 		return
 	if not city.is_empty():
 		city_archive[city] = {"contribution":contribution,"stage":stage,"buildings":buildings.duplicate(true),"building_funds":building_funds.duplicate(true),"selected_building":selected_building,"milestones":milestones.duplicate()}
-	var record: Dictionary = city_archive.get(target,{})
+	var saved_record = city_archive.get(target,{})
+	var record: Dictionary = saved_record if saved_record is Dictionary else {}
 	city = target
-	contribution = int(record.get("contribution",0))
-	stage = clampi(int(record.get("stage",1)),1,20)
-	buildings = record.get("buildings",{}).duplicate(true)
+	contribution = saved_int(record.get("contribution"),0,0)
+	stage = saved_int(record.get("stage"),1,1,20)
+	buildings = read_buildings(record.get("buildings"))
 	load_building_selection(record)
-	milestones = record.get("milestones",[]).duplicate()
+	milestones = read_saved_ids(record.get("milestones"))
 	building_income = 0
 	for value in buildings.values():
 		building_income += Economy.stepped_reward(clampi(int(value),0,10), 5)
@@ -6635,8 +6678,6 @@ func perform_transfer(target: String):
 		return
 	transfer_busy = true
 	save_game()
-	if is_instance_valid(voice_session):
-		voice_session.leave()
 	var result = await online_client.call_rpc("city_transfer",{"p_city_id":city_server_id(target)})
 	transfer_busy = false
 	if not result.ok:
@@ -6648,13 +6689,213 @@ func perform_transfer(target: String):
 	refresh_server_city()
 	notify("Вы переехали в "+city)
 
+func initialize_cloud_save(local_exists: bool) -> bool:
+	var result: bool = await sync_cloud_save(true,local_exists)
+	if game_unlocked:
+		show_screen(current)
+	return result
+
+func persist_cloud_revision(revision: int) -> bool:
+	if CLOUD_SYNC_FILE.is_empty():
+		return false
+	var temp_path: String = CLOUD_SYNC_FILE + ".tmp"
+	var file := FileAccess.open(temp_path,FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(JSON.stringify({"revision":revision}))
+	file.flush()
+	var error := file.get_error()
+	file.close()
+	if error != OK or DirAccess.rename_absolute(ProjectSettings.globalize_path(temp_path),ProjectSettings.globalize_path(CLOUD_SYNC_FILE)) != OK:
+		return false
+	cloud_revision = revision
+	return true
+
+func save_cloud_conflict_copy(payload: Dictionary) -> String:
+	var conflict_path: String = SAVE_FILE + ".conflict-" + str(int(Time.get_unix_time_from_system())) + "-" + str(Time.get_ticks_msec()) + ".json"
+	var file := FileAccess.open(conflict_path,FileAccess.WRITE)
+	if file == null:
+		return ""
+	file.store_string(JSON.stringify(payload))
+	file.flush()
+	var error := file.get_error()
+	file.close()
+	return conflict_path if error == OK else ""
+
+func cloud_sync_failed():
+	if game_unlocked and not cloud_sync_warning_shown:
+		cloud_sync_warning_shown = true
+		notify("Не удалось синхронизировать прогресс. Он пока сохранён на этом устройстве.")
+
+func write_cloud_save(payload: Dictionary) -> bool:
+	if payload.is_empty() or str(payload.get("city","")) not in CITIES:
+		return false
+	var file := FileAccess.open(SAVE_TEMP,FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(JSON.stringify(payload))
+	file.flush()
+	var error := file.get_error()
+	file.close()
+	if error != OK:
+		return false
+	if FileAccess.file_exists(SAVE_FILE) and not read_save(SAVE_FILE).is_empty():
+		if DirAccess.copy_absolute(ProjectSettings.globalize_path(SAVE_FILE),ProjectSettings.globalize_path(SAVE_BACKUP)) != OK:
+			return false
+	return DirAccess.rename_absolute(ProjectSettings.globalize_path(SAVE_TEMP),ProjectSettings.globalize_path(SAVE_FILE)) == OK
+
+func push_cloud_save(payload: Dictionary, expected_revision: int) -> Dictionary:
+	var result: Dictionary = await online_client.call_rpc("game_save_sync",{"p_save":payload,"p_revision":expected_revision})
+	if not result.ok or not result.data is Dictionary:
+		cloud_sync_failed()
+		return result
+	var response: Dictionary = result.data
+	if bool(response.get("conflict",false)):
+		return {"ok":false,"conflict":true,"revision":saved_int(response.get("revision"),0,0),"save":response.get("save",{})}
+	if not bool(response.get("ok",false)):
+		return {"ok":false,"error":"Сервер не подтвердил сохранение"}
+	var next_revision := saved_int(response.get("revision"),-1,1)
+	if next_revision < 1 or not persist_cloud_revision(next_revision):
+		cloud_sync_failed()
+		return {"ok":false,"error":"Не удалось записать номер облачной версии"}
+	# Preserve changes made while the network request was in flight.
+	cloud_dirty = read_save(SAVE_FILE) != payload
+	cloud_sync_warning_shown = false
+	return {"ok":true,"revision":next_revision}
+
+func ask_cloud_conflict(local_save: Dictionary, remote_save: Dictionary, remote_revision: int) -> String:
+	if save_cloud_conflict_copy(local_save).is_empty():
+		notify("Не удалось создать резервную копию сохранения на этом устройстве")
+		return "later"
+	var dialog := preload("res://ui/cloud_conflict_dialog.gd").new()
+	cloud_conflict_dialog = dialog
+	add_child(dialog)
+	var choice := {"value":""}
+	dialog.selected.connect(func(value: String): choice.value = value)
+	dialog.setup(local_save, remote_save)
+	while choice.value == "":
+		await get_tree().process_frame
+	cloud_conflict_dialog = null
+	dialog.queue_free()
+	if choice.value == "cloud":
+		if not write_cloud_save(remote_save):
+			notify("Не удалось загрузить сохранение из облака")
+			return "later"
+		if not persist_cloud_revision(remote_revision):
+			notify("Прогресс загружен, но не удалось записать номер версии")
+			return "later"
+		cloud_dirty = false
+		cloud_conflict_deferred = false
+		load_game()
+		return "cloud"
+	if choice.value == "local":
+		cloud_conflict_deferred = false
+		cloud_revision = remote_revision
+		var uploaded := await push_cloud_save(local_save,remote_revision)
+		if uploaded.ok:
+			return "local"
+		notify("Облако изменилось снова. Резервная копия сохранена; повторите синхронизацию позже.")
+	return "later"
+
+func cloud_progress_matches(local_save: Dictionary, remote_save: Dictionary) -> bool:
+	if local_save.is_empty() or remote_save.is_empty():
+		return false
+	var local_progress := local_save.duplicate(true)
+	var remote_progress := remote_save.duplicate(true)
+	local_progress.erase("last_saved")
+	remote_progress.erase("last_saved")
+	return local_progress == remote_progress
+
+func sync_cloud_save(force: bool = false, local_exists_hint: bool = false) -> bool:
+	if cloud_sync_busy or cloud_conflict_deferred or CLOUD_SYNC_FILE.is_empty() or str(online_client.user_id).is_empty():
+		return false
+	if not force and (not game_unlocked or wizard_active or transfer_busy):
+		return false
+	cloud_sync_busy = true
+	if game_unlocked:
+		save_game()
+	var local_save: Dictionary = read_save(SAVE_FILE)
+	if local_save.is_empty() and local_exists_hint:
+		local_save = read_save(SAVE_BACKUP)
+	var pull: Dictionary = await online_client.call_rpc("game_save_sync",{"p_save":null,"p_revision":cloud_revision})
+	if not pull.ok or not pull.data is Dictionary:
+		cloud_sync_failed()
+		cloud_sync_busy = false
+		return false
+	var remote: Dictionary = pull.data
+	var remote_revision := saved_int(remote.get("revision"),0,0)
+	var remote_data: Variant = remote.get("save")
+	var remote_save: Dictionary = remote_data if remote_data is Dictionary else {}
+	if remote_revision == 0 or remote_save.is_empty():
+		if local_save.is_empty():
+			cloud_sync_warning_shown = false
+			cloud_sync_busy = false
+			return true
+		var seeded := await push_cloud_save(local_save,0)
+		if seeded.ok:
+			cloud_sync_warning_shown = false
+			cloud_sync_busy = false
+			return true
+		if seeded.get("conflict",false) and seeded.get("save",{}) is Dictionary:
+			remote_revision = int(seeded.revision)
+			remote_save = seeded.save
+		else:
+			cloud_sync_busy = false
+			return false
+	if local_save.is_empty():
+		if write_cloud_save(remote_save):
+			if not persist_cloud_revision(remote_revision):
+				cloud_sync_failed()
+				cloud_sync_busy = false
+				return false
+			cloud_dirty = false
+			cloud_sync_warning_shown = false
+			load_game()
+			cloud_sync_busy = false
+			return true
+		cloud_sync_busy = false
+		return false
+	if remote_revision != cloud_revision and cloud_progress_matches(local_save, remote_save):
+		# Only the save timestamp differs; keep the local copy and advance the
+		# known revision before uploading it. No progress is selected or discarded.
+		if not persist_cloud_revision(remote_revision):
+			cloud_sync_failed()
+			cloud_sync_busy = false
+			return false
+		var synced := await push_cloud_save(local_save, remote_revision)
+		cloud_sync_busy = false
+		return synced.ok
+	if remote_revision == cloud_revision:
+		if not cloud_dirty:
+			cloud_sync_warning_shown = false
+			cloud_sync_busy = false
+			return true
+		var pushed := await push_cloud_save(local_save,cloud_revision)
+		cloud_sync_busy = false
+		return pushed.ok
+	if not cloud_dirty and cloud_revision > 0 and remote_revision > cloud_revision:
+		if write_cloud_save(remote_save) and persist_cloud_revision(remote_revision):
+			cloud_dirty = false
+			cloud_sync_warning_shown = false
+			load_game()
+			cloud_sync_busy = false
+			return true
+	var choice := await ask_cloud_conflict(local_save,remote_save,remote_revision)
+	if choice == "later":
+		cloud_conflict_deferred = true
+	if choice == "cloud" and game_unlocked:
+		show_screen(current)
+	cloud_sync_busy = false
+	return choice == "cloud" or choice == "local"
+
 func save_game() -> bool:
 	if not game_unlocked or wizard_active or SAVE_FILE == "" or city == "":
 		return false
 	var f = FileAccess.open(SAVE_TEMP,FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string(JSON.stringify({"city":city,"city_archive":city_archive,"coins":coins,"super_coins":super_coins,"taps":taps,"earned_coins":earned_coins,"completed_tasks_total":completed_tasks_total,"player_level_rewarded":level_rewarded,"level_progress_start":level_progress_start,"contribution":contribution,"power":power,"capacity":capacity,"reserve_level":reserve_level,"energy":energy,"energy_refills":energy_refills,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"daily_contributions":daily_contributions,"daily_invites":daily_invites,"daily_boosts":daily_boosts,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"development_levels":development_levels,"building_funds":building_funds,"selected_building":selected_building,"achievements":achievements,"boost_until":boost_until,"nickname":nickname,"avatar_id":avatar_id,"manager_level":manager_level,"passive_upgrade_level":passive_upgrade_level,"milestones":milestones,"volume":volume,"earned_rank":earned_rank,"announced_rank":announced_rank,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"nickname_next_change_epoch":nickname_next_change_epoch,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":int(Time.get_unix_time_from_system()),"effects_enabled":effects_enabled,"owned_cosmetics":owned_cosmetics.keys(),"equipped_cosmetics":equipped_cosmetics}))
+	var saved_at := maxi(last_saved,int(Time.get_unix_time_from_system()))
+	f.store_string(JSON.stringify({"city":city,"city_archive":city_archive,"coins":coins,"super_coins":super_coins,"taps":taps,"earned_coins":earned_coins,"completed_tasks_total":completed_tasks_total,"player_level_rewarded":level_rewarded,"level_progress_start":level_progress_start,"contribution":contribution,"power":power,"capacity":capacity,"reserve_level":reserve_level,"energy":energy,"energy_refills":energy_refills,"restoration_stage":restoration_stage,"restoration_work":restoration_work,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"daily_contributions":daily_contributions,"daily_invites":daily_invites,"daily_boosts":daily_boosts,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"development_levels":development_levels,"building_funds":building_funds,"selected_building":selected_building,"achievements":achievements,"boost_until":boost_until,"nickname":nickname,"avatar_id":avatar_id,"manager_level":manager_level,"passive_upgrade_level":passive_upgrade_level,"milestones":milestones,"volume":volume,"earned_rank":earned_rank,"announced_rank":announced_rank,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"nickname_next_change_epoch":nickname_next_change_epoch,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":saved_at,"effects_enabled":effects_enabled,"owned_cosmetics":owned_cosmetics.keys(),"equipped_cosmetics":equipped_cosmetics}))
 	f.flush()
 	var write_error = f.get_error()
 	f.close()
@@ -6668,22 +6909,49 @@ func save_game() -> bool:
 	if DirAccess.rename_absolute(ProjectSettings.globalize_path(SAVE_TEMP),ProjectSettings.globalize_path(SAVE_FILE)) != OK:
 		push_warning("Could not replace save file")
 		return false
+	last_saved = saved_at
+	cloud_dirty = true
 	return true
+
+func saved_int(value: Variant, fallback: int, minimum: int, maximum: int = 9007199254740991) -> int:
+	if value is int:
+		return clampi(value,minimum,maximum)
+	if value is float and is_finite(value):
+		return int(clampf(value,float(minimum),float(maximum)))
+	return fallback
+
+func read_saved_ids(value: Variant) -> Array:
+	var ids: Array = []
+	if value is Array:
+		for entry in value:
+			var id := saved_int(entry,-1,0)
+			if id >= 0:
+				ids.append(id)
+	return ids
+
+func read_buildings(value: Variant) -> Dictionary:
+	var levels := {}
+	if value is Dictionary:
+		for key in value:
+			if valid_building(str(key)):
+				levels[str(key)] = saved_int(value[key],0,0,10)
+	return levels
 
 func load_building_selection(data: Dictionary):
 	var saved_funds = data.get("building_funds",{})
-	building_funds = saved_funds.duplicate(true) if saved_funds is Dictionary else {}
+	building_funds = {}
+	if not saved_funds is Dictionary:
+		saved_funds = {}
 	# Carry already paid contributions through any stages made cheaper by the rebalance.
-	for key in building_funds.keys():
+	for key in saved_funds:
 		if not valid_building(str(key)):
 			continue
-		var paid := maxi(0, int(building_funds[key]))
+		var paid := saved_int(saved_funds[key],0,0)
 		while building_level(key) < 10 and paid >= building_stage_cost(key):
 			paid -= building_stage_cost(key)
 			buildings[key] = building_level(key) + 1
 		if building_level(key) >= 10:
 			super_coins += paid
-			building_funds.erase(key)
 		else:
 			building_funds[key] = paid
 	var saved_key = str(data.get("selected_building",""))
@@ -6695,7 +6963,10 @@ func read_save(path: String) -> Dictionary:
 	var f = FileAccess.open(path,FileAccess.READ)
 	if f == null:
 		return {}
+	if f.get_length() > 1024 * 1024:
+		return {}
 	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
 	if parsed is Dictionary and str(parsed.get("city","")) in CITIES:
 		return parsed
 	return {}
@@ -6703,81 +6974,86 @@ func read_save(path: String) -> Dictionary:
 func load_game():
 	var d = read_save(SAVE_FILE)
 	if d.is_empty():
+		d = read_save(SAVE_TEMP)
+	if d.is_empty():
 		d = read_save(SAVE_BACKUP)
 	if d.is_empty():
 		return
-	var saved_player_level := maxi(1,int(d.get("player_level_rewarded",d.get("balance_level_rewarded",d.get("level_rewarded",1)))))
+	var saved_player_level := saved_int(d.get("player_level_rewarded",d.get("balance_level_rewarded",d.get("level_rewarded"))),1,1,MAX_PLAYER_LEVEL)
 	city = str(d.get("city",""))
 	var archive = d.get("city_archive",{})
 	city_archive = archive if archive is Dictionary else {}
 	load_cosmetics(d)
-	coins = maxi(0,int(d.get("coins",0)))
-	super_coins = maxi(0,int(d.get("super_coins",0)))
-	taps = int(d.get("taps",0))
-	contribution = int(d.get("contribution",0))
-	power = maxi(1,int(d.get("power",1)))
-	var legacy_level := 1 + floori((int(d.get("capacity",400)) - 400) / 50.0)
-	reserve_level = maxi(1, int(d.get("reserve_level", legacy_level)))
-	energy = clampf(float(d.get("energy",capacity)),0,capacity)
-	energy_refills = maxi(0,int(d.get("energy_refills",0)))
-	regen = maxi(3,int(d.get("regen",3)))
-	managers = int(d.get("managers",0))
-	stage = clampi(int(d.get("stage",1)),1,20)
+	coins = saved_int(d.get("coins"),0,0)
+	super_coins = saved_int(d.get("super_coins"),0,0)
+	taps = saved_int(d.get("taps"),0,0)
+	contribution = saved_int(d.get("contribution"),0,0)
+	power = saved_int(d.get("power"),1,1,UPGRADE_LIMITS.power)
+	var legacy_level := clampi(1 + floori((saved_int(d.get("capacity"),400,400) - 400) / 50.0),1,UPGRADE_LIMITS.energy)
+	reserve_level = saved_int(d.get("reserve_level"),legacy_level,1,UPGRADE_LIMITS.energy)
+	var saved_energy = d.get("energy")
+	energy = clampf(float(saved_energy),0,capacity) if (saved_energy is int or saved_energy is float) and is_finite(float(saved_energy)) else capacity
+	energy_refills = saved_int(d.get("energy_refills"),0,0)
+	restoration_stage = saved_int(d.get("restoration_stage"),0,0,RESTORATION_GOALS.size())
+	restoration_work = saved_int(d.get("restoration_work"),0,0,RESTORATION_GOALS[restoration_stage] - 1) if restoration_stage < RESTORATION_GOALS.size() else 0
+	regen = saved_int(d.get("regen"),3,3,UPGRADE_LIMITS.regen+2)
+	managers = saved_int(d.get("managers"),0,0,1000000)
+	stage = saved_int(d.get("stage"),1,1,20)
 	day = str(d.get("day",""))
-	daily_taps = int(d.get("daily_taps",0))
-	daily_spent = int(d.get("daily_spent",0))
-	daily_contributions = int(d.get("daily_contributions",0))
-	daily_invites = int(d.get("daily_invites",0))
-	daily_boosts = int(d.get("daily_boosts",0))
-	claimed = d.get("claimed",[])
+	daily_taps = saved_int(d.get("daily_taps"),0,0)
+	daily_spent = saved_int(d.get("daily_spent"),0,0)
+	daily_contributions = saved_int(d.get("daily_contributions"),0,0)
+	daily_invites = saved_int(d.get("daily_invites"),0,0)
+	daily_boosts = saved_int(d.get("daily_boosts"),0,0)
+	claimed = read_saved_ids(d.get("claimed"))
 	music_on = bool(d.get("music",true))
 	sound_on = bool(d.get("sound",true))
-	buildings = d.get("buildings",{})
-	var saved_development_levels = d.get("development_levels",[0,0,0,0])
+	buildings = read_buildings(d.get("buildings"))
+	development_levels = [0,0,0,0]
+	var saved_development_levels = d.get("development_levels")
 	if saved_development_levels is Array:
-		development_levels = [0,0,0,0]
 		for i in range(mini(4,saved_development_levels.size())):
-			development_levels[i] = clampi(int(saved_development_levels[i]),0,10)
+			development_levels[i] = saved_int(saved_development_levels[i],0,0,10)
 	load_building_selection(d)
 	building_income = 0
 	for value in buildings.values():
 		building_income += Economy.stepped_reward(clampi(int(value),0,10), 5)
-	milestones = d.get("milestones",[])
-	volume = clampi(int(d.get("volume",50)),0,100)
-	earned_rank = clampi(int(d.get("earned_rank", 0)),0,PlayerRanks.NAMES.size()-1)
+	milestones = read_saved_ids(d.get("milestones"))
+	volume = saved_int(d.get("volume"),50,0,100)
+	earned_rank = saved_int(d.get("earned_rank"),0,0,PlayerRanks.NAMES.size()-1)
 	if not d.has("earned_rank"):
 		# Older saves represented already visible ranks through total_earned.
-		earned_rank = PlayerRanks.index_for(int(d.get("total_earned", 0)))
+		earned_rank = PlayerRanks.index_for(saved_int(d.get("total_earned"),0,0))
 	
-	announced_rank = clampi(int(d.get("announced_rank",earned_rank)),0,earned_rank)
+	announced_rank = saved_int(d.get("announced_rank"),earned_rank,0,earned_rank)
 	if is_instance_valid(rank_dialog):
 		rank_dialog.queue_free()
-	total_spent = int(d.get("total_spent",0))
-	var saved_earned_coins := maxi(0,int(d.get("earned_coins",coins+total_spent)))
-	earned_coins = maxi(saved_earned_coins,PlayerRanks.THRESHOLDS[earned_rank])
-	level_rewarded = clampi(maxi(saved_player_level,earned_level()),1,MAX_PLAYER_LEVEL)
-	level_progress_start = maxi(0,int(d.get("level_progress_start",earned_coins)))
+	total_spent = saved_int(d.get("total_spent"),0,0)
+	var saved_earned_coins := saved_int(d.get("earned_coins"),coins+total_spent,0)
+	earned_coins = saved_earned_coins
+	level_rewarded = clampi(saved_player_level,1,MAX_PLAYER_LEVEL)
+	level_progress_start = saved_int(d.get("level_progress_start"),earned_coins,0,earned_coins)
 	earned_rank = maxi(earned_rank,PlayerRanks.index_for(coins))
-	critical_level = clampi(int(d.get("critical_level",0)),0,15)
-	critical_hits = int(d.get("critical_hits",0))
-	achievements = d.get("achievements",[])
-	boost_until = int(d.get("boost_until",0))
-	last_saved = int(d.get("last_saved",0))
+	critical_level = saved_int(d.get("critical_level"),0,0,UPGRADE_LIMITS.critical)
+	critical_hits = saved_int(d.get("critical_hits"),0,0)
+	achievements = read_saved_ids(d.get("achievements"))
+	boost_until = saved_int(d.get("boost_until"),0,0)
+	last_saved = saved_int(d.get("last_saved"),0,0)
 	nickname = str(d.get("nickname","Игрок"))
 	var saved_avatar = str(d.get("avatar_id",""))
 	avatar_id = saved_avatar if Characters.valid(saved_avatar) else ""
-	manager_level = maxi(1,int(d.get("manager_level",1)))
-	passive_upgrade_level = clampi(int(d.get("passive_upgrade_level",0)),0,UPGRADE_LIMITS.income)
+	manager_level = saved_int(d.get("manager_level"),1,1,1000000)
+	passive_upgrade_level = saved_int(d.get("passive_upgrade_level"),0,0,UPGRADE_LIMITS.income)
 	old_nickname = str(d.get("old_nickname",""))
-	renamed_at = int(d.get("renamed_at",0))
-	nickname_next_change_epoch = int(d.get("nickname_next_change_epoch",renamed_at+7*24*60*60 if renamed_at > 0 else 0))
+	renamed_at = saved_int(d.get("renamed_at"),0,0)
+	nickname_next_change_epoch = saved_int(d.get("nickname_next_change_epoch"),renamed_at+7*24*60*60 if renamed_at > 0 else 0,0)
 	nickname_change_allowed = nickname_next_change_epoch <= int(Time.get_unix_time_from_system())
-	weekly_taps = int(d.get("weekly_taps",0))
-	week_key = int(d.get("week_key",0))
+	weekly_taps = saved_int(d.get("weekly_taps"),0,0)
+	week_key = saved_int(d.get("week_key"),0,0)
 	weekly_claimed = bool(d.get("weekly_claimed",false))
 	vibration = bool(d.get("vibration",true))
 	effects_enabled = bool(d.get("effects_enabled",true))
-	daily_builds = int(d.get("daily_builds",0))
+	daily_builds = saved_int(d.get("daily_builds"),0,0)
 	daily_reward_day = str(d.get("daily_reward_day",""))
-	completed_tasks_total = maxi(0,int(d.get("completed_tasks_total",claimed.size()+int(weekly_claimed)+int(not daily_reward_day.is_empty()))))
+	completed_tasks_total = saved_int(d.get("completed_tasks_total"),claimed.size()+int(weekly_claimed)+int(not daily_reward_day.is_empty()),0)
 	check_day()

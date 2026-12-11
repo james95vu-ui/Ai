@@ -46,11 +46,8 @@ var tilt_tween: Tween
 var tilt_direction := Vector2.ZERO
 var shown_rank := -1
 var build_meter: ProgressBar
-var task_meter: ProgressBar
 var upgrade_button: Button
 var contribute_button: Button
-var voice_join: Button
-var voice_mic: Button
 var centre_section: Control
 var balance_section: Control
 var income_section: Control
@@ -129,7 +126,7 @@ func configure(host: Control):
 	bottom_section.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	artwork.add_child(bottom_section)
 	active_section = bottom_section
-	setup_featured_task()
+	setup_home_chat()
 	active_section = null
 	resized.connect(resize_scene)
 	update_values()
@@ -179,10 +176,6 @@ func setup_header():
 	reference_icon(18, Rect2(921, 65, 48, 50))
 	hit(Rect2(913, 52, 63, 80), "Уведомления", game.notifications_page)
 
-	texture_at(load(UI_ICONS+"voice.svg"), Rect2(156, 100, 34, 33))
-	texture_at(load(UI_ICONS+"voice.svg"), Rect2(203, 100, 31, 33))
-	voice_join = hit(Rect2(150, 98, 43, 38), "Войти в голосовой чат", toggle_voice)
-	voice_mic = hit(Rect2(198, 98, 42, 38), "Включить микрофон", game.voice_session.toggle_mic)
 	placing_header = false
 
 func update_header_portrait():
@@ -370,16 +363,13 @@ func set_medallion_tilt(direction: Vector2):
 	tilt_direction = direction
 	medallion_material.set_shader_parameter("press_direction",direction)
 
-func setup_featured_task():
-	var card_rect := Rect2(25,1098,803,67)
-	panel(card_rect,neutral_hud_panel(16))
-	texture_at(load(UI_ICONS+"calendar.svg"),Rect2(48,1108,47,45)).modulate = GOLD
-	text_at("Задание дня",Rect2(113,1102,321,29),23,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
-	text_at("Сделайте 1 000 нажатий",Rect2(113,1130,321,25),20,MUTED,HORIZONTAL_ALIGNMENT_LEFT)
-	task_meter = meter(Rect2(436,1125,214,13))
-	task_meter.max_value = game.FEATURED_TASK_GOAL
-	field("task_status",Rect2(660,1104,150,56),21,VIOLET,HORIZONTAL_ALIGNMENT_CENTER,true)
-	hit(card_rect,"Задание дня",game.open_featured_task)
+func setup_home_chat():
+	var chat = preload("res://ui/home_chat.gd").new()
+	chat.name = "HomeChat"
+	chat.position = Vector2(25, 968)
+	chat.size = Vector2(803, 168)
+	bottom_section.add_child(chat)
+	chat.setup(game)
 
 func setup_construction():
 	panel(Rect2(25,1053,803,127))
@@ -572,16 +562,6 @@ func meter(rect: Rect2) -> ProgressBar:
 	place(bar, rect)
 	return bar
 
-func toggle_voice():
-	if not game.voice_chat_enabled:
-		game.notify("Голосовой чат выключен в настройках")
-	elif not game.voice_session.available():
-		game.notify("Голосовой чат недоступен на этом устройстве")
-	elif game.voice_session.active():
-		game.voice_session.leave()
-	else:
-		game.voice_session.join(game.city_server_id(game.city))
-
 func update_values():
 	update_header_portrait()
 	fitted_field("player",game.nickname if not game.nickname.is_empty() and not VisualPreview.active() else "Игрок")
@@ -605,17 +585,10 @@ func update_values():
 	var progress: Array = game.rank_progress_values(rank)
 	rank_meter.max_value = progress[1]
 	rank_meter.value = progress[0]
-	task_meter.value = mini(game.daily_taps,game.FEATURED_TASK_GOAL)
-	if game.FEATURED_TASK_ID in game.claimed:
-		fitted_field("task_status","Получено ✓")
-	elif game.daily_taps >= game.FEATURED_TASK_GOAL:
-		fitted_field("task_status","Забрать")
-	else:
-		fitted_field("task_status","%d / %d" % [game.daily_taps,game.FEATURED_TASK_GOAL])
 	upgrade_button.disabled = not game.upgrade_available("power")
 	upgrade_button.tooltip_text = "Улучшить нажатие · " + game.upgrade_price_text("power")
 	update_construction()
-	fitted_field("notice",game.toast.text if game.toast.visible else "")
+	fitted_field("notice",game.current_notice())
 
 func center_balance_group():
 	var balance: Label = fields.coins

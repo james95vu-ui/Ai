@@ -14,6 +14,4 @@ android {
 }
 dependencies {
     compileOnly("org.godotengine:godot:4.4.1.stable")
-    implementation("io.livekit:livekit-android:2.28.2")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 }
