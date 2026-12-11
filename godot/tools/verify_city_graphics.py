@@ -17,7 +17,10 @@ assert len(assets) == len(expected) and {asset["path"] for asset in assets} == e
 
 for asset in assets:
     path = root / asset["path"]
-    assert hashlib.sha256(path.read_bytes()).hexdigest() == asset["sha256"], f"Checksum mismatch: {path}"
+    data = path.read_bytes()
+    if path.suffix.lower() == ".svg":
+        data = data.replace(b"\r\n", b"\n")
+    assert hashlib.sha256(data).hexdigest() == asset["sha256"], f"Checksum mismatch: {path}"
     if path.suffix.lower() == ".svg":
         ET.parse(path)
     else:

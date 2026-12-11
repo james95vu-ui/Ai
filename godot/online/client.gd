@@ -12,6 +12,18 @@ const REDIRECT = "vozrozhdenie://auth/callback"
 const PENDING = "user://google_pkce.json"
 const SESSION_GOOGLE = "user://google_session.json"
 
+static func valid_account_id(id: String) -> bool:
+	var parts := id.split("-")
+	var lengths := [8,4,4,4,12]
+	if parts.size() != lengths.size():
+		return false
+	for i in range(parts.size()):
+		if parts[i].length() != lengths[i] or not parts[i].is_valid_hex_number(false):
+			return false
+		if parts[i].begins_with("+"):
+			return false
+	return true
+
 func _ready():
 	if VisualPreview.active():
 		return
@@ -19,29 +31,13 @@ func _ready():
 		var f = FileAccess.open(SESSION_GOOGLE,FileAccess.READ)
 		if f:
 			var data = JSON.parse_string(f.get_as_text())
+			f.close()
 			if data is Dictionary:
-				refresh_token = str(data.get("refresh_token",""))
-				user_id = str(data.get("user_id",""))
-	if user_id.is_empty() and not refresh_token.is_empty():
-		var local_dir = DirAccess.open("user://")
-		if local_dir:
-			var saved_accounts: Array[String] = []
-			for filename in local_dir.get_files():
-				if not filename.begins_with("player_") or not filename.ends_with(".json") or filename.ends_with(".backup.json") or filename.ends_with(".tmp.json"):
-					continue
-				var candidate_id = filename.substr(7,filename.length()-12)
-				if candidate_id.length() != 36 or not candidate_id.is_valid_filename():
-					continue
-				var save = FileAccess.open("user://"+filename,FileAccess.READ)
-				if save == null:
-					continue
-				var saved_text = save.get_as_text()
-				save.close()
-				var saved_data = JSON.parse_string(saved_text)
-				if saved_data is Dictionary and not str(saved_data.get("city","")).is_empty() and not str(saved_data.get("avatar_id","")).is_empty():
-					saved_accounts.append(candidate_id)
-			if saved_accounts.size() == 1:
-				user_id = saved_accounts[0]
+				var cached_token = data.get("refresh_token")
+				refresh_token = cached_token if cached_token is String else ""
+				var cached_id := str(data.get("user_id",""))
+				if not refresh_token.is_empty() and valid_account_id(cached_id):
+					user_id = cached_id
 
 func failure(message: String) -> Dictionary:
 	return {"ok":false,"error":message}
@@ -49,9 +45,13 @@ func failure(message: String) -> Dictionary:
 func call_api(path: String, payload: Dictionary, use_session: bool = false) -> Dictionary:
 	if VisualPreview.active():
 		return failure("Локальный предпросмотр: сервер отключён")
+	if use_session and access.is_empty():
+		return failure("Войдите в аккаунт повторно.")
 	var request = HTTPRequest.new()
 	add_child(request)
 	request.timeout = 12.0
+	request.body_size_limit = 2 * 1024 * 1024
+	request.max_redirects = 0
 	var headers = PackedStringArray(["apikey: "+KEY,"Content-Type: application/json"])
 	if use_session and access != "":
 		headers.append("Authorization: Bearer "+access)
@@ -65,34 +65,45 @@ func call_api(path: String, payload: Dictionary, use_session: bool = false) -> D
 		return failure("Нет связи с сервером")
 	var data = JSON.parse_string(response[3].get_string_from_utf8())
 	if response[1] < 200 or response[1] >= 300:
+		if response[1] == 401 and use_session and headers.has("Authorization: Bearer "+access):
+			access = ""
 		var message = "Ошибка сервера "+str(response[1])
 		if data is Dictionary:
 			message = str(data.get("message",data.get("msg",data.get("error_description",data.get("error",message)))))
-		var voice_errors = {"account_required":"Для голосового чата войдите в аккаунт через Google.","city_membership_required":"Аккаунт не состоит в этом городе.","room_unavailable":"Голосовая комната недоступна.","restricted":"Доступ к чату ограничен.","voice_not_configured":"Голосовой сервер не настроен.","login_required":"Войдите в аккаунт повторно."}
-		return failure(str(voice_errors.get(message,message)))
+		return failure(message)
 	return {"ok":true,"data":data}
 
-func store_session(data: Variant) -> Dictionary:
+func store_session(data: Variant, expected_user_id: String = "") -> Dictionary:
 	if not data is Dictionary or str(data.get("access_token","")) == "" or str(data.get("refresh_token","")) == "":
 		return failure("Сервер не выдал сессию")
 	var user = data.get("user",{})
 	if not user is Dictionary or bool(user.get("is_anonymous",true)):
 		return failure("Требуется аккаунт Google")
-	var meta = user.get("app_metadata",{})
-	if not meta is Dictionary or not ("google" in meta.get("providers",[]) or str(meta.get("provider","")) == "google"):
+	var meta = user.get("app_metadata")
+	if not meta is Dictionary:
+		return failure("Требуется аккаунт Google")
+	var providers = meta.get("providers")
+	if meta.get("provider") != "google" and not (providers is Array and "google" in providers):
 		return failure("Требуется аккаунт Google")
 	var id = str(user.get("id",""))
-	if id.length() != 36 or not id.is_valid_filename():
+	if not valid_account_id(id):
 		return failure("Неверный профиль")
+	if not expected_user_id.is_empty() and id != expected_user_id:
+		return failure("Сессия принадлежит другому аккаунту. Войдите повторно.")
 	user_id = id
 	access = str(data["access_token"])
 	refresh_token = str(data["refresh_token"])
-	expires_at = int(Time.get_unix_time_from_system())+int(data.get("expires_in",3600))
-	var f = FileAccess.open(SESSION_GOOGLE,FileAccess.WRITE)
+	expires_at = Time.get_ticks_msec()+int(data.get("expires_in",3600))*1000
+	var pending_path := SESSION_GOOGLE + ".tmp"
+	var f = FileAccess.open(pending_path,FileAccess.WRITE)
 	if f == null:
 		return failure("Не удалось сохранить сессию")
 	f.store_string(JSON.stringify({"refresh_token":refresh_token,"user_id":user_id}))
 	f.flush()
+	var write_error := f.get_error()
+	f.close()
+	if write_error != OK or DirAccess.rename_absolute(pending_path, SESSION_GOOGLE) != OK:
+		return failure("Не удалось сохранить сессию")
 	return {"ok":true}
 
 func begin_google() -> Dictionary:
@@ -108,9 +119,15 @@ func begin_google() -> Dictionary:
 	if f == null:
 		return failure("Не удалось начать вход")
 	f.store_string(JSON.stringify({"verifier":verifier,"created":int(Time.get_unix_time_from_system())}))
+	f.flush()
+	var write_error := f.get_error()
 	f.close()
+	if write_error != OK:
+		DirAccess.remove_absolute(PENDING)
+		return failure("Не удалось сохранить данные входа")
 	var url = BASE+"/auth/v1/authorize?provider=google&redirect_to="+REDIRECT.uri_encode()+"&code_challenge="+challenge+"&code_challenge_method=s256"
 	if OS.shell_open(url) != OK:
+		DirAccess.remove_absolute(PENDING)
 		return failure("Не удалось открыть браузер")
 	return {"ok":true}
 
@@ -131,7 +148,10 @@ func finish_google() -> Dictionary:
 	var pending = JSON.parse_string(f.get_as_text())
 	f.close()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PENDING))
-	if not pending is Dictionary or int(Time.get_unix_time_from_system())-int(pending.get("created",0)) > 900:
+	if not pending is Dictionary or not (pending.get("created") is float or pending.get("created") is int):
+		return failure("Начните вход заново")
+	var age := int(Time.get_unix_time_from_system())-int(pending["created"])
+	if age < 0 or age > 900:
 		return failure("Время входа истекло")
 	var verifier = str(pending.get("verifier",""))
 	if verifier.length() != 96:
@@ -143,14 +163,16 @@ func finish_google() -> Dictionary:
 	auth_busy = false
 	return result
 
-func ensure_session() -> Dictionary:
+func ensure_session(prefer_google_callback: bool = false) -> Dictionary:
 	# Concurrent city, chat and tap requests share the same refresh operation.
 	var deadline = Time.get_ticks_msec()+13000
 	while auth_busy and Time.get_ticks_msec() < deadline:
 		await get_tree().process_frame
 	if auth_busy:
 		return failure("Подключение уже выполняется")
-	if access != "" and user_id != "" and expires_at > int(Time.get_unix_time_from_system())+60:
+	if prefer_google_callback and has_google_callback():
+		return await finish_google()
+	if access != "" and user_id != "" and expires_at > Time.get_ticks_msec()+60000:
 		return {"ok":true}
 	if user_id == "" and has_google_callback():
 		return await finish_google()
@@ -159,7 +181,7 @@ func ensure_session() -> Dictionary:
 	auth_busy = true
 	var result = await call_api("/auth/v1/token?grant_type=refresh_token",{"refresh_token":refresh_token})
 	if result.ok:
-		result = store_session(result.data)
+		result = store_session(result.data,user_id)
 	auth_busy = false
 	return result
 
@@ -169,9 +191,3 @@ func call_rpc(name: String, payload: Dictionary = {}, authenticated: bool = true
 		if not session.ok:
 			return session
 	return await call_api("/rest/v1/rpc/"+name,payload,authenticated)
-
-func voice_token(room_id: int) -> Dictionary:
-	var session = await ensure_session()
-	if not session.ok:
-		return session
-	return await call_api("/functions/v1/livekit-token",{"room_id":room_id},true)

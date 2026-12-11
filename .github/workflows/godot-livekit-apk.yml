@@ -7,7 +7,7 @@ on:
     paths:
       - .github/android-release.request
 concurrency:
-  group: godot-livekit-${{ github.ref }}
+  group: godot-android-release-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   android:
@@ -50,7 +50,7 @@ jobs:
           set -o pipefail
           "$SDKMANAGER" --sdk_root="$SDK" --install "platforms;android-35" "build-tools;35.0.1" "platform-tools"
           test -f "$SDK/platforms/android-35/android.jar"
-      - name: Build LiveKit Android library
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
@@ -67,7 +67,7 @@ jobs:
             fi
             sleep "$((attempt * 60))"
           done
-      - name: Copy voice plugin into Godot
+      - name: Copy Android bridge into Godot
         run: |
           mkdir -p godot/addons/city_voice/bin
           cp android-voice/build/outputs/aar/*.aar godot/addons/city_voice/bin/cityvoice-release.aar

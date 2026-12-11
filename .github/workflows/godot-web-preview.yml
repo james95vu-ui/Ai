@@ -29,7 +29,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: godot/.godot/imported
-          key: godot-web-import-${{ env.GODOT_VERSION }}-${{ hashFiles('godot/**/*.png', 'godot/**/*.svg', 'godot/**/*.webp', 'godot/**/*.jpg', 'godot/tools/*.py', 'godot/tools/*_packs/**') }}
+          key: godot-web-import-${{ env.GODOT_VERSION }}-${{ hashFiles('godot/**/*.png', 'godot/**/*.svg', 'godot/**/*.webp', 'godot/**/*.jpg', 'godot/**/*.import', 'godot/project.godot', 'godot/tools/*.py', 'godot/tools/*_packs/**') }}
           restore-keys: godot-web-import-${{ env.GODOT_VERSION }}-
       - name: Install Godot and the single-threaded Web template
         shell: bash
