@@ -72,7 +72,11 @@ func call_api(path: String, payload: Dictionary, use_session: bool = false) -> D
 		var message = "Ошибка сервера "+str(response[1])
 		if data is Dictionary:
 			message = str(data.get("message",data.get("msg",data.get("error_description",data.get("error",message)))))
-		return failure(message)
+		var failure_result: Dictionary = failure(message)
+		failure_result["http_status"] = int(response[1])
+		if data is Dictionary:
+			failure_result["error_code"] = str(data.get("code",""))
+		return failure_result
 	return {"ok":true,"data":data}
 
 func store_session(data: Variant, expected_user_id: String = "") -> Dictionary:

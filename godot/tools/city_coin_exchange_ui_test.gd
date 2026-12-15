@@ -15,10 +15,13 @@ class TestServer extends Node:
 	var user_id := "00000000-0000-4000-8000-000000000057"
 	var requests: Array[Dictionary] = []
 	var failed := false
+	var deployed := false
 
 	func call_rpc(method: String, payload: Dictionary = {}) -> Dictionary:
 		match method:
 			Exchange.STATUS_RPC:
+				if not deployed:
+					return {"ok":false,"error_code":"PGRST202"}
 				return {"ok":true,"data":{"enabled":true,"rate":1000,"daily_limit":1000,"remaining":1000,"personal_balance":"3000","city_balance":"0"}}
 			Exchange.EXCHANGE_RPC:
 				requests.append(payload.duplicate(true))
@@ -55,6 +58,10 @@ func _test() -> void:
 	var exchange := LocalExchange.new()
 	page.detail_surface.add_child(exchange)
 	exchange.setup(page)
+	if not require(exchange.feedback.begins_with("Обмен ещё не включён") and server.requests.is_empty(), "Missing server endpoint is explained without charging"):
+		return
+	server.deployed = true
+	await exchange.refresh()
 	var amount := exchange.find_child("CityExchangeAmount",true,false) as SpinBox
 	if not require(amount != null and int(amount.max_value) == 3, "Amount bounded by confirmed personal balance"):
 		return

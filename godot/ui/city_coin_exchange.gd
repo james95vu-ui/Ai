@@ -126,11 +126,11 @@ func preview(units: int, rate: int) -> void:
 		display.remove_child(confirm)
 		confirm.queue_free())
 
-func refresh() -> void:
+func refresh(keep_result := false) -> void:
 	if busy or actor.is_empty() or preview_mode():
 		return
 	busy = true
-	if feedback.is_empty():
+	if not keep_result or feedback.is_empty():
 		feedback = "Проверяем серверный кошелёк…"
 	draw()
 	var response: Dictionary = await game.online_client.call_rpc(STATUS_RPC)
@@ -142,13 +142,15 @@ func refresh() -> void:
 		if feedback == "Проверяем серверный кошелёк…":
 			feedback = ""
 	elif pending.is_empty() and feedback == "Проверяем серверный кошелёк…":
-		match str(quote.get("error","")):
-			"exchange_not_enabled", "personal_wallet_required":
-				feedback = "Обмен откроется после подключения серверного личного кошелька."
+		match str(quote.get("error", response.get("error_code",""))):
+			"PGRST202", "42883", "exchange_not_enabled":
+				feedback = "Обмен ещё не включён на сервере. Личные монеты не списываются."
+			"personal_wallet_required":
+				feedback = "Для обмена нужен подключённый серверный личный кошелёк."
 			"city_membership_required":
 				feedback = "Сначала вступите в город."
 			_:
-				feedback = "Сервер не подтвердил доступность обмена."
+				feedback = "Не удалось проверить обмен. Проверьте подключение и повторите."
 	draw()
 
 func submit(request: Dictionary) -> void:
@@ -186,4 +188,4 @@ func submit(request: Dictionary) -> void:
 			_:
 				feedback = "Сервер отклонил обмен. Списания не было."
 	quote = {}
-	refresh()
+	refresh(true)
