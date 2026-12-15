@@ -1,4 +1,4 @@
-name: Vozrozhdenie ChR 0.9.0 APK
+name: Vozrozhdenie ChR 0.9.1 APK
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -89,11 +89,11 @@ jobs:
           /tmp/voz-assets-env/bin/python godot/tools/generate_display_font.py godot/ui/fonts/vozrozhdenie_display.ttf
           /tmp/voz-assets-env/bin/python godot/tools/prepare_portraits.py
           /tmp/voz-assets-env/bin/python godot/tools/verify_city_graphics.py
-      - name: Download the previous 0.8.0 APK for certificate comparison
+      - name: Download the previous 0.9.0 APK for certificate comparison
         uses: actions/download-artifact@v4
         with:
-          name: vozrozhdenie-godot-android
-          run-id: 48728221956
+          name: vozrozhdenie-chr-0.9.0-apk
+          run-id: 49585041331
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/previous-apk
       - name: Import and export
@@ -111,6 +111,9 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" /tmp/godot-check.log; then exit 1; fi
           godot --headless --path godot --quit-after 10 2>&1 | tee /tmp/godot-smoke.log
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" /tmp/godot-smoke.log; then exit 1; fi
+          godot --headless --path godot --script res://tools/cloud_conflict_touch_test.gd -- --visual-preview 2>&1 | tee /tmp/godot-touch.log
+          if grep -E "^ERROR:|SCRIPT ERROR|Parse Error" /tmp/godot-touch.log; then exit 1; fi
+          grep -Fq "PASS cloud save choices" /tmp/godot-touch.log
           export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$HOME/.android/debug.keystore"
           export GODOT_ANDROID_KEYSTORE_RELEASE_USER=androiddebugkey
           export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=android
@@ -130,12 +133,12 @@ jobs:
           test "$actual_cert" = "$old_cert"
           badging="$("$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging godot/build/vozrozhdenie-android.apk)"
           printf '%s\n' "$badging" | sed -n '/^package: /p; /^application-label:/p'
-          grep -Fq "package: name='com.vozrozhdenie.chr.prototype' versionCode='9' versionName='0.9.0'" <<< "$badging"
+          grep -Fq "package: name='com.vozrozhdenie.chr.prototype' versionCode='10' versionName='0.9.1'" <<< "$badging"
           printf 'APK signing certificate SHA-256: %s\n' "$actual_cert"
           sha256sum godot/build/vozrozhdenie-android.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: vozrozhdenie-chr-0.9.0-apk
+          name: vozrozhdenie-chr-0.9.1-apk
           path: godot/build/vozrozhdenie-android.apk
           retention-days: 90
           if-no-files-found: error

@@ -6,6 +6,9 @@ const ART := preload("res://assets/redesign/cloud-save-panel.jpg")
 const BASE_SIZE := Vector2(560, 740)
 var panel: Control
 var resolved := false
+var options: Dictionary = {}
+var tracked_touch := -1
+var tracked_choice := ""
 
 func setup(local_save: Dictionary, remote_save: Dictionary):
 	layer = 100
@@ -52,6 +55,7 @@ void fragment() {
 	add_text("Копия устройства сохранена отдельно.\nВыбранная версия заменит другую.", Rect2(55, 424, 450, 49), 16, Color("#b9c9d4"))
 	add_action("Загрузить из облака", "cloud", 520, true)
 	add_action("Оставить это устройство", "local", 592, false)
+	add_action("Решить позже", "later", 659, false)
 	get_viewport().size_changed.connect(update_layout)
 	update_layout()
 
@@ -118,9 +122,40 @@ func add_action(caption: String, value: String, y: int, primary: bool):
 		action.add_theme_stylebox_override(state, button_style)
 	action.pressed.connect(choose.bind(value))
 	panel.add_child(action)
+	options[value] = action
+
+func choice_at(point: Vector2) -> String:
+	for value: String in options:
+		var action := options[value] as Button
+		if not is_instance_valid(action) or action.disabled or not action.is_visible_in_tree():
+			continue
+		var point_in_button := action.get_global_transform_with_canvas().affine_inverse() * point
+		if Rect2(Vector2.ZERO, action.size).has_point(point_in_button):
+			return value
+	return ""
+
+func _input(event: InputEvent) -> void:
+	if not event is InputEventScreenTouch:
+		return
+	# Work with native touches even if Android doesn't synthesize a mouse click.
+	get_viewport().set_input_as_handled()
+	if resolved:
+		return
+	if event.pressed:
+		if tracked_touch == -1:
+			tracked_touch = event.index
+			tracked_choice = choice_at(event.position)
+		return
+	if event.index != tracked_touch:
+		return
+	var choice := tracked_choice
+	tracked_touch = -1
+	tracked_choice = ""
+	if not event.canceled and not choice.is_empty() and choice_at(event.position) == choice:
+		choose(choice)
 
 func choose(value: String):
-	if resolved or value not in ["cloud", "local"]:
+	if resolved or value not in ["cloud", "local", "later"]:
 		return
 	resolved = true
 	selected.emit(value)

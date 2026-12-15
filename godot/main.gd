@@ -8906,6 +8906,9 @@ func handle_scroll_mouse(event: InputEvent) -> bool:
 	return false
 
 func _input(event):
+	# The save picker owns all touches until its choice is resolved.
+	if is_instance_valid(cloud_conflict_dialog):
+		return
 	# The modal chat shade must receive every touch itself; otherwise the
 	# gameplay-level tap handler can reward touches that land under the chat.
 	if is_instance_valid(home_chat_overlay):
@@ -8958,6 +8961,7 @@ func _unhandled_key_input(event):
 
 func handle_back_action() -> bool:
 	if is_instance_valid(cloud_conflict_dialog):
+		cloud_conflict_dialog.call("choose","later")
 		return true
 	if is_instance_valid(home_chat_overlay):
 		var expanded_chat := home_chat_overlay.get_node_or_null("ExpandedHomeChat")
@@ -9269,6 +9273,10 @@ func ask_cloud_conflict(local_save: Dictionary, remote_save: Dictionary, remote_
 		return "later"
 	var dialog := preload("res://ui/cloud_conflict_dialog.gd").new()
 	cloud_conflict_dialog = dialog
+	if not active_tap_touches.is_empty():
+		active_tap_touches.clear()
+		if is_instance_valid(tap_btn):
+			button_release_feedback(tap_btn)
 	add_child(dialog)
 	var choice := {"value":""}
 	dialog.selected.connect(func(value: String): choice.value = value)
