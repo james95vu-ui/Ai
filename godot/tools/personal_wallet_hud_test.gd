@@ -178,5 +178,8 @@ func _test() -> void:
 		return
 	if not check(client.calls.filter(func(call): return call.method == "game_personal_tap_boost_v1").is_empty(), "Unmigrated local boost must not call the server boost RPC"):
 		return
+	game.queue_free()
+	await process_frame
+	await process_frame
 	print("PASS personal wallet HUD: server tap and no fallback, nonce retry, account isolation, legacy mode and unchanged local boost")
 	quit()
