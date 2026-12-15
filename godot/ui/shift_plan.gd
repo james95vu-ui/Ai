@@ -241,6 +241,8 @@ func draw_page() -> void:
 	var amount := label_in(balance_row, value, 21, WHITE)
 	amount.name = "CityBalanceValue"
 	amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var exchange := button_in(title_block, "Обмен монет", page.navigate.bind("exchange"))
+	exchange.name = "OpenCityExchange"
 	var surface := panel(self, PAGE, Color.TRANSPARENT, 0, 15)
 	if not feedback.is_empty():
 		label_in(surface, feedback, 21)

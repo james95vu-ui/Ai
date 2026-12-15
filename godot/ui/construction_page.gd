@@ -4,6 +4,7 @@ const Rules = preload("res://construction_rules.gd")
 const Economy = preload("res://economy.gd")
 const ShiftPlan := preload("res://ui/shift_plan.gd")
 const CitySkin := preload("res://ui/city_screen_skin.gd")
+const CityCoinExchange := preload("res://ui/city_coin_exchange.gd")
 const GOLD := CitySkin.INK
 const LIGHT := CitySkin.MUTED
 const TEAL := Color("#216352")
@@ -61,7 +62,7 @@ func render() -> void:
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	route.add_child(heading)
 	caption(heading, "Возрождение ЧР · Города", 18, CitySkin.LIGHT_INK)
-	var titles := {"homes":"Мои дома","new":"Новый дом","passport":"Паспорт дома","specialists":"Бригада","orders":"Городские заказы"}
+	var titles := {"homes":"Мои дома","new":"Новый дом","passport":"Паспорт дома","specialists":"Бригада","orders":"Городские заказы","exchange":"Обмен монет"}
 	caption(heading,str(titles.get(screen,"Частное строительство")),32,CitySkin.WHITE)
 	CitySkin.picture(route,CitySkin.CITY_ART,123,76)
 	action(header,"‹ План смены",navigate.bind("shift"),false,true)
@@ -80,7 +81,11 @@ func render() -> void:
 	detail_surface = CitySkin.panel(self,CitySkin.PAGE,Color.TRANSPARENT,0,14)
 	detail_surface.name = "CityDetailSurface"
 	detail_surface.theme = fields
-	if screen == "orders":
+	if screen == "exchange":
+		var exchange := CityCoinExchange.new()
+		detail_surface.add_child(exchange)
+		exchange.setup(self)
+	elif screen == "orders":
 		show_orders()
 	elif screen == "specialists":
 		show_specialists()
@@ -332,6 +337,7 @@ func draw_orders_snapshot(snapshot: Dictionary, can_submit: bool) -> void:
 	var notice := caption(cell, "", 17, TEAL)
 	status = notice
 	action(cell, "Обновить", reload_orders.bind(true))
+	action(cell, "Обмен монет", navigate.bind("exchange"))
 	if snapshot.is_empty():
 		notice.text = "Войдите через Google, чтобы увидеть заказы." if game.city_snapshot_scope().is_empty() else "Список заказов пока не получен."
 		return

@@ -100,6 +100,41 @@ async function run(db) {
   assert.equal((await val('select public.game_personal_wallet_bigint_v1()')).balance,480);
   await actor(fresh);
 
+  const exchange = (units, rate, key) =>
+    val('select public.game_city_coin_exchange_v1($1,$2,$3)',[units,rate,nonce(key)]);
+  assert.equal((await val('select public.game_city_coin_exchange_status_v1()')).enabled,false);
+  assert.equal((await exchange(2,1000,6)).error,'exchange_not_enabled');
+  await exec('reset role; set role anon');
+  await assert.rejects(db.query('select public.game_city_coin_exchange_status_v1()'),e=>e.code==='42501');
+  await exec('reset role; update game_economy.city_coin_exchange_rules_v1 set enabled=true');
+  await actor(legacy);
+  assert.equal((await exchange(2,1000,6)).error,'personal_wallet_required');
+  await actor(peer);
+  assert.equal((await exchange(2,1000,6)).error,'city_membership_required');
+  await actor(fresh);
+  const quote = await val('select public.game_city_coin_exchange_status_v1()');
+  assert.deepEqual([quote.rate,quote.remaining,quote.personal_balance,quote.city_balance],[1000,1000,'527','0']);
+  assert.equal((await exchange(2,999,6)).error,'rate_changed');
+  assert.equal((await exchange(1001,1000,6)).error,'daily_limit');
+  assert.equal((await exchange(1,1000,6)).error,'insufficient_personal_balance');
+  assert.equal((await exchange(0,1000,6)).error,'invalid_amount');
+  await exec('reset role');
+  await val("select game_economy.apply_personal_wallet_bigint_v1($1,$2,'credit',1000000,'gameplay')",[fresh,nonce(90)]);
+  await db.query('insert into tycoon.private_build_accounts(player,city_balance) values($1,9223372036854775807)',[fresh]);
+  await actor(fresh);
+  await assert.rejects(exchange(1,1000,7),e=>e.code==='22003');
+  assert.equal((await val('select public.game_city_coin_exchange_status_v1()')).personal_balance,'1000527','credit failure rolls back debit');
+  await exec("reset role; update tycoon.private_build_accounts set city_balance=0 where player='"+fresh+"'");
+  await actor(fresh);
+  const completed = await exchange(1000,1000,6);
+  assert.deepEqual([completed.ok,completed.personal_spent,completed.personal_balance,completed.city_balance],[true,'1000000','527','1000']);
+  assert.equal((await exchange(1000,1000,6)).replayed,true);
+  assert.equal((await exchange(1,1000,6)).error,'request_conflict');
+  assert.equal((await val('select public.private_build_view_v1()')).city_balance,1000);
+  assert.equal((await val('select public.game_city_coin_exchange_status_v1()')).remaining,0);
+  assert.equal((await exchange(1,1000,8)).error,'daily_limit');
+  await assert.rejects(db.query('select * from game_economy.city_coin_exchange_receipts_v1'),e=>e.code==='42501');
+
   await exec('reset role; update game_economy.personal_wallet_bigint_rollout set enabled=false');
   await actor(fresh);
   assert.equal((await val('select public.game_personal_wallet_bigint_v1()')).enabled,false);
@@ -107,10 +142,11 @@ async function run(db) {
   await exec('reset role');
   assert.equal(Number(await val('select balance from game_economy.personal_wallet_bigint where player=$1',[fresh])),527);
   assert.equal(await val('select coins from tycoon.wallets where player=$1',[fresh]),0);
-  console.log('PASS all ' + names.length + ' migrations: default off, legacy tap, fresh zero snapshot, nonce, rank reward, market, and old-write fence after disabling rollout');
+  console.log('PASS all ' + names.length + ' migrations: default off, legacy tap, fresh zero snapshot, nonce, rank reward, market, atomic city exchange, and old-write fence after disabling rollout');
 }
 async function main() {
   const db = new PGlite();
   try { await run(db); } finally { await db.close(); }
 }
-main().catch(e=>{ console.error(e.message); if(e.cause) console.error({code:e.cause.code, detail:e.cause.detail, where:e.cause.where}); process.exitCode=1; });
+module.exports = {run, fresh};
+if (require.main === module) main().catch(e=>{ console.error(e.message); if(e.cause) console.error({code:e.cause.code, detail:e.cause.detail, where:e.cause.where}); process.exitCode=1; });
