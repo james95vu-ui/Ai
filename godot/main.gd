@@ -346,7 +346,8 @@ var confirmed_tap_nonce_account := ""
 var confirmed_tap_busy := false
 var login_busy = false
 var city_choice_busy = false
-var city_choice_grid: GridContainer
+const ONBOARDING_CITY_CHOICE = preload("res://ui/onboarding_city_choice.gd")
+var wizard_city_page: Control
 var city_name_input: LineEdit
 var server_city_name = ""
 var server_city_level = 0
@@ -362,14 +363,12 @@ var wizard_name = ""
 var wizard_city = ""
 var wizard_avatar = ""
 var wizard_choices: Array = []
-var wizard_city_index = 0
 var wizard_status: Label
 var wizard_next: Button
 var wizard_previous: Button
 var wizard_loading = false
 var wizard_card: VBoxContainer
 var wizard_active = false
-var wizard_city_touch = Vector2.ZERO
 var name_change_busy = false
 var avatar_id = ""
 var avatar_candidate = ""
@@ -391,15 +390,17 @@ var page_back_action = Callable()
 var back_swipe_start := Vector2.ZERO
 var back_swipe_index := -1
 var back_swipe_direction := 0.0
-var silent_connect_busy = false
 const PALETTES = [Color("#123e31"),Color("#243e63"),Color("#53302e")]
 const ACCENTS = [Color("#eac477"),Color("#a8d7ff"),Color("#f4bd9b")]
+
+func make_online_client() -> Node:
+	return OnlineClient.new()
 
 func _ready():
 	get_tree().set_quit_on_go_back(false)
 	if ResourceLoader.exists("res://ui/fonts/vozrozhdenie_display.ttf"):
 		display_font = load("res://ui/fonts/vozrozhdenie_display.ttf") as Font
-	online_client = OnlineClient.new()
+	online_client = make_online_client()
 	add_child(online_client)
 	construction_presence.client = online_client
 	add_child(construction_presence)
@@ -608,13 +609,9 @@ func _ready():
 	update_effects_volume()
 	audio = AudioStreamPlayer.new()
 	add_child(audio)
-	if VisualPreview.web():
-		music_on = false
-		sound_on = false
-	else:
-		load_audio_settings()
-		setup_music()
-		sync_music()
+	load_audio_settings()
+	setup_music()
+	sync_music()
 	load_gameplay_settings()
 	if VisualPreview.active():
 		city = "Урус-Мартан"
@@ -628,54 +625,17 @@ func _ready():
 		announced_rank = earned_rank
 		game_unlocked = true
 		show_screen(3)
-		if VisualPreview.web():
-			add_child(VisualPreview.new())
 		return
-	var resumed_local_game = false
-	var cached_account_id = str(online_client.user_id)
-	if set_account_save_paths(cached_account_id):
-		load_server_manager_income_activation(cached_account_id)
-		load_game()
-		var startup_offline_seconds := clampi(int(Time.get_unix_time_from_system())-last_saved,0,OFFLINE_CAP_SECONDS) if last_saved > 0 else 0
-		var startup_offline_reward := construction_offline_income(startup_offline_seconds) + offline_development_reward(startup_offline_seconds)
-		pending_local_offline_reward = startup_offline_reward
-		if not cached_account_id.is_empty():
-			await bootstrap_clean_owner_wallet(cached_account_id)
-			await refresh_personal_wallet_status(cached_account_id)
-		if not city.is_empty() and Characters.valid(avatar_id):
-			if personal_wallet_status == "local" and pending_local_offline_reward > 0:
-				credit_coins(pending_local_offline_reward)
-				pending_local_offline_reward = 0
-
-			var startup_energy_seconds = clampi(int(Time.get_unix_time_from_system())-last_saved,0,OFFLINE_ENERGY_CAP_SECONDS) if last_saved > 0 else 0
-			energy = minf(capacity,energy+startup_energy_seconds*energy_regen_per_second())
-			game_unlocked = true
-			profile_avatar.texture = null
-			show_screen(3)
-			if startup_offline_reward > 0 and personal_wallet_status == "local":
-				notify("Офлайн-доход: +"+format_number(startup_offline_reward))
-			if personal_wallet_status != "offline_unknown":
-				save_game()
-			resumed_local_game = true
-	var has_saved_session = not online_client.refresh_token.is_empty() or online_client.has_google_callback()
-	if not resumed_local_game:
-		if has_saved_session:
-			connection_check_screen()
-		else:
-			login_screen()
+	# A local profile is not proof of an active Google session.
+	login_screen()
 	login_timer = Timer.new()
 	login_timer.wait_time = 1.0
 	login_timer.timeout.connect(check_login_callback)
 	add_child(login_timer)
 	login_timer.start()
-	if resumed_local_game:
-		call_deferred("refresh_cached_session")
-	elif has_saved_session:
+	if not online_client.refresh_token.is_empty() or online_client.has_google_callback():
 		await restore_login()
-		if not game_unlocked:
-			var auth_message = login_status.text if is_instance_valid(login_status) else "Не удалось восстановить аккаунт"
-			login_screen()
-			login_status.text = auth_message
+
 
 func set_account_save_paths(account_id: String) -> bool:
 	if not OnlineClient.valid_account_id(account_id):
@@ -713,26 +673,6 @@ func bootstrap_clean_owner_wallet(account_id: String) -> void:
 		return
 	await online_client.call_rpc("game_bootstrap_clean_owner_wallet_v1")
 
-func refresh_cached_session():
-	if silent_connect_busy or not game_unlocked or str(online_client.user_id).is_empty():
-		return
-	silent_connect_busy = true
-	var result = await online_client.ensure_session()
-	if result.ok:
-		await refresh_personal_wallet_status(str(online_client.user_id))
-		var had_local_save := not read_save(SAVE_FILE).is_empty()
-		await initialize_cloud_save(had_local_save)
-		await restore_server_name()
-		await refresh_server_city()
-		var avatar_result = await online_client.call_rpc("game_my_avatar")
-		if avatar_result.ok:
-			var saved_avatar = str(avatar_result.get("data",""))
-			if Characters.valid(saved_avatar):
-				avatar_id = saved_avatar
-				profile_avatar.texture = null
-				save_game()
-	silent_connect_busy = false
-
 func start_background():
 	city_art.self_modulate = Color.WHITE
 	city_art.texture = START_ART
@@ -752,21 +692,6 @@ func start_spacer(height: float, expand: bool = false):
 	if expand:
 		spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(spacer)
-
-func connection_check_screen():
-	game_unlocked = false
-	clear()
-	set_header_visible(false)
-	set_navigation_visible(false)
-	start_background()
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation",12)
-	start_spacer(0,true)
-	body.add_child(texture_view(REDESIGN_ASSETS+"icons/city-silhouette.svg",Vector2(0,132)))
-	body.add_child(display_label("ВОЗРОЖДЕНИЕ",38,Color("#ffe1a0")))
-	login_status = label("Восстанавливаем аккаунт…",20,Color("#e4ebdf"))
-	body.add_child(login_status)
-	start_spacer(0,true)
 
 func login_screen():
 	game_unlocked = false
@@ -816,7 +741,7 @@ func login_screen():
 	start_spacer(18)
 
 func open_online_google_login() -> void:
-	if VisualPreview.active() or login_busy or silent_connect_busy:
+	if VisualPreview.active() or login_busy:
 		notify("Дождитесь проверки подключения.")
 		return
 	if is_instance_valid(cloud_conflict_dialog):
@@ -1197,6 +1122,8 @@ func card(t: String, detail: String) -> VBoxContainer:
 	return v
 
 func clear():
+	if is_instance_valid(wizard_city_page):
+		shade_layer.material = null
 	close_settings()
 	close_rename_dialog()
 	close_shop_item_preview()
@@ -1293,17 +1220,20 @@ func onboard():
 	wizard_avatar = avatar_id if Characters.valid(avatar_id) else ""
 	wizard_city = ""
 	wizard_choices = []
-	wizard_city_index = 0
 	render_wizard()
 
 func render_wizard():
 	clear()
+	wizard_city_page = null
 	start_background()
 	city_art.texture = redesigned_background(wizard_city if not wizard_city.is_empty() else city)
 	shade_layer.color = Color(0.01,0.07,0.05,0.78)
 	set_header_visible(false)
 	set_navigation_visible(false)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	if wizard_step == 2:
+		open_wizard_city_pages()
+		return
 	body.add_theme_constant_override("separation",12)
 	var logo_path = "res://ui/launcher_approved.png" if ResourceLoader.exists("res://ui/launcher_approved.png") else REDESIGN_ASSETS+"icons/city-silhouette.svg"
 	var logo = texture_view(logo_path,Vector2(0,112))
@@ -1339,12 +1269,6 @@ func render_wizard():
 		1:
 			wizard_card.add_child(label("Выбери образ героя. Возраст относится только к персонажу.",18))
 			build_avatar_selector(wizard_card)
-		2:
-			wizard_card.add_child(label("Смена города откроется после достижения им 5-го уровня.",18))
-			city_choice_grid = GridContainer.new()
-			city_choice_grid.columns = 1
-			wizard_card.add_child(city_choice_grid)
-			render_wizard_city()
 		3:
 			wizard_card.add_child(Characters.view(wizard_avatar,wizard_name,190))
 			wizard_card.add_child(label(wizard_name,30,GOLD))
@@ -1365,8 +1289,6 @@ func render_wizard():
 	ChatArt.decorate(wizard_next,"gold")
 	buttons.add_child(wizard_next)
 	show_overlay_close_button(handle_back_action)
-	if wizard_step == 2 and wizard_choices.is_empty():
-		load_wizard_cities()
 	if effects_enabled:
 		if is_instance_valid(screen_fade):
 			screen_fade.kill()
@@ -1443,86 +1365,62 @@ func wizard_continue():
 	wizard_step += 1
 	render_wizard()
 
+func open_wizard_city_pages() -> void:
+	wizard_next = null
+	wizard_previous = null
+	root.offset_top = 22
+	city_art.texture = null
+	shade_layer.color = Color.WHITE
+	var city_surface := ShaderMaterial.new()
+	city_surface.shader = preload("res://ui/onboarding_city_icons/city-gradient.gdshader")
+	shade_layer.material = city_surface
+	var page := ONBOARDING_CITY_CHOICE.new()
+	wizard_city_page = page
+	body.add_child(page)
+	page.selected.connect(func(value: String): wizard_city = value)
+	page.confirmed.connect(wizard_continue)
+	page.back_requested.connect(wizard_jump.bind(1))
+	page.retry_requested.connect(load_wizard_cities)
+	page.show_comparison()
+	if wizard_choices.is_empty():
+		load_wizard_cities()
+	else:
+		page.set_cities(wizard_choices, wizard_city)
+	load_wizard_city_statistics(page)
+
+func load_wizard_city_statistics(page: Control) -> void:
+	var result: Dictionary = await online_client.call_rpc("city_leaderboard",{},false)
+	if is_instance_valid(page) and page.is_inside_tree() and page == wizard_city_page:
+		page.set_statistics(result.get("data"), result.get("ok",false))
+
 func load_wizard_cities():
-	if wizard_loading or wizard_step != 2:
+	if wizard_loading or wizard_step != 2 or not is_instance_valid(wizard_city_page):
 		return
-	wizard_lock(true,"Проверяем города…")
-	var result = await online_client.call_rpc("city_my_progress")
+	var page := wizard_city_page
+	wizard_lock(true)
+	var result: Dictionary = await online_client.call_rpc("city_my_progress")
 	wizard_lock(false)
-	if not result.ok:
-		wizard_status.text = str(result.get("error","Нет связи. Нажми «Продолжить», чтобы повторить."))
+	if not is_instance_valid(page) or not page.is_inside_tree() or page != wizard_city_page:
 		return
-	server_city_name = ""
-	if result.data is Array and not result.data.is_empty():
-		server_city_name = str(result.data[0].get("city_name",""))
+	if not result.get("ok", false) or not result.get("data") is Array:
+		page.show_membership_error("Не удалось проверить доступные города.")
+		return
+	var membership: Array = result.data
+	server_city_name = "" if membership.is_empty() else str(membership[0].get("city_name",""))
+	if not server_city_name.is_empty() and server_city_name not in CITIES:
+		page.show_membership_error("Сервер вернул неизвестный город.")
+		return
 	wizard_choices = CITIES.duplicate() if server_city_name.is_empty() else [server_city_name]
-	wizard_city_index = maxi(0,wizard_choices.find(wizard_city))
-	wizard_city = str(wizard_choices[wizard_city_index])
-	render_wizard_city()
+	if not server_city_name.is_empty():
+		wizard_city = server_city_name
+	elif wizard_city not in wizard_choices:
+		wizard_city = ""
+	page.set_cities(wizard_choices,wizard_city)
+	page.show_membership_ready()
 
 func city_emblem(n: String, diameter: int) -> TextureRect:
 	# Original game emblems, not official municipal coats of arms.
 	return Emblems.view(city_server_id(n),diameter,maxi(0,CITIES.find(n)))
-
-func render_wizard_city():
-	if not is_instance_valid(city_choice_grid):
-		return
-	clear_avatar_row(city_choice_grid)
-	if wizard_choices.is_empty():
-		city_choice_grid.add_child(label("Загрузка городов…",20))
-		return
-	var row = HBoxContainer.new()
-	row.add_theme_constant_override("separation",8)
-	city_choice_grid.add_child(row)
-	var prev = button("‹",wizard_city_move.bind(-1),100,30)
-	prev.custom_minimum_size.x = 48
-	prev.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	prev.disabled = wizard_city_index == 0
-	ChatArt.decorate(prev)
-	row.add_child(prev)
-	var tile = PanelContainer.new()
-	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tile.theme = preload("res://ui/visual_refresh/theme.tres")
-	tile.add_theme_stylebox_override("panel",profile_card_style(true))
-	tile.mouse_filter = Control.MOUSE_FILTER_STOP
-	tile.gui_input.connect(wizard_city_gesture)
-	row.add_child(tile)
-	var v = VBoxContainer.new()
-	tile.add_child(v)
-	v.add_child(city_emblem(wizard_city,120))
-	v.add_child(label(wizard_city,27,GOLD))
-	v.add_child(label("Твой город" if not server_city_name.is_empty() else "Выбран для начала игры",18))
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for child in v.get_children():
-		if child is Control:
-			child.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var next = button("›",wizard_city_move.bind(1),100,30)
-	next.custom_minimum_size.x = 48
-	next.size_flags_horizontal = Control.SIZE_SHRINK_END
-	next.disabled = wizard_city_index >= wizard_choices.size()-1
-	ChatArt.decorate(next)
-	row.add_child(next)
-	city_choice_grid.add_child(label("%d / %d" % [wizard_city_index+1,wizard_choices.size()],18,GOLD))
-	if wizard_choices.size() == 1:
-		city_choice_grid.add_child(label("Город уже закреплён за аккаунтом.",18))
-
-func wizard_city_gesture(event: InputEvent):
-	if wizard_loading:
-		return
-	if event is InputEventScreenTouch:
-		if event.pressed:
-			wizard_city_touch = event.position
-		else:
-			var movement = event.position-wizard_city_touch
-			if absf(movement.x) >= 55.0 and absf(movement.x) > absf(movement.y)*1.5:
-				wizard_city_move.call_deferred(1 if movement.x < 0 else -1)
-
-func wizard_city_move(direction: int):
-	if wizard_loading or wizard_choices.is_empty():
-		return
-	wizard_city_index = clampi(wizard_city_index+direction,0,wizard_choices.size()-1)
-	wizard_city = str(wizard_choices[wizard_city_index])
-	render_wizard_city()
 
 func build_avatar_selector(parent: Control):
 	avatar_candidate = wizard_avatar if wizard_active and Characters.valid(wizard_avatar) else (avatar_id if Characters.valid(avatar_id) else "")
@@ -9169,6 +9067,10 @@ func handle_back_action() -> bool:
 		return true
 
 	if wizard_active:
+		if wizard_step == 2 and is_instance_valid(wizard_city_page):
+			if not wizard_loading:
+				wizard_city_page.go_back()
+			return true
 		if wizard_step > 0:
 			wizard_jump(wizard_step - 1)
 			return true

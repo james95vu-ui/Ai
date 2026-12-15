@@ -5,15 +5,11 @@ var snapshot_callback: JavaScriptObject
 var city_level_callback: JavaScriptObject
 
 static func web() -> bool:
-	return OS.has_feature("web") and OS.has_feature("visual_preview")
+	return false
 
 static func active() -> bool:
-	return web() or (
-		OS.is_debug_build() and (
-			"--visual-preview" in OS.get_cmdline_user_args()
-			or not OS.get_environment("VISUAL_MODE").is_empty()
-		)
-	)
+	# Test fixture only. Never enter demo gameplay in a playable client.
+	return OS.is_debug_build() and DisplayServer.get_name() == "headless" and "--visual-preview" in OS.get_cmdline_user_args()
 
 func _ready() -> void:
 	snapshot_callback = JavaScriptBridge.create_callback(snapshot)
