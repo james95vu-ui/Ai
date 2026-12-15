@@ -42,9 +42,12 @@ revoke all on function game_economy.increment_authoritative_tap_score_v1(uuid) f
 create or replace function public.tycoon_record_tap()
 returns table(taps bigint,earned bigint)
 language plpgsql security definer set search_path='' as $$
-declare actor uuid:=tycoon.actor();new_taps bigint;new_earned bigint;
+declare actor uuid:=(select auth.uid());new_taps bigint;new_earned bigint;
 begin
  perform public.game_assert_gameplay_allowed();
+ if not exists(select 1 from auth.users u where u.id=actor and (u.is_anonymous is true or u.email_confirmed_at is not null)) then
+   raise exception 'Требуется действующий аккаунт';
+ end if;
  perform pg_advisory_xact_lock(hashtextextended(actor::text,239857));
  if exists(select 1 from game_economy.personal_wallet_bigint where player=actor) then
   raise exception 'Bigint wallet account must use city_record_confirmed_tap_v2' using errcode='55000';

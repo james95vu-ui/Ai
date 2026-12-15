@@ -67,6 +67,12 @@ async function run(db) {
   assert.equal(await val('select coins from tycoon.wallets where player=$1',[legacy]),120);
   assert.equal(await val('select coins from tycoon.wallets where player=$1',[fresh]),0);
 
+  const guest = '00000000-0000-4000-8000-000000000243';
+  await db.query('insert into auth.users(id,is_anonymous) values($1,true)',[guest]);
+  await actor(guest);
+  await one('select * from public.tycoon_record_tap()');
+  await exec('reset role');
+  assert.equal(await val('select coins from tycoon.wallets where player=$1',[guest]),20,'legacy guests retain server taps before the rollout');
   await db.query('insert into game_economy.personal_wallet_bigint_ready_players(player) values($1)',[fresh]);
   await exec('set role service_role');
   const snapshot = await val('select game_economy.migrate_personal_wallet_bigint_v1($1)',[fresh]);
