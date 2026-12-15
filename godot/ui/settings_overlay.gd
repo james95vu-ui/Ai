@@ -1,16 +1,15 @@
 extends Control
 
-const PANEL = preload("res://assets/ui/settings/panel.webp")
 const CONTROLS = preload("res://assets/ui/settings/controls.webp")
-const GOLD := Color("#f6d174")
-const IVORY := Color("#fff5db")
+const GOLD := Color("#d9c9a7")
+const IVORY := Color("#f5f3eb")
 const DESIGN_SIZE := Vector2(910,1728)
 
 var game: Control
 var canvas: Control
 var rules: Control
-var regular: SystemFont
-var bold: SystemFont
+var regular: Font = preload("res://ui/visual_refresh/fonts/Nunito_400Regular.ttf")
+var bold: Font = preload("res://ui/visual_refresh/fonts/Nunito_700Bold.ttf")
 var toggles: Dictionary[String, Button] = {}
 var sliders: Dictionary[String, HSlider] = {}
 var percentages: Dictionary[String, Label] = {}
@@ -21,11 +20,6 @@ func setup(owner_game: Control):
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	z_index = 110
-	regular = SystemFont.new()
-	regular.font_names = PackedStringArray(["Roboto","Noto Sans","Segoe UI","Arial"])
-	bold = SystemFont.new()
-	bold.font_names = regular.font_names
-	bold.font_weight = 700
 	var shade := ColorRect.new()
 	shade.material = ShaderMaterial.new()
 	shade.material.shader = preload("res://ui/shop_backdrop_blur.gdshader")
@@ -40,12 +34,15 @@ func setup(owner_game: Control):
 	canvas.size = DESIGN_SIZE
 	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(canvas)
-	var frame := TextureRect.new()
-	var frame_texture := AtlasTexture.new()
-	frame_texture.atlas = PANEL
-	frame_texture.region = Rect2(35,30,570,1140)
-	frame.texture = frame_texture
-	frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	var frame := Panel.new()
+	var frame_style := StyleBoxFlat.new()
+	frame_style.bg_color = Color("#202b25f7")
+	frame_style.border_color = Color("#8d907b")
+	frame_style.set_border_width_all(2)
+	frame_style.set_corner_radius_all(28)
+	frame_style.shadow_color = Color("#0d1612ad")
+	frame_style.shadow_size = 12
+	frame.add_theme_stylebox_override("panel",frame_style)
 	frame.position = Vector2(38,78)
 	frame.size = Vector2(834,1568)
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -29,8 +29,8 @@ var header_avatar_diameter := 92.0
 var header_avatar_id := "uninitialized"
 var header_frame_id := ""
 static var panel_appearances: Dictionary = {}
-var screen_font := SystemFont.new()
-var headline_font := SystemFont.new()
+var screen_font: Font = preload("res://ui/visual_refresh/fonts/Nunito_400Regular.ttf")
+var headline_font: Font = preload("res://ui/visual_refresh/fonts/Nunito_700Bold.ttf")
 var fields: Dictionary = {}
 var rank_meter: ProgressBar
 var rank_icon: TextureRect
@@ -57,21 +57,19 @@ var active_section: Control
 func configure(host: Control):
 	game = host
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen_font.font_names = PackedStringArray(["Segoe UI", "Roboto", "Noto Sans", "DejaVu Sans"])
-	headline_font.font_names = screen_font.font_names
-	headline_font.font_weight = 700
+	theme = preload("res://ui/visual_refresh/theme.tres")
 	background_image = TextureRect.new()
 	var world_id: String = game.equipped_cosmetics.get("world","daylight")
 	var world_item: Dictionary = Cosmetics.ITEMS.get(world_id,{})
-	background_image.texture = Cosmetics.background_texture(world_id)
-	background_image.modulate = world_item.get("tint",Color.WHITE)
+	background_image.texture = preload("res://ui/visual_refresh/art/city.webp") if world_id == "daylight" else Cosmetics.background_texture(world_id)
+	background_image.modulate = Color.WHITE if world_id == "daylight" else world_item.get("tint",Color.WHITE)
 	background_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	background_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	background_image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	add_child(background_image)
 	background_image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	background_shade = ColorRect.new()
-	background_shade.color = world_item.get("shade",Color("#11111eeb"))
+	background_shade.color = Color("#18221bb0") if world_id == "daylight" else world_item.get("shade",Color("#11111eeb"))
 	background_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(background_shade)
 	background_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -620,7 +618,9 @@ func set_coin_wallet_mode(enabled: bool, hide_rank_details: bool = false):
 	fitted_field("top_rank","◆ "+game.format_number(game.super_coins))
 
 func update_construction():
-	if not fields.has("building") or not is_instance_valid(build_meter):
+	if not fields.has("building") or not fields.has("build_progress") or not fields.has("contribute"):
+		return
+	if not is_instance_valid(build_meter) or not is_instance_valid(contribute_button):
 		return
 	var key: String = game.selected_building
 	if key.is_empty():

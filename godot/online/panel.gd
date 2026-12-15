@@ -103,6 +103,8 @@ func finish(response: Dictionary):
 		return
 	busy = false
 	status.text = "● Онлайн" if response.ok else str(response.get("error","Ошибка"))
+	if not response.ok and mode in ["cities","players"]:
+		status.text = "Не удалось загрузить рейтинг. Попробуй ещё раз."
 	status.add_theme_color_override("font_color",Color("#7bdca1") if response.ok else Color("#ffb9a2"))
 
 func auto_refresh():
