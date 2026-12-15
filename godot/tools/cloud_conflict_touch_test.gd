@@ -81,5 +81,8 @@ func _test() -> void:
 		dialog.queue_free()
 		game.cloud_conflict_dialog = null
 		await process_frame
+	game.queue_free()
+	await process_frame
+	await process_frame
 	print("PASS cloud save choices: native touch, canceled/outside touch, no underlying tap")
 	quit(0)
