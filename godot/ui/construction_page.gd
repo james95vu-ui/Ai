@@ -14,6 +14,7 @@ var detail_surface: VBoxContainer
 var fields: Theme
 var city_modal: CanvasLayer
 var order_manage := false
+var order_intent_tokens: Dictionary = {}
 var game: Node
 var screen := "homes"
 var selected_home := 0
@@ -194,18 +195,48 @@ func request_id() -> String:
 	return "%s-%s-%s-%s-%s" % [hex.substr(0,8), hex.substr(8,4), hex.substr(12,4), hex.substr(16,4), hex.substr(20)]
 
 func submit_order_rpc(method: String, payload: Dictionary, notice: Label) -> void:
-	if submitting:
+	if submitting or not is_instance_valid(notice) or not notice.is_inside_tree():
 		return
+	var actor := str(game.online_client.user_id)
 	submitting = true
 	notice.text = "Отправляем запрос…"
 	var response: Dictionary = await game.online_client.call_rpc(method, payload)
 	submitting = false
 	if not is_instance_valid(notice) or not notice.is_inside_tree():
 		return
+	if actor != str(game.online_client.user_id):
+		notice.text = "Аккаунт изменился. Обнови данные перед следующим действием."
+		return
 	if not response.ok:
 		notice.text = "Сервер не подтвердил действие. Обнови список и проверь состояние заказа."
 		return
 	navigate("orders")
+
+func order_intent_token(home: Dictionary, rate: int) -> String:
+	# Two different choices are not a retry of the same transaction. Keep a
+	# stable id for retrying the same quote on the same step in this panel.
+	var key := "%s/%d/%d/%d/%d" % [str(game.online_client.user_id), int(home.id), int(home.phase), int(home.step_idx), rate]
+	if not order_intent_tokens.has(key):
+		order_intent_tokens[key] = request_id()
+	return str(order_intent_tokens[key])
+
+func prompt_order_action(title: String, detail: String, method: String, payload: Dictionary, notice: Label) -> void:
+	if submitting:
+		return
+	var actor := str(game.online_client.user_id)
+	var city_at_quote := str(game.city)
+	open_city_confirmation(title, detail, func():
+		if actor != str(game.online_client.user_id) or city_at_quote != str(game.city) or actor.is_empty():
+			game.notify("Аккаунт или город изменился. Заново открой заказ.")
+			return
+		submit_order_rpc(method,payload,notice)
+	,"Подтвердить","CityOrderSheet")
+
+static func server_specialist_busy(snapshot: Dictionary, id: int) -> bool:
+	for job in snapshot.get("my_jobs",[]):
+		if bool(job.get("mine",false)) and job.get("status","") == "active" and int(job.get("specialist",-1)) == id:
+			return true
+	return false
 
 func server_controls(snapshot: Dictionary, notice: Label) -> void:
 	var form := card()
@@ -239,7 +270,8 @@ func server_controls(snapshot: Dictionary, notice: Label) -> void:
 		var line := card()
 		caption(line, "%s · %s" % [job.name, {"active":"В работе","open":"Опубликован","finished":"Завершён","cancelled":"Отменён"}.get(job.status, job.status)])
 		if job.status in ["active", "open"]:
-			action(line, "Отменить задание", submit_order_rpc.bind("private_build_work_v1", {"p_order":job.id,"p_seq":0,"p_cancel":true}, notice))
+			var refund := "Если работа началась, сервер оплатит выполненную часть. Остаток резерва вернётся владельцу." if int(job.get("rate",0)) > 0 else "Работа остановится. Выполненная часть сохранится."
+			action(line,"Отменить задание",prompt_order_action.bind("Отменить задание",refund,"private_build_work_v1",{"p_order":job.id,"p_seq":0,"p_cancel":true},notice))
 		else:
 			caption(line, "Выплачено: %d" % int(job.payout))
 	for home in snapshot.homes:
@@ -252,12 +284,17 @@ func server_controls(snapshot: Dictionary, notice: Label) -> void:
 		caption(line, "%s · подэтап %d" % [Rules.STAGES[int(home.phase)][0],int(home.step_idx)+1])
 		if occupied.has(int(home.id)):
 			continue
-		var post_token := request_id()
-		action(line, "Подготовить задание своему менеджеру", submit_order_rpc.bind("private_build_post_v1", {"p_home":home.id,"p_request":post_token,"p_rate":0}, notice))
+		action(line,"Подготовить задание своему менеджеру",func():
+			submit_order_rpc("private_build_post_v1",{"p_home":home.id,"p_request":order_intent_token(home,0),"p_rate":0},notice))
 		if int(snapshot.city_balance) > 0:
-			var rate := server_number(line, "Ставка помощнику", 1, mini(int(snapshot.city_balance),9007199254740991))
-			action(line, "Опубликовать за указанную ставку", func():
-				submit_order_rpc("private_build_post_v1", {"p_home":home.id,"p_request":post_token,"p_rate":int(rate.value)}, notice))
+			var rate := server_number(line,"Ставка помощнику, городские монеты",1,mini(int(snapshot.city_balance),9007199254740991))
+			action(line,"Опубликовать за указанную ставку",func():
+				var quote := int(rate.value)
+				var text := "%s монет зарезервируется из твоего городского баланса. Личные монеты не списываются." % game.format_number(quote)
+				prompt_order_action("Опубликовать заказ",text,"private_build_post_v1",{"p_home":home.id,"p_request":order_intent_token(home,quote),"p_rate":quote},notice))
+		else:
+			caption(line,"Для платного заказа нужны средства на городском балансе. Задание своему специалисту можно подготовить бесплатно.",18)
+
 
 func server_number(parent: Node, title: String, low: int, high: int) -> SpinBox:
 	caption(parent, title)
@@ -320,12 +357,28 @@ func show_orders() -> void:
 		caption(row, str(order.name), 22, GOLD)
 		caption(row, "%s · подэтап %d" % [Rules.STAGES[int(order.phase)][0], int(order.step_idx) + 1])
 		caption(row, "Свой специалист" if int(order.rate) == 0 else "Оплата за подэтап: %s монет" % game.format_number(int(order.rate)))
+		var selectable := false
+		if bool(order.own) and int(order.rate) > 0:
+			caption(row,"Опубликован для других игроков. Управлять можно в «Моих сетевых стройках».",18)
+			continue
 		for specialist in snapshot.specialists:
 			var id := int(specialist.specialist)
+			if server_specialist_busy(snapshot,id):
+				caption(row,"%s · занят на другом заказе" % Rules.specialist_name(id),18)
+				continue
 			var speed := 1.0 + (int(specialist.level) - 1) * 0.1 if Rules.manager_stage(id) == int(order.phase) else 1.0 / 3.0
-			caption(row, "%s · около %s" % [Rules.specialist_name(id), duration(ceili(float(order.remaining) / speed))])
+			var estimate := duration(ceili(float(order.remaining) / speed))
+			var worker := Rules.specialist_name(id)
+			caption(row,"%s · около %s" % [worker,estimate])
 			if bool(order.own) == (int(order.rate) == 0):
-				action(row, "Назначить" if order.own else "Принять заказ", submit_order_rpc.bind("private_build_accept_v1", {"p_order":order.id,"p_specialist":id}, notice), true)
+				selectable = true
+				var prompt := "%s: около %s. Пока специалист занят, его обычный доход приостанавливается." % [worker,estimate]
+				if int(order.rate) > 0:
+					prompt += " Оплата за подэтап: %s городских монет." % game.format_number(int(order.rate))
+				var title := "Назначить" if bool(order.own) else "Принять заказ"
+				action(row,title,prompt_order_action.bind(title,prompt,"private_build_accept_v1",{"p_order":order.id,"p_specialist":id},notice),true)
+		if not selectable:
+			caption(row,"Нет свободного сетевого специалиста. Локальная бригада не выполняет городские заказы.",18,CitySkin.NOTE)
 	if focused_order >= 0:
 		if not shown:
 			caption(cell, "Заказ уже недоступен. Открой общий список.")
@@ -467,6 +520,10 @@ func show_passport() -> void:
 	if not home.assignment.is_empty():
 		status = caption(cell, assignment_text(home), 17, TEAL)
 		return
+	if game.personal_wallet_blocks_local_economy():
+		caption(cell,"Для этого профиля локальное назначение недоступно. Условия сетевых работ смотри в «Заказах».",19,CitySkin.NOTE)
+		action(cell,"Сетевые заказы",open_category.bind("orders"))
+		return
 	var any_free := false
 	for id in range(40):
 		var level := Rules.level(game.construction_state, id)
@@ -494,11 +551,38 @@ func open_stage(phase: int) -> void:
 	manager_stage = phase
 	navigate("specialists")
 
+func can_assign_local(home: Dictionary, id: int) -> bool:
+	return id >= 0 and not home.is_empty() and not game.transfer_busy and game.game_unlocked and not game.personal_wallet_blocks_local_economy() and str(home.get("city","")) == str(game.city) and Rules.level(game.construction_state,id) > 0 and home.assignment.is_empty() and not Rules.busy(game.construction_state,id) and int(home.stage) < Rules.STAGES.size()
+
+func local_quote(home: Dictionary, id: int) -> Dictionary:
+	return {
+		"house":int(home.id), "stage":int(home.stage), "step":int(home.step),
+		"worker":id, "level":Rules.level(game.construction_state,id),
+		"account":str(game.online_client.user_id), "city":str(game.city)
+	}
+
+func commit_local_assignment(home: Dictionary, quote: Dictionary) -> bool:
+	var id := int(quote.get("worker",-1))
+	if not can_assign_local(home,id) or quote != local_quote(home,id):
+		return false
+	if not Rules.assign_own(game.construction_state,home,id,int(Time.get_unix_time_from_system())):
+		return false
+	game.save_game()
+	return true
+
 func assign(id: int) -> void:
 	var home := find_home()
-	if not home.is_empty() and Rules.assign_own(game.construction_state, home, id, int(Time.get_unix_time_from_system())):
-		game.save_game()
-	render()
+	if not can_assign_local(home,id):
+		game.notify("Назначение недоступно. Проверь режим кошелька и занятость бригады.")
+		return
+	var quote := local_quote(home,id)
+	var estimate := duration(Rules.step_duration(home,id,int(quote.level)))
+	var detail := "%s → %s. Около %s. Доход специалиста приостановится на время работы." % [Rules.specialist_name(id),str(home.name),estimate]
+	open_city_confirmation("Назначение",detail,func():
+		if not commit_local_assignment(find_home(),quote):
+			game.notify("Этап или специалист изменился. Выбери назначение заново.")
+		render()
+	,"Подтвердить","CityAssignSheet")
 
 func show_specialists() -> void:
 	var source_surface := detail_surface
@@ -715,6 +799,13 @@ func retry_server_purchase(id: int) -> void:
 		request_server_purchase(id, bool(request.upgrade))
 
 func confirm_purchase(id: int, level: int, price: int) -> void:
+	var title := "Нанять специалиста" if level == 0 else "Улучшить до ур. %d" % (level + 1)
+	open_city_confirmation(title,"%s. Стоимость: %s личных монет." % [Rules.specialist_name(id),game.format_number(price)],func():
+		game.purchase_construction_specialist(id,level,price)
+		render()
+	,"Подтвердить","CityPurchaseSheet")
+
+func open_city_confirmation(title: String, detail: String, next: Callable, confirm_label: String, view_name: String) -> void:
 	if is_instance_valid(city_modal):
 		return
 	city_modal = CanvasLayer.new()
@@ -734,20 +825,19 @@ func confirm_purchase(id: int, level: int, price: int) -> void:
 	dock.offset_right = -12
 	dock.offset_bottom = -18
 	var sheet := CitySkin.panel(dock,CitySkin.WHITE,CitySkin.LINE,2,12)
-	sheet.name = "CityPurchaseSheet"
-	var title := "Нанять специалиста" if level == 0 else "Улучшить до ур. %d" % (level + 1)
+	sheet.name = view_name
 	caption(CitySkin.panel(sheet,CitySkin.DARK),title,25,CitySkin.WHITE)
-	adorned_role(sheet,id)
-	caption(sheet,"Стоимость: %s монет" % game.format_number(price),22,GOLD)
+	caption(sheet,detail,22,GOLD)
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation",8)
 	sheet.add_child(actions)
-	var confirm := action(actions,"Подтвердить",func():
+	var confirm := action(actions,confirm_label,func():
+		if not is_instance_valid(city_modal):
+			return
 		close_city_modal()
-		game.purchase_construction_specialist(id,level,price)
-		render()
+		next.call()
 	,true)
-	confirm.name = "ConfirmCityPurchase"
+	confirm.name = "ConfirmCityPurchase" if view_name == "CityPurchaseSheet" else "ConfirmCityAction"
 	confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var cancel := action(actions,"Отмена",close_city_modal)
 	cancel.name = "CancelCityPurchase"

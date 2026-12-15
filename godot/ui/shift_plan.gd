@@ -22,6 +22,7 @@ const GREEN := CitySkin.GREEN
 var page: Node
 var game: Node
 var selected := -1
+var quoted_local: Dictionary = {}
 var target := -1
 var order_target := -1
 var fetching := false
@@ -458,7 +459,7 @@ func select_worker(id: int) -> void:
 	draw_page()
 
 func local_can_assign(home: Dictionary, id: int) -> bool:
-	return id >= 0 and not home.is_empty() and not server_mode and str(game.online_client.user_id) == player_account and team_ready and not game.personal_wallet_blocks_local_economy() and Rules.level(game.construction_state, id) > 0 and home.assignment.is_empty() and not Rules.busy(game.construction_state,id) and int(home.stage) < Rules.STAGES.size()
+	return not server_mode and str(game.online_client.user_id) == player_account and team_ready and page.can_assign_local(home,id)
 
 func find_order(id: int) -> Dictionary:
 	for order in online_data.get("board", []):
@@ -491,6 +492,7 @@ func choose_home(id: int) -> void:
 		return
 	target = id
 	order_target = -1
+	quoted_local = page.local_quote(home,selected)
 	draw_page()
 
 func choose_order(id: int) -> void:
@@ -558,12 +560,11 @@ func confirm_assignment() -> void:
 		target = -1
 		draw_page()
 		return
-	if Rules.assign_own(game.construction_state, home, selected, int(Time.get_unix_time_from_system())):
-		game.save_game()
+	if page.commit_local_assignment(home,quoted_local):
 		feedback = "Назначено: %s · %s." % [Rules.specialist_name(selected),str(home.name)]
 		selected = -1
 	else:
-		feedback = "Специалист или участок уже занят."
+		feedback = "Этап или специалист изменился. Выбери назначение заново."
 	target = -1
 	draw_page()
 

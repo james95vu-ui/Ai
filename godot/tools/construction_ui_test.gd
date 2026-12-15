@@ -83,7 +83,22 @@ func _test() -> void:
 	game.construction_state.specialists["0"] = 1
 	page.open_home(int(home.id))
 	await process_frame
+	game.personal_wallet_status = "offline_unknown"
 	page.assign(0)
+	assert(home.assignment.is_empty() and page.find_child("CityAssignSheet",true,false) == null)
+	game.personal_wallet_status = "local"
+	page.assign(0)
+	assert(home.assignment.is_empty() and page.find_child("CityAssignSheet",true,false) != null)
+	# If the marked work advances while the player is reading confirmation, don't
+	# silently assign the next step from an old quote.
+	home.step = 1
+	if not press(page,"Подтвердить"):
+		return
+	assert(home.assignment.is_empty())
+	home.step = 0
+	page.assign(0)
+	if not press(page,"Подтвердить"):
+		return
 	if home.assignment.is_empty():
 		push_error("The passport did not assign a manager")
 		quit(1)
@@ -127,19 +142,42 @@ func _test() -> void:
 	assert(mock.last_method == "private_build_create_v1" and mock.last_payload.p_name == entry.text)
 	mock.model.homes = [{"id":2,"name":"Дом","phase":0,"step_idx":0}]
 	page.navigate("orders")
+	if not press(page,"Подготовить задание своему менеджеру"):
+		return
+	assert(int(mock.last_payload.p_rate) == 0)
+	var own_token := str(mock.last_payload.p_request)
 	if not press(page, "Опубликовать за указанную ставку"):
 		return
+	assert(int(mock.last_payload.p_rate) == 0, "Paid order wasn't submitted before confirming.")
+	if not press(page,"Отмена"):
+		return
+	assert(int(mock.last_payload.p_rate) == 0, "Cancel has no server side effect.")
+	if not press(page,"Опубликовать за указанную ставку") or not press(page,"Подтвердить"):
+		return
 	assert(mock.last_method == "private_build_post_v1" and int(mock.last_payload.p_rate) == 1)
+	assert(str(mock.last_payload.p_request) != own_token, "Free and paid intents cannot share an idempotency key.")
+	var paid_token := str(mock.last_payload.p_request)
+	if not press(page,"Опубликовать за указанную ставку") or not press(page,"Подтвердить"):
+		return
+	assert(str(mock.last_payload.p_request) == paid_token, "Same quote retries use the original token.")
 	mock.model.board = [{"id":9,"home_id":3,"name":"Другой дом","phase":0,"step_idx":0,"own":false,"rate":20,"remaining":120}]
 	mock.model.specialists = [{"specialist":0,"level":1}]
 	page.open_order_details(9)
 	assert(button_named(page,"Ко всем заказам") != null)
-	if not press(page, "Принять заказ"):
+	if not press(page,"Принять заказ"):
+		return
+	assert(mock.last_method == "private_build_post_v1","Opening acceptance does not start work.")
+	if not press(page,"Подтвердить"):
 		return
 	assert(mock.last_method == "private_build_accept_v1" and int(mock.last_payload.p_order) == 9)
-	mock.model.my_jobs = [{"id":9,"home_id":3,"name":"Другой дом","status":"active","mine":true,"last_beat_seq":1}]
+	mock.model.my_jobs = [{"id":9,"home_id":3,"name":"Другой дом","status":"active","mine":true,"last_beat_seq":1,"specialist":0,"rate":20}]
+	page.open_order_details(9)
+	assert(button_named(page,"Принять заказ") == null,"Busy specialist cannot be offered for another order.")
 	page.open_network_builds()
-	if not press(page, "Отменить задание"):
+	if not press(page,"Отменить задание"):
+		return
+	assert(mock.last_method == "private_build_accept_v1","Opening cancellation does not stop work.")
+	if not press(page,"Подтвердить"):
 		return
 	assert(mock.last_method == "private_build_work_v1" and mock.last_payload.p_cancel)
 	page.navigate("specialists")
@@ -210,5 +248,5 @@ func _test() -> void:
 	page.navigate("homes")
 	game.queue_free()
 	await process_frame
-	print("Construction UI smoke checks passed: homes, form, passport, specialists, orders and purchase sheet")
+	print("Construction UI smoke checks passed: homes, quotes, specialists, orders and cancellation")
 	quit()
