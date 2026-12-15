@@ -805,6 +805,21 @@ func login_screen():
 	body.add_child(label("Для входа нужен интернет",16,Color("#c1cdbf")))
 	start_spacer(18)
 
+func open_online_google_login() -> void:
+	if VisualPreview.active() or login_busy or silent_connect_busy:
+		notify("Дождитесь проверки подключения.")
+		return
+	if is_instance_valid(cloud_conflict_dialog):
+		return
+	if game_unlocked and personal_wallet_status != "offline_unknown" and SAVE_FILE != "" and city != "":
+		if not save_game():
+			notify("Не удалось сохранить игру. Повторите попытку.")
+			return
+	login_screen()
+	login_status.text = "Нажмите «Вход через Google». Откроется браузер."
+	if is_instance_valid(login_timer):
+		login_timer.start()
+
 func open_privacy():
 	OS.shell_open("https://james95vu-ui.github.io/Ai/#privacy")
 

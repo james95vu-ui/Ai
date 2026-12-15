@@ -8,7 +8,7 @@ static func web() -> bool:
 	return OS.has_feature("web") and OS.has_feature("visual_preview")
 
 static func active() -> bool:
-	return web() or OS.has_feature("editor") or (
+	return web() or (
 		OS.is_debug_build() and (
 			"--visual-preview" in OS.get_cmdline_user_args()
 			or not OS.get_environment("VISUAL_MODE").is_empty()

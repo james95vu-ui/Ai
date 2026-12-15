@@ -148,6 +148,8 @@ func refresh_page():
 			add_button("Открыть профиль",host.online_page.bind("account"))
 		else:
 			note("Требуется Google","Повторите подключение к интернету или перезапустите игру для входа.")
+			if OS.get_name() == "Windows" and not VisualPreview.active():
+				add_button("Войти через Google",host.open_online_google_login)
 			add_refresh()
 		return
 	var session = await api.ensure_session()
