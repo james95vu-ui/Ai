@@ -284,6 +284,8 @@ var personal_ordinary_manager_nonces: Dictionary = {}
 var personal_upgrade_levels: Dictionary = {"energy": 1, "regen": 1}
 var personal_upgrade_levels_fresh := false
 var personal_energy_fresh := false
+var personal_energy_snapshot_revision := 0
+var personal_energy_status_request := 0
 var personal_energy_refill_price := -1
 var personal_server_boost_fresh := false
 var personal_server_boost_cost := -1
@@ -3084,6 +3086,7 @@ func apply_personal_energy_state(data: Dictionary) -> bool:
 		return false
 	if data.has("rate") and not is_equal_approx(float(data.rate), energy_regen_per_second()):
 		return false
+	personal_energy_snapshot_revision += 1
 	energy = next_energy
 	personal_energy_refill_price = next_price
 	energy_refills = maxi(0, int(data.refill_count))
@@ -3496,10 +3499,10 @@ func apply_personal_wallet_status(response: Dictionary, account_id: String) -> v
 			personal_wallet_balance = int(data.balance)
 		if enabled:
 			pending_local_offline_reward = 0
+			await refresh_personal_energy_upgrade_status(account_id)
 			await refresh_server_super_coins(account_id)
 			await refresh_personal_coin_cosmetics_status(account_id)
 			await refresh_personal_ordinary_manager_status(account_id)
-			await refresh_personal_energy_upgrade_status(account_id)
 			await refresh_personal_income_upgrade_status(account_id)
 			await refresh_personal_tap_achievements_status(account_id)
 			await refresh_personal_daily_tasks_status(account_id)
@@ -3727,30 +3730,30 @@ func apply_personal_energy_upgrade_levels(levels: Dictionary) -> bool:
 	return true
 
 func refresh_personal_energy_upgrade_status(account_id: String) -> void:
-	personal_upgrade_levels_fresh = false
-	personal_energy_fresh = false
-	personal_energy_refill_price = -1
-	personal_server_boost_fresh = false
-	personal_server_boost_cost = -1
-	if account_id != str(online_client.user_id) or personal_wallet_status != "server":
+	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or personal_wallet_status != "server":
 		return
+	personal_energy_status_request += 1
+	var status_request := personal_energy_status_request
+	var snapshot_revision := personal_energy_snapshot_revision
 	var response: Dictionary = await online_client.call_rpc("game_personal_energy_upgrade_status_v1")
-	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id:
+	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or status_request != personal_energy_status_request or snapshot_revision != personal_energy_snapshot_revision:
 		return
 	if not response.get("ok", false) or not response.get("data") is Dictionary:
+		personal_upgrade_levels_fresh = false
 		if is_instance_valid(personal_upgrade_status_label):
 			personal_upgrade_status_label.text = "Серверные уровни не получены; покупки отключены"
 		refresh()
 		return
 	var data: Dictionary = response.data
 	if not bool(data.get("enabled", false)) or not data.has("levels") or not data.levels is Dictionary:
+		personal_upgrade_levels_fresh = false
 		if is_instance_valid(personal_upgrade_status_label):
 			personal_upgrade_status_label.text = "Серверные уровни недоступны; покупки отключены"
 		refresh()
 		return
 	if apply_personal_energy_upgrade_levels(data.levels):
 		var energy_response: Dictionary = await online_client.call_rpc("game_personal_energy_status_v1")
-		if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id:
+		if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or status_request != personal_energy_status_request or snapshot_revision != personal_energy_snapshot_revision:
 			return
 		if not energy_response.get("ok", false) or not energy_response.get("data") is Dictionary:
 			personal_energy_fresh = false

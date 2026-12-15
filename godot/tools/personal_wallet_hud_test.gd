@@ -16,6 +16,7 @@ class WalletClient extends Node:
 	var delayed_account := ""
 	var tap_results: Array[Dictionary] = []
 	var tap_delay := 0.0
+	var energy_delay := 0.0
 	var energy_status := {"ok":true,"data":{"enabled":true,"balance":12345,"energy":400,"capacity":400,"rate":1.5,"refill_count":0,"refill_price":0,"boost_active":false,"boost_seconds_remaining":0,"boost_cost":24}}
 
 	func call_rpc(method: String, payload: Dictionary = {}) -> Dictionary:
@@ -28,6 +29,8 @@ class WalletClient extends Node:
 		if method == "game_personal_energy_upgrade_status_v1":
 			return {"ok":true,"data":{"enabled":true,"balance":12345,"levels":{"energy":1,"regen":1}}}
 		if method == "game_personal_energy_status_v1":
+			if energy_delay > 0.0:
+				await get_tree().create_timer(energy_delay).timeout
 			var result := energy_status.duplicate(true)
 			result.data.balance = 22222 if user_id == ACCOUNT_B else 12345
 			return result
@@ -49,6 +52,25 @@ func check(condition: bool, detail: String) -> bool:
 		push_error(detail)
 		quit(1)
 	return condition
+
+func press_tapper(point: Vector2, device: int) -> void:
+	for down in [true,false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.device = device
+		event.position = point
+		event.global_position = point
+		event.pressed = down
+		root.push_input(event,true)
+
+func touch_tapper(point: Vector2) -> void:
+	for down in [true,false]:
+		var event := InputEventScreenTouch.new()
+		event.index = 0
+		event.position = point
+		event.pressed = down
+		root.push_input(event,true)
+
 
 func _test() -> void:
 	if not VisualPreview.active():
@@ -148,6 +170,12 @@ func _test() -> void:
 	game.update_shared_hud_values()
 	if not check(str(game.shared_hud.fields.top_rank.text).ends_with("5"), "Visible top tile uses the server super coin balance"):
 		return
+	client.energy_delay = 0.85
+	game.refresh_personal_energy_upgrade_status(ACCOUNT_A)
+	await process_frame
+	if not check(game.personal_energy_fresh, "A routine energy refresh cannot disarm the next tap"):
+		return
+
 	client.tap_delay = 0.10
 	client.tap_results.append({"ok":true,"data":[{"taps":2,"earned":40,"replayed":false,"wallet_path":"bigint","wallet_balance":12385,"energy":398,"capacity":400,"energy_rate":1.5,"refill_count":0,"refill_price":1}]})
 	client.tap_results.append({"ok":true,"data":[{"taps":3,"earned":60,"replayed":false,"wallet_path":"bigint","wallet_balance":12405,"energy":397,"capacity":400,"energy_rate":1.5,"refill_count":0,"refill_price":1}]})
@@ -164,6 +192,21 @@ func _test() -> void:
 	if not check(tap_calls.size() == 4 and tap_calls[2].payload.p_request != tap_calls[3].payload.p_request, "Two fast taps must get distinct confirmed requests"):
 		return
 	if not check(game.server_super_balance == 7 and str(game.shared_hud.fields.top_rank.text).ends_with("7"), "Both acknowledgments must reach the visible super coin tile"):
+		return
+
+	await create_timer(0.90).timeout
+	client.energy_delay = 0
+	if not check(game.energy == 397 and game.personal_wallet_balance == 12405, "An old energy response cannot overwrite confirmed tap energy or coins"):
+		return
+	client.tap_results.append({"ok":true,"data":[{"taps":4,"earned":80,"replayed":false,"wallet_path":"bigint","wallet_balance":12425,"energy":396,"capacity":400,"energy_rate":1.5,"refill_count":0,"refill_price":1}]})
+	client.tap_results.append({"ok":true,"data":[{"taps":5,"earned":100,"replayed":false,"wallet_path":"bigint","wallet_balance":12445,"energy":395,"capacity":400,"energy_rate":1.5,"refill_count":0,"refill_price":1}]})
+	var hit: Vector2 = game.tap_btn.get_global_transform_with_canvas()*(game.tap_btn.size*0.5)
+	touch_tapper(hit)
+	press_tapper(hit,InputEvent.DEVICE_ID_EMULATION)
+	press_tapper(hit,0)
+	await create_timer(0.65).timeout
+	tap_calls = client.calls.filter(func(call): return call.method == "city_record_confirmed_tap_v3")
+	if not check(tap_calls.size() == 6 and game.server_super_balance == 9, "Real touch and mouse events each award once; synthetic click cannot double count"):
 		return
 
 	client.delayed_account = ACCOUNT_A
