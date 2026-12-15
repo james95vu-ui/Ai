@@ -4163,7 +4163,7 @@ func development_building_page():
 	add_upgrade_tabs("Строительство")
 	development_upgrade_cards()
 
-func open_construction_page(initial: String = "homes") -> void:
+func open_construction_page(initial: String = "shift") -> void:
 	set_header_visible(true)
 	clear()
 	body.add_theme_constant_override("separation", 10)
@@ -4171,7 +4171,7 @@ func open_construction_page(initial: String = "homes") -> void:
 	page.game = self
 	page.screen = initial
 	body.add_child(page)
-	page_back_action = show_screen.bind(3)
+	page_back_action = page.back_to_plan
 	page.render()
 
 func open_chest_page() -> void:

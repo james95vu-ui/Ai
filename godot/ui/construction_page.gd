@@ -2,6 +2,7 @@ extends VBoxContainer
 
 const Rules = preload("res://construction_rules.gd")
 const Economy = preload("res://economy.gd")
+const ShiftPlan := preload("res://ui/shift_plan.gd")
 const GOLD := Color("#f0c77c")
 const LIGHT := Color("#d0e3ef")
 const TEAL := Color("#65ded1")
@@ -19,13 +20,21 @@ var pending_specialist_requests: Dictionary = {}
 var pending_manager_income_nonce := ""
 var pending_manager_income_account := ""
 var status: Label
+var page_tween: Tween
+var focused_order := -1
 
 func render() -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
 	status = null
+	if screen == "shift":
+		var overview := ShiftPlan.new()
+		add_child(overview)
+		overview.setup(self)
+		return
 	add_theme_constant_override("separation", 10)
+	action(self, "‹ План смены", navigate.bind("shift"))
 	caption(self, "Частное строительство", 28, GOLD)
 	var tabs := HBoxContainer.new()
 	add_child(tabs)
@@ -45,8 +54,32 @@ func render() -> void:
 	action(self, "Вернуться к тапалке", game.show_screen.bind(3))
 
 func navigate(next: String) -> void:
+	if next != "orders":
+		focused_order = -1
+	var changed := screen != next
 	screen = next
 	render()
+	if changed:
+		if page_tween != null and page_tween.is_valid():
+			page_tween.kill()
+		modulate.a = 1.0
+		if game.effects_enabled:
+			modulate.a = 0.0
+			page_tween = create_tween()
+			page_tween.tween_property(self, "modulate:a", 1.0, 0.16)
+
+func back_to_plan() -> void:
+	if screen != "shift":
+		navigate("shift")
+	else:
+		var plan := get_node_or_null("ShiftPlan")
+		if plan != null and plan.handle_back():
+			return
+		game.show_screen(3)
+
+func open_order_details(id: int) -> void:
+	focused_order = id
+	navigate("orders")
 
 func caption(parent: Node, message: String, font_size: int = 17, color: Color = LIGHT) -> Label:
 	var item := Label.new()
@@ -184,12 +217,19 @@ func show_orders() -> void:
 		game.construction_presence.job_finished.connect(refresh_orders)
 	var connection := caption(cell, "", 15, TEAL)
 	game.construction_presence.network_changed.connect(connection.set_text)
-	server_controls(snapshot, notice)
-	notice.text = "Городской баланс: %d" % int(snapshot.city_balance)
-	caption(cell, "Открытые заказы", 22, GOLD)
+	if focused_order < 0:
+		server_controls(snapshot, notice)
+	else:
+		action(cell, "Ко всем заказам", open_order_details.bind(-1))
+	notice.text = "Мой городской баланс: %s монет" % game.format_number(int(snapshot.city_balance))
+	caption(cell, "Открытые заказы" if focused_order < 0 else "Условия заказа", 22, GOLD)
 	if snapshot.board.is_empty():
 		caption(cell, "В городе пока нет открытых заказов.")
+	var shown := false
 	for order in snapshot.board:
+		if focused_order >= 0 and int(order.id) != focused_order:
+			continue
+		shown = true
 		var row := card()
 		caption(row, str(order.name), 20, GOLD)
 		caption(row, "%s · подэтап %d" % [Rules.STAGES[int(order.phase)][0], int(order.step_idx) + 1])
@@ -200,6 +240,10 @@ func show_orders() -> void:
 			caption(row, "%s · около %s" % [Rules.specialist_name(id), duration(ceili(float(order.remaining) / speed))])
 			if bool(order.own) == (int(order.rate) == 0):
 				action(row, "Назначить" if order.own else "Принять заказ", submit_order_rpc.bind("private_build_accept_v1", {"p_order":order.id,"p_specialist":id}, notice))
+	if focused_order >= 0:
+		if not shown:
+			caption(cell, "Заказ уже недоступен. Открой общий список.")
+		return
 	for report in snapshot.completion_reports:
 		var row := card()
 		caption(row, "Отчёт о сдаче дома №%d" % int(report.home_id), 20, GOLD)
