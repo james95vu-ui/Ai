@@ -22,10 +22,10 @@ class CityVoiceExport extends EditorExportPlugin:
 		return PackedStringArray(["res://addons/city_voice/bin/cityvoice-release.aar"])
 
 	func _get_android_dependencies(platform: EditorExportPlatform, debug: bool) -> PackedStringArray:
-		return PackedStringArray(["io.livekit:livekit-android:2.28.2", "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0"])
+		return PackedStringArray()
 
 	func _get_android_dependencies_maven_repos(platform: EditorExportPlatform, debug: bool) -> PackedStringArray:
 		return PackedStringArray(["https://jitpack.io"])
 
 	func _get_android_manifest_permissions(platform: EditorExportPlatform, debug: bool) -> PackedStringArray:
-		return PackedStringArray(["android.permission.INTERNET", "android.permission.RECORD_AUDIO", "android.permission.MODIFY_AUDIO_SETTINGS", "android.permission.VIBRATE"])
+		return PackedStringArray(["android.permission.INTERNET", "android.permission.VIBRATE"])
