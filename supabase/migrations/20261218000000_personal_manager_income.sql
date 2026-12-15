@@ -291,7 +291,7 @@ begin
   return jsonb_build_object('status',case when finished then 'finished' else 'cancelled' end,'payout',amount);
 end $$;
 
-create function public.game_personal_manager_income_status_v1()
+create or replace function public.game_personal_manager_income_status_v1()
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare actor uuid:=tycoon.private_build_actor();balance_now bigint;imported_at timestamptz;
   available bigint;hourly bigint;

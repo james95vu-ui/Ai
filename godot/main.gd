@@ -3935,7 +3935,10 @@ func personal_wallet_current_balance() -> int:
 	return 0
 
 func personal_wallet_current_rank() -> int:
-	return PlayerRanks.index_for(personal_wallet_current_balance())
+	var current_rank := PlayerRanks.index_for(personal_wallet_current_balance())
+	if personal_wallet_status == "local":
+		return maxi(current_rank, earned_rank)
+	return current_rank
 
 func offline_development_reward(seconds: int) -> int:
 	return floori(float(seconds) * float(development_income_per_hour()) / 3600.0)

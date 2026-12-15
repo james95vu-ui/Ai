@@ -155,12 +155,16 @@ func _test() -> void:
 	if not check(game.hud.text == game.personal_wallet_display_text(), "Late response from the previous account must not update the HUD"):
 		return
 
-	client.status_by_account[ACCOUNT_B] = {"ok":true,"data":{"enabled":false}}
+	client.status_by_account[ACCOUNT_B] = {"ok":true,"data":{"enabled":false,"source":"legacy_save"}}
+	game.earned_rank = 9
+	game.coins = 6682973
 	game.server_manager_income_active = false
 	game.personal_wallet_status_busy = false
 	game.pending_local_offline_reward = 0
 	await game.refresh_personal_wallet_status(ACCOUNT_B)
 	if not check(game.personal_wallet_status == "local", "Unmigrated account keeps legacy local mode"):
+		return
+	if not check(game.personal_wallet_current_rank() == 9 and game.personal_wallet_current_balance() == 6682973, "Legacy bridge must preserve saved balance and attained rank after spending"):
 		return
 	var before_local_credit: int = game.coins
 	game.credit_coins(9, false)

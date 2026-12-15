@@ -364,7 +364,11 @@ func show_specialists() -> void:
 		caption(self, "Доход начисляется на сервере. Подключись к сети, чтобы посмотреть сумму или забрать монеты.", 14, GOLD)
 		action(self, "Проверить подключение", render)
 		return
-	var wallet_response: Dictionary = await game.online_client.call_rpc("game_personal_wallet_v1")
+	var wallet_response: Dictionary
+	if income_status.get("ok", false) and income_status.get("data") is Dictionary and income_status.data.get("source", "") == "legacy_save" and income_status.data.get("enabled") == false:
+		wallet_response = {"ok":true,"data":{"enabled":false}}
+	else:
+		wallet_response = await game.online_client.call_rpc("game_personal_wallet_v1")
 	if screen != "specialists" or not is_inside_tree():
 		return
 	server_wallet_enabled = wallet_response.get("ok", false) and wallet_response.get("data") is Dictionary and bool(wallet_response.data.get("enabled", false))

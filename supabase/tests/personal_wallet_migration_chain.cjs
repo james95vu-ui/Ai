@@ -22,7 +22,7 @@ async function run(db) {
   };
 
   // Supabase auth and sanctions stand-ins; legacy economy functions come from the repository.
-  await exec("create role anon; create role authenticated; create role service_role; create schema auth;"
+  await exec("create role anon; create role authenticated; create role service_role; create schema auth; grant usage on schema auth to authenticated;"
     + "create table auth.users(id uuid primary key,email_confirmed_at timestamptz,is_anonymous boolean not null default false,raw_user_meta_data jsonb not null default '{}');"
     + "create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.actor',true),'')::uuid $$;"
     + "create function auth.jwt() returns jsonb language sql stable as $$ select '{\"app_metadata\":{\"provider\":\"google\"},\"is_anonymous\":false}'::jsonb $$;"
@@ -39,7 +39,23 @@ async function run(db) {
 
   const names = fs.readdirSync(lib).filter(s => /^\d{14}_.+\.sql$/.test(s) && s.slice(0,14) >= '20261214000000').sort();
   assert.ok(names.includes('20270104000000_personal_material_market.sql'));
-  for (const name of names) await apply(lib,name);
+  await apply(lib,'20261213235900_legacy_wallet_status_bridge.sql');
+  await actor(legacy);
+  assert.deepEqual(await val('select public.game_personal_manager_income_status_v1()'),{enabled:false,source:'legacy_save'});
+  await exec('reset role; set role anon');
+  await assert.rejects(db.query('select public.game_personal_manager_income_status_v1()'), e=>e.code==='42501');
+  await exec('reset role');
+  for (const name of names) {
+    await apply(lib,name);
+    if (name.startsWith('20261216000000')) {
+      await actor(legacy);
+      await assert.rejects(db.query('select public.game_personal_manager_income_status_v1()'), e=>e.code==='55000');
+      await exec('reset role');
+    }
+  }
+  await actor(legacy);
+  assert.equal((await val('select public.game_personal_manager_income_status_v1()')).error,'bigint_wallet_not_migrated');
+  await exec('reset role');
   assert.deepEqual(await one('select enabled,legacy_writers_fenced from game_economy.personal_wallet_bigint_rollout'),{enabled:false,legacy_writers_fenced:false});
   assert.equal(await val('select count(*)::integer from game_economy.personal_wallet_bigint'),0);
   assert.equal(await val('select enabled from game_economy.personal_coin_hunter_rules_v1'),false);
