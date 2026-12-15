@@ -1665,7 +1665,7 @@ func show_screen(i: int):
 	if is_instance_valid(screen_fade):
 		screen_fade.kill()
 	body.modulate.a = 1.0
-	if effects_enabled:
+	if effects_enabled and i != 1:
 		body.modulate.a = 0.70
 		screen_fade = create_tween()
 		screen_fade.tween_property(body,"modulate:a",1.0,0.18)
@@ -4177,6 +4177,31 @@ func development_building_page():
 	body.add_child(label("Прокачивайте параметры и увеличивайте доход",21,Color("#bfc1cc")))
 	add_upgrade_tabs("Строительство")
 	development_upgrade_cards()
+
+
+var city_snapshots = preload("res://online/read_snapshots.gd").new()
+
+func city_snapshot_scope() -> String:
+	var account := str(online_client.user_id)
+	return "" if account.is_empty() else JSON.stringify([account, city])
+
+func city_snapshot(method: String) -> Dictionary:
+	city_snapshots.for_scope(city_snapshot_scope())
+	return city_snapshots.peek(method)
+
+func city_snapshot_fresh(method: String) -> bool:
+	city_snapshots.for_scope(city_snapshot_scope())
+	return city_snapshots.fresh(method)
+
+func read_city_snapshot(method: String, force := false) -> Dictionary:
+	var scope := city_snapshot_scope()
+	city_snapshots.for_scope(scope)
+	var same_scope := func() -> bool: return is_inside_tree() and city_snapshot_scope() == scope
+	return await city_snapshots.read(method, online_client.call_rpc, same_scope, force)
+
+func clear_city_snapshots() -> void:
+	city_snapshots.invalidate()
+
 
 func open_construction_page(initial: String = "shift") -> void:
 	set_header_visible(true)

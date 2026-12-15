@@ -82,15 +82,15 @@ func _test() -> void:
 	if not require(int(client.orders.city_balance) == 124800 and client.accepted.is_empty(), "Local work must neither spend city balance nor send a server assignment"):
 		return
 	client.online = false
-	await plan.load_online()
+	await plan.load_online(true)
 	value = plan.find_child("CityBalanceValue",true,false)
-	if not require(value.text == "Недоступен", "Offline city balance cannot appear as zero or reuse saved coins"):
+	if not require(value.text.begins_with(game.format_number(124800)) and value.text.ends_with("последние данные") and not plan.online_ready, "Offline city balance can show the last server value, never enable a stale order"):
 		return
 	client.online = true
 	client.wallet = {"enabled":true,"hourly_rate":50,"specialists":[{"specialist":0,"level":3,"busy":false}]}
 	client.orders.board = [{"id":8,"name":"Подготовка участка","phase":0,"own":false,"rate":12000,"remaining":400}]
 	client.orders.specialists = [{"specialist":0,"level":3}]
-	await plan.load_online()
+	await plan.load_online(true)
 	if not require(plan.server_mode and not is_instance_valid(button(plan,"ChooseHome_%d" % int(house.id))), "Server mode must not route to local assignments"):
 		return
 	plan.select_worker(0)

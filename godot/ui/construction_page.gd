@@ -30,6 +30,10 @@ var pending_manager_income_account := ""
 var status: Label
 var page_tween: Tween
 var focused_order := -1
+var order_surface: VBoxContainer
+var require_live_orders := true
+var order_actions_rendered := false
+var order_scope := ""
 
 func render() -> void:
 	for child in get_children():
@@ -37,6 +41,7 @@ func render() -> void:
 		child.queue_free()
 	status = null
 	detail_surface = null
+	order_surface = null
 	city_modal = null
 	game.set_header_visible(false)
 	if screen == "shift":
@@ -111,7 +116,7 @@ func navigate(next: String) -> void:
 			page_tween.kill()
 		modulate.a = 1.0
 		if game.effects_enabled:
-			modulate.a = 0.0
+			modulate.a = 0.90
 			page_tween = create_tween()
 			page_tween.tween_property(self, "modulate:a", 1.0, 0.16)
 
@@ -143,6 +148,8 @@ func open_order_details(id: int) -> void:
 	navigate("orders")
 
 func target_parent(parent: Node) -> Node:
+	if parent == self and is_instance_valid(order_surface):
+		return order_surface
 	return detail_surface if parent == self and is_instance_valid(detail_surface) else parent
 
 func caption(parent: Node, message: String, font_size: int = 17, color: Color = LIGHT) -> Label:
@@ -184,7 +191,7 @@ func adorned_role(parent: Node, id: int) -> void:
 
 func refresh_orders() -> void:
 	if screen == "orders" and is_inside_tree() and not submitting:
-		render()
+		reload_orders(true)
 
 func request_id() -> String:
 	var bytes := Crypto.new().generate_random_bytes(16)
@@ -196,16 +203,20 @@ func request_id() -> String:
 func submit_order_rpc(method: String, payload: Dictionary, notice: Label) -> void:
 	if submitting:
 		return
+	if order_scope != game.city_snapshot_scope() or require_live_orders or not game.city_snapshot_fresh("private_build_view_v1"):
+		reload_orders(true)
+		return
 	submitting = true
 	notice.text = "Отправляем запрос…"
 	var response: Dictionary = await game.online_client.call_rpc(method, payload)
+	game.clear_city_snapshots()
 	submitting = false
 	if not is_instance_valid(notice) or not notice.is_inside_tree():
 		return
 	if not response.ok:
 		notice.text = "Сервер не подтвердил действие. Обнови список и проверь состояние заказа."
 		return
-	navigate("orders")
+	reload_orders(true)
 
 func server_controls(snapshot: Dictionary, notice: Label) -> void:
 	var form := card()
@@ -270,19 +281,65 @@ func server_number(parent: Node, title: String, low: int, high: int) -> SpinBox:
 	return field
 
 func show_orders() -> void:
+	order_scope = game.city_snapshot_scope()
+	var snapshot: Dictionary = game.city_snapshot("private_build_view_v1")
+	var fresh: bool = game.city_snapshot_fresh("private_build_view_v1")
+	draw_orders_snapshot(snapshot, fresh)
+	if not fresh:
+		reload_orders()
+
+func reload_orders(force := false) -> void:
+	var surface := detail_surface
+	var scope: String = game.city_snapshot_scope()
+	if scope.is_empty():
+		return
+	var before: Dictionary = game.city_snapshot("private_build_view_v1")
+	var response: Dictionary = await game.read_city_snapshot("private_build_view_v1", force)
+	if not is_inside_tree() or not is_instance_valid(surface) or detail_surface != surface or game.city_snapshot_scope() != scope:
+		return
+	if submitting:
+		return
+	if not response.get("ok", false):
+		if is_instance_valid(status):
+			if before.is_empty():
+				status.text = "Не удалось загрузить заказы. Нажмите «Обновить»."
+			else:
+				status.text = "Мой городской баланс: %s монет · последние данные" % game.format_number(int(before.city_balance))
+				require_live_orders = true
+		return
+	if not order_actions_rendered or before != response.data:
+		var offset: int = game.scroll_view.scroll_vertical if is_instance_valid(game.scroll_view) else 0
+		draw_orders_snapshot(response.data, true)
+		restore_order_scroll.call_deferred(order_surface, offset)
+	else:
+		require_live_orders = false
+		status.text = "Мой городской баланс: %s монет" % game.format_number(int(response.data.city_balance))
+
+func restore_order_scroll(surface: VBoxContainer, offset: int) -> void:
+	if is_instance_valid(surface) and surface == order_surface and is_instance_valid(game.scroll_view):
+		game.scroll_view.scroll_vertical = offset
+
+func draw_orders_snapshot(snapshot: Dictionary, can_submit: bool) -> void:
+	if is_instance_valid(order_surface):
+		detail_surface.remove_child(order_surface)
+		order_surface.queue_free()
+	order_surface = VBoxContainer.new()
+	order_surface.add_theme_constant_override("separation", 10)
+	detail_surface.add_child(order_surface)
+	require_live_orders = not can_submit
+	order_actions_rendered = can_submit
 	var cell := card()
-	var notice := caption(cell, "Загружаем заказы города…", 17, TEAL)
-	var response: Dictionary = await game.online_client.call_rpc("private_build_view_v1")
-	if not is_instance_valid(cell) or not cell.is_inside_tree():
+	var notice := caption(cell, "", 17, TEAL)
+	status = notice
+	action(cell, "Обновить", reload_orders.bind(true))
+	if snapshot.is_empty():
+		notice.text = "Войдите через Google, чтобы увидеть заказы." if game.city_snapshot_scope().is_empty() else "Список заказов пока не получен."
 		return
-	action(cell, "Обновить", navigate.bind("orders"))
-	if not response.get("ok", false) or not response.get("data") is Dictionary:
-		notice.text = "Не удалось загрузить городские заказы. Проверь подключение и нажми «Обновить»."
-		return
-	var snapshot: Dictionary = response.data
-	game.construction_presence.observe(snapshot)
-	if not game.construction_presence.job_finished.is_connected(refresh_orders):
-		game.construction_presence.job_finished.connect(refresh_orders)
+	if can_submit:
+		game.construction_presence.observe(snapshot)
+		if not game.construction_presence.job_finished.is_connected(refresh_orders):
+			game.construction_presence.job_finished.connect(refresh_orders)
+
 	var connection := caption(cell, "", 15, TEAL)
 	connection.hide()
 	var connection_signal: Signal = game.construction_presence.network_changed
@@ -293,11 +350,12 @@ func show_orders() -> void:
 	connection.tree_exiting.connect(func():
 		if connection_signal.is_connected(show_connection):
 			connection_signal.disconnect(show_connection), CONNECT_ONE_SHOT)
-	notice.text = "Мой городской баланс: %s монет" % game.format_number(int(snapshot.city_balance))
+	notice.text = ("Мой городской баланс: %s монет" % game.format_number(int(snapshot.city_balance))) + ("" if can_submit else " · последние данные")
 	if order_manage:
 		caption(cell,"Мои сетевые стройки",23,GOLD)
 		action(cell,"К открытым заказам",open_order_details.bind(-1))
-		server_controls(snapshot,notice)
+		if can_submit:
+			server_controls(snapshot,notice)
 		for report in snapshot.completion_reports:
 			var report_card := card()
 			caption(report_card,"Отчёт о сдаче дома №%d" % int(report.home_id),22,GOLD)
@@ -324,7 +382,7 @@ func show_orders() -> void:
 			var id := int(specialist.specialist)
 			var speed := 1.0 + (int(specialist.level) - 1) * 0.1 if Rules.manager_stage(id) == int(order.phase) else 1.0 / 3.0
 			caption(row, "%s · около %s" % [Rules.specialist_name(id), duration(ceili(float(order.remaining) / speed))])
-			if bool(order.own) == (int(order.rate) == 0):
+			if can_submit and bool(order.own) == (int(order.rate) == 0):
 				action(row, "Назначить" if order.own else "Принять заказ", submit_order_rpc.bind("private_build_accept_v1", {"p_order":order.id,"p_specialist":id}, notice), true)
 	if focused_order >= 0:
 		if not shown:
@@ -568,7 +626,7 @@ func show_server_specialists(wallet: Dictionary) -> void:
 	var source_surface := detail_surface
 	server_wallet_balance = int(wallet.balance)
 	server_rank_cap = int(wallet.rank_cap)
-	var catalogue: Dictionary = await game.online_client.call_rpc("private_build_view_v1")
+	var catalogue: Dictionary = await game.read_city_snapshot("private_build_view_v1")
 	if not is_inside_tree() or not is_instance_valid(source_surface) or detail_surface != source_surface:
 		return
 	if catalogue.get("ok", false) and catalogue.get("data") is Dictionary:
@@ -656,6 +714,7 @@ func claim_server_manager_income() -> void:
 	var request_account_id := str(game.online_client.user_id)
 	var nonce := manager_income_nonce()
 	var response: Dictionary = await game.online_client.call_rpc("game_personal_manager_income_v1", {"p_request": nonce})
+	game.clear_city_snapshots()
 	submitting = false
 	if str(game.online_client.user_id) != request_account_id:
 		return
@@ -691,6 +750,7 @@ func request_server_purchase(id: int, upgrade: bool) -> void:
 	var response: Dictionary = await game.online_client.call_rpc("game_purchase_specialist_v1", {
 		"p_request":request.nonce, "p_specialist":id, "p_upgrade":upgrade
 	})
+	game.clear_city_snapshots()
 	if not response.get("ok", false) or not response.get("data") is Dictionary:
 		game.notify("Ответ не получен. Повтори запрос, чтобы проверить покупку.")
 		render()
@@ -764,6 +824,11 @@ func close_city_modal() -> void:
 	city_modal = null
 
 func _process(delta: float) -> void:
+	if screen == "orders" and is_instance_valid(game) and order_scope != game.city_snapshot_scope():
+		focused_order = -1
+		order_manage = false
+		render()
+		return
 	if not is_instance_valid(status):
 		return
 	update_clock += delta

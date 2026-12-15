@@ -32,6 +32,7 @@ var team_ready := false
 var online_data: Dictionary = {}
 var income_data: Dictionary = {}
 var player_account := ""
+var snapshot_scope := ""
 var feedback := ""
 var all_workers := false
 var chosen_worker_card: Control
@@ -44,6 +45,14 @@ func setup(parent_page: Node) -> void:
 	game = page.game
 	name = "ShiftPlan"
 	add_theme_constant_override("separation", 0)
+	player_account = str(game.online_client.user_id)
+	snapshot_scope = game.city_snapshot_scope()
+	online_data = game.city_snapshot("private_build_view_v1")
+	online_ready = not online_data.is_empty() and game.city_snapshot_fresh("private_build_view_v1")
+	var cached_wallet: Dictionary = game.city_snapshot("game_personal_manager_income_status_v1")
+	team_ready = player_account.is_empty() or (cached_wallet.get("enabled") is bool and game.city_snapshot_fresh("game_personal_manager_income_status_v1"))
+	server_mode = not player_account.is_empty() and (not team_ready or bool(cached_wallet.get("enabled", false)))
+	income_data = cached_wallet if team_ready and server_mode else {}
 	draw_page()
 	load_online()
 
@@ -53,8 +62,9 @@ func _process(delta: float) -> void:
 		return
 	poll_clock = 0.0
 	var now := int(Time.get_unix_time_from_system())
-	var actor := str(game.online_client.user_id)
-	if actor != player_account and not fetching and not submitting:
+	if game.city_snapshot_scope() != snapshot_scope and not fetching and not submitting:
+		player_account = str(game.online_client.user_id)
+		snapshot_scope = game.city_snapshot_scope()
 		online_ready = false
 		online_data.clear()
 		income_data.clear()
@@ -79,39 +89,46 @@ func _process(delta: float) -> void:
 				return
 		line.text = str(entry.prefix) + ("Проверяем завершение…" if seconds <= 0 else page.duration(seconds))
 
-func load_online() -> void:
+func load_online(force := false) -> void:
 	if fetching or submitting:
 		return
 	player_account = str(game.online_client.user_id)
 	var actor := player_account
-	if actor.is_empty():
+	if actor.is_empty() or game.city_snapshot_scope().is_empty():
 		team_ready = true
-		draw_page()
 		return
+	var scope: String = game.city_snapshot_scope()
+	snapshot_scope = scope
+	var was_ready := online_ready
+	var was_team_ready := team_ready
+	var previous_view := online_data
+	var previous_wallet := income_data
 	fetching = true
-	var view: Dictionary = await game.online_client.call_rpc("private_build_view_v1")
-	if not is_inside_tree() or str(game.online_client.user_id) != actor:
+	var view: Dictionary = await game.read_city_snapshot("private_build_view_v1", force)
+	if not is_inside_tree() or game.city_snapshot_scope() != scope:
 		fetching = false
 		return
 	online_ready = view.get("ok", false) and view.get("data") is Dictionary and view.data.has("city_balance")
-	online_data = view.data if online_ready else {}
 	if online_ready:
+		online_data = view.data
 		game.construction_presence.observe(online_data)
 		if not game.construction_presence.job_finished.is_connected(on_job_finished):
 			game.construction_presence.job_finished.connect(on_job_finished)
-	var wallet: Dictionary = await game.online_client.call_rpc("game_personal_manager_income_status_v1")
+	var wallet: Dictionary = await game.read_city_snapshot("game_personal_manager_income_status_v1", force)
 	fetching = false
-	if not is_inside_tree() or str(game.online_client.user_id) != actor:
+	if not is_inside_tree() or game.city_snapshot_scope() != scope:
 		return
 	var current_wallet: Dictionary = wallet.data if wallet.get("ok", false) and wallet.get("data") is Dictionary else {}
 	team_ready = current_wallet.get("enabled") is bool
-	server_mode = bool(current_wallet.get("enabled", false))
-	income_data = current_wallet if server_mode else {}
-	draw_page()
+	server_mode = not team_ready or bool(current_wallet.get("enabled", false))
+	income_data = current_wallet if team_ready and server_mode else {}
+	if force or was_ready != online_ready or was_team_ready != team_ready or previous_view != online_data or previous_wallet != income_data:
+		draw_page()
+
 
 func on_job_finished() -> void:
 	if is_inside_tree() and not submitting:
-		load_online()
+		load_online(true)
 
 func frame(color: Color, edge: Color = Color.TRANSPARENT, border: int = 0, inset: int = 12) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -219,8 +236,8 @@ func draw_page() -> void:
 	picture(balance_row, ICONS.city, 28, 28)
 	label_in(balance_row, "Мой городской баланс", 21, WHITE)
 	var value := "Войди через Google" if str(game.online_client.user_id).is_empty() else ("Загрузка…" if fetching else "Недоступен")
-	if online_ready:
-		value = "%s монет" % game.format_number(int(online_data.city_balance))
+	if online_data.has("city_balance"):
+		value = ("%s монет" % game.format_number(int(online_data.city_balance))) + ("" if online_ready else " · последние данные")
 	var amount := label_in(balance_row, value, 21, WHITE)
 	amount.name = "CityBalanceValue"
 	amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -292,12 +309,7 @@ func connect_cards() -> void:
 	add_child(route)
 
 func refresh_connection() -> void:
-	if fetching or submitting:
-		return
-	fetching = true
-	draw_page()
-	fetching = false
-	load_online()
+	load_online(true)
 
 func local_crew() -> Array:
 	var result := []
@@ -569,11 +581,11 @@ func confirm_assignment() -> void:
 
 func send_order_assignment() -> void:
 	var order := find_order(order_target)
-	if not online_can_assign(order, selected):
+	if not game.city_snapshot_fresh("private_build_view_v1") or not online_can_assign(order, selected):
 		feedback = "Заказ больше недоступен. Обнови список."
 		order_target = -1
 		draw_page()
-		load_online()
+		load_online(true)
 		return
 	var actor := player_account
 	var id := order_target
@@ -581,10 +593,11 @@ func send_order_assignment() -> void:
 	submitting = true
 	draw_page()
 	var response: Dictionary = await game.online_client.call_rpc("private_build_accept_v1", {"p_order":id,"p_specialist":worker})
+	game.clear_city_snapshots()
 	submitting = false
 	if not is_inside_tree() or actor != str(game.online_client.user_id):
 		return
 	order_target = -1
 	selected = -1
 	feedback = "Назначение подтверждено сервером." if response.get("ok", false) else "Нет подтверждения. Проверяем состояние заказа."
-	await load_online()
+	await load_online(true)
