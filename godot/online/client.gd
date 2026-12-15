@@ -11,6 +11,8 @@ var user_id = ""
 const REDIRECT = "vozrozhdenie://auth/callback"
 const PENDING = "user://google_pkce.json"
 const SESSION_GOOGLE = "user://google_session.json"
+const WindowsCallback := preload("res://online/windows_oauth_callback.gd")
+var windows_callback: WindowsCallback
 
 static func valid_account_id(id: String) -> bool:
 	var parts := id.split("-")
@@ -107,40 +109,69 @@ func store_session(data: Variant, expected_user_id: String = "") -> Dictionary:
 	return {"ok":true}
 
 func begin_google() -> Dictionary:
+	if VisualPreview.active():
+		return failure("Локальный предпросмотр: сервер отключён")
 	if auth_busy:
 		return failure("Подключение уже выполняется")
-	if not Engine.has_singleton("CityVoice"):
-		return failure("Для входа нужна Android-сборка")
-	var bridge = Engine.get_singleton("CityVoice")
-	bridge.takeGoogleCallback()
+	var redirect := REDIRECT
+	if Engine.has_singleton("CityVoice"):
+		Engine.get_singleton("CityVoice").takeGoogleCallback()
+	elif OS.get_name() == "Windows":
+		if windows_callback == null:
+			windows_callback = WindowsCallback.new()
+		if windows_callback.server.is_listening():
+			return failure("Завершите вход в браузере или дождитесь окончания попытки.")
+		if windows_callback.start() != OK:
+			return failure("Не удалось открыть локальный адрес входа. Закройте другие окна игры и попробуйте снова.")
+		redirect = WindowsCallback.REDIRECT
+	else:
+		return failure("Вход доступен в Android-сборке или Godot на Windows.")
 	var verifier = Crypto.new().generate_random_bytes(48).hex_encode()
 	var challenge = Marshalls.raw_to_base64(verifier.sha256_buffer()).replace("+","-").replace("/","_").replace("=","")
 	var f = FileAccess.open(PENDING,FileAccess.WRITE)
 	if f == null:
+		stop_windows_callback()
 		return failure("Не удалось начать вход")
 	f.store_string(JSON.stringify({"verifier":verifier,"created":int(Time.get_unix_time_from_system())}))
 	f.flush()
 	var write_error := f.get_error()
 	f.close()
 	if write_error != OK:
-		DirAccess.remove_absolute(PENDING)
+		stop_windows_callback()
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(PENDING))
 		return failure("Не удалось сохранить данные входа")
-	var url = BASE+"/auth/v1/authorize?provider=google&redirect_to="+REDIRECT.uri_encode()+"&code_challenge="+challenge+"&code_challenge_method=s256"
+	var url = BASE+"/auth/v1/authorize?provider=google&redirect_to="+redirect.uri_encode()+"&code_challenge="+challenge+"&code_challenge_method=s256"
 	if OS.shell_open(url) != OK:
-		DirAccess.remove_absolute(PENDING)
+		stop_windows_callback()
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(PENDING))
 		return failure("Не удалось открыть браузер")
 	return {"ok":true}
 
+func stop_windows_callback() -> void:
+	if windows_callback != null:
+		windows_callback.stop()
+
 func has_google_callback() -> bool:
-	return Engine.has_singleton("CityVoice") and bool(Engine.get_singleton("CityVoice").hasGoogleCallback())
+	if VisualPreview.active():
+		return false
+	if Engine.has_singleton("CityVoice"):
+		return bool(Engine.get_singleton("CityVoice").hasGoogleCallback())
+	if windows_callback == null:
+		return false
+	windows_callback.poll()
+	return windows_callback.result != ""
 
 func finish_google() -> Dictionary:
 	if auth_busy:
 		return failure("Подключение уже выполняется")
 	if not has_google_callback():
 		return failure("Ожидается вход через Google")
-	var callback = str(Engine.get_singleton("CityVoice").takeGoogleCallback())
+	var callback := str(Engine.get_singleton("CityVoice").takeGoogleCallback()) if Engine.has_singleton("CityVoice") else windows_callback.take_result()
+	if callback == "error:expired":
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(PENDING))
+		return failure("Время входа истекло. Нажмите «Войти через Google» ещё раз.")
 	if not callback.begins_with("code:"):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(PENDING))
 		return failure("Вход отменён или отклонён. Попробуйте снова.")
 	var f = FileAccess.open(PENDING,FileAccess.READ)
 	if f == null:
