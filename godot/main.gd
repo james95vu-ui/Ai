@@ -640,6 +640,7 @@ func _ready():
 		var startup_offline_reward := construction_offline_income(startup_offline_seconds) + offline_development_reward(startup_offline_seconds)
 		pending_local_offline_reward = startup_offline_reward
 		if not cached_account_id.is_empty():
+			await bootstrap_clean_owner_wallet(cached_account_id)
 			await refresh_personal_wallet_status(cached_account_id)
 		if not city.is_empty() and Characters.valid(avatar_id):
 			if personal_wallet_status == "local" and pending_local_offline_reward > 0:
@@ -706,6 +707,11 @@ func _exit_tree():
 	Characters.portrait_material = null
 	NavigationArt.textures.clear()
 	TapReference.panel_appearances.clear()
+
+func bootstrap_clean_owner_wallet(account_id: String) -> void:
+	if VisualPreview.active() or account_id.is_empty() or account_id != str(online_client.user_id):
+		return
+	await online_client.call_rpc("game_bootstrap_clean_owner_wallet_v1")
 
 func refresh_cached_session():
 	if silent_connect_busy or not game_unlocked or str(online_client.user_id).is_empty():
@@ -859,6 +865,7 @@ func restore_login():
 		set_login_ui(false,"Не удалось определить аккаунт")
 		return
 	load_server_manager_income_activation(account_id)
+	await bootstrap_clean_owner_wallet(account_id)
 	var local_save_exists := not read_save(SAVE_FILE).is_empty()
 	load_game()
 	await restore_server_name()
@@ -1693,8 +1700,6 @@ func show_screen(i: int):
 	match i:
 		0: map_page()
 		1: open_construction_page() # City construction
-		# Previous city lock is retained for unrelated content.
-		# 1: locked_feature_page("Города")
 		2: quests_page()
 		3: tap_page()
 		4: ranking_page()
@@ -2442,12 +2447,6 @@ func add_boost_card(title: String, icon_name: String, detail: String, status_tex
 	action_button.add_theme_color_override("font_color",Color("#251a05"))
 	action_column.add_child(action_button)
 	return {"status":status,"button":action_button,"progress":progress,"price":price}
-
-func events_page():
-	clear()
-	card("События","Еженедельное испытание и награды за развитие города")
-	body.add_child(button("Испытание недели",open_quests.bind(1)))
-	body.add_child(button("Награды этапов",show_screen.bind(1)))
 
 func notifications_page():
 	if city == "":
@@ -3525,7 +3524,7 @@ var server_super_ready := false
 var server_super_balance: int = 0
 
 func display_super_balance() -> String:
-	if legacy_super_retired:
+	if server_super_ready or legacy_super_retired:
 		return format_number(server_super_balance) if server_super_ready else "—"
 	return format_number(super_coins)
 
@@ -4398,29 +4397,6 @@ func construction_offline_income(seconds: int) -> int:
 func building_page(from_upgrades: bool = false):
 	building_page_legacy(from_upgrades)
 
-func locked_feature_page(feature_name: String):
-	set_header_visible(true)
-	clear()
-	body.add_theme_constant_override("separation",14)
-	var title := upgrade_heading(feature_name,38)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	body.add_child(title)
-	body.add_child(locked_feature_panel())
-
-func locked_feature_panel(minimum_height: float = 0.0) -> PanelContainer:
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size.y = minimum_height
-	panel.add_theme_stylebox_override("panel",NavigationArt.panel(true))
-	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation",10)
-	content.alignment = BoxContainer.ALIGNMENT_CENTER
-	panel.add_child(content)
-	content.add_child(label("Раздел временно закрыт",25,GOLD))
-	content.add_child(label("Мы готовим обновление этого раздела",19,Color("#bfc1cc")))
-	var lock := label("🔒",54,GOLD)
-	content.add_child(lock)
-	return panel
-
 func building_page_legacy(from_upgrades: bool = false):
 	set_header_visible(true)
 	clear()
@@ -4997,25 +4973,6 @@ func add_server_task_navigation() -> void:
 		add_reward_dot(tab,task_category_has_reward(i),12.0,6.0,4.0)
 		tabs.add_child(tab)
 
-func _legacy_server_daily_tasks_page() -> void:
-	add_server_task_navigation()
-	body.add_child(label("Ежедневные задания",25,GOLD))
-	body.add_child(label("Период и повторная выдача определяются часами сервера по UTC.",15,Color("#aebdcb")))
-	if personal_server_daily_task_fresh and personal_wallet_status == "server":
-		task_card("Ежедневный вход • %s UTC" % personal_server_daily_period,1,1,500,personal_server_daily_login_claimed,claim_personal_daily_login,0)
-	else:
-		body.add_child(label("Статус серверного задания проверяется; получение временно отключено.",16,Color("#e8c86c")))
-	task_unavailable_card("1 000 подтверждённых тапов", "Существующая награда: 3 000 монет с коэффициентом силы и 10 жетонов. Дневной счётчик и сила пока не серверные.")
-	task_unavailable_card("Вклад в город", "Существующая награда: 2 000 монет и 5 жетонов. Этот локальный прогресс пока не переносится.")
-	task_unavailable_card("Приглашение друга", "Существующая награда: 1 000 монет и 2 жетона. Подтверждение задания пока локальное.")
-	task_unavailable_card("Активация ускорения", "Существующая награда: 750 монет и 3 жетона. Дневная отметка задания пока локальная.")
-	body.add_child(label("Онлайн-выплата этого задания — только 500 личных монет. Городские жетоны и вклад не изменяются.",15,Color("#aebdcb")))
-
-func _legacy_server_weekly_tasks_page() -> void:
-	add_server_task_navigation()
-	body.add_child(label("Еженедельные задания",25,GOLD))
-	task_unavailable_card("15 000 тапов за неделю", "Текущие правила: награда 12 000 монет с существующим коэффициентом силы и 50 жетонов. Недельный счётчик пока локальный, а сила ещё не серверная; прогресс и выплата отключены онлайн.")
-
 func server_daily_tasks_page() -> void:
 	add_server_task_navigation()
 	body.add_child(label("Ежедневные задания",25,GOLD))
@@ -5584,11 +5541,18 @@ func more_page():
 	chat_entry.disabled = not text_chat_enabled
 	grid.add_child(chat_entry)
 	grid.add_child(game_button("Мэр города","crown",online_page.bind("mayor"),126,22))
-	grid.add_child(game_button("Сервисы","more",services_page,126,22))
-	grid.add_child(game_button("События","calendar",events_page,126,22))
-	grid.add_child(game_button("Уведомления","calendar",notifications_page,126,22))
-	grid.add_child(game_button("Админ-панель","shield",online_page.bind("admin"),126,22))
+	add_verified_admin_entry(grid)
 	grid.add_child(game_button("Магазин оформления","gift",open_shop_from_more,126,22))
+
+func add_verified_admin_entry(grid: GridContainer) -> void:
+	var account := str(online_client.user_id)
+	if VisualPreview.active() or account.is_empty():
+		return
+	var result: Dictionary = await online_client.call_rpc("game_is_owner")
+	if not is_instance_valid(grid) or not grid.is_inside_tree() or grid.is_queued_for_deletion() or account != str(online_client.user_id):
+		return
+	if result.get("ok",false) and result.get("data",false) == true:
+		grid.add_child(game_button("Управление игрой","shield",online_page.bind("admin"),126,22))
 
 func open_bottom_shop():
 	shop_return_screen = 3
@@ -5840,7 +5804,6 @@ func profile_page():
 			stats_rows.add_child(divider)
 	body.add_child(profile_link_row("Достижения","profile/medal",open_quests.bind(2)))
 	body.add_child(profile_link_row("Реферальная программа","profile/group",copy_game_invite))
-	body.add_child(profile_link_row("Поддержка","profile/help",community_page.bind("Поддержка")))
 	apply_profile_font_tree(body)
 	apply_profile_font_tree(nav_shell)
 
@@ -7699,17 +7662,6 @@ func profile_progress_style(color: Color, radius: int) -> StyleBoxFlat:
 	box.set_content_margin_all(0.0)
 	return box
 
-func services_page():
-	clear()
-	body.add_child(button("Менеджеры",manager_page))
-	body.add_child(button("Улучшения энергии",energy_page))
-	body.add_child(button("Ускорители",boost_page))
-
-func community_page(title: String):
-	clear()
-	card(title,"Недоступно без серверного подключения")
-
-
 func statistics_page(from_tap: bool = false):
 	clear()
 	card("Личные монеты",personal_wallet_display_text())
@@ -8980,18 +8932,21 @@ func _process(delta):
 		refresh_server_city()
 	if not server_manager_income_active:
 		energy = minf(capacity,energy+delta*energy_regen_per_second())
+	var legacy_income := not personal_wallet_blocks_local_economy()
 	passive += delta
 	if passive >= 1:
 		var seconds = int(passive)
 		passive -= seconds
-		credit_coins(passive_income()*seconds)
+		if legacy_income:
+			credit_coins(passive_income()*seconds)
 		if ConstructionRules.advance_owned(construction_state, int(Time.get_unix_time_from_system())):
 			save_game()
-	development_income_fraction += delta * float(development_income_per_hour()) / 3600.0
-	if development_income_fraction >= 1.0:
-		var development_reward := floori(development_income_fraction)
-		development_income_fraction -= development_reward
-		credit_coins(development_reward)
+	if legacy_income:
+		development_income_fraction += delta * float(development_income_per_hour()) / 3600.0
+		if development_income_fraction >= 1.0:
+			var development_reward := floori(development_income_fraction)
+			development_income_fraction -= development_reward
+			credit_coins(development_reward)
 
 	show_rank_promotion()
 	elapsed += delta
