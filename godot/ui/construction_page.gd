@@ -85,7 +85,7 @@ func render() -> void:
 		show_passport()
 	else:
 		show_homes()
-	action(self, "‹ К плану смены", navigate.bind("shift"))
+
 
 func open_category(next: String) -> void:
 	if next == "orders":
@@ -284,7 +284,15 @@ func show_orders() -> void:
 	if not game.construction_presence.job_finished.is_connected(refresh_orders):
 		game.construction_presence.job_finished.connect(refresh_orders)
 	var connection := caption(cell, "", 15, TEAL)
-	game.construction_presence.network_changed.connect(connection.set_text)
+	connection.hide()
+	var connection_signal: Signal = game.construction_presence.network_changed
+	var show_connection := func(message: String):
+		connection.text = message
+		connection.visible = not message.is_empty()
+	connection_signal.connect(show_connection)
+	connection.tree_exiting.connect(func():
+		if connection_signal.is_connected(show_connection):
+			connection_signal.disconnect(show_connection), CONNECT_ONE_SHOT)
 	notice.text = "Мой городской баланс: %s монет" % game.format_number(int(snapshot.city_balance))
 	if order_manage:
 		caption(cell,"Мои сетевые стройки",23,GOLD)
@@ -317,7 +325,7 @@ func show_orders() -> void:
 			var speed := 1.0 + (int(specialist.level) - 1) * 0.1 if Rules.manager_stage(id) == int(order.phase) else 1.0 / 3.0
 			caption(row, "%s · около %s" % [Rules.specialist_name(id), duration(ceili(float(order.remaining) / speed))])
 			if bool(order.own) == (int(order.rate) == 0):
-				action(row, "Назначить" if order.own else "Принять заказ", submit_order_rpc.bind("private_build_accept_v1", {"p_order":order.id,"p_specialist":id}, notice))
+				action(row, "Назначить" if order.own else "Принять заказ", submit_order_rpc.bind("private_build_accept_v1", {"p_order":order.id,"p_specialist":id}, notice), true)
 	if focused_order >= 0:
 		if not shown:
 			caption(cell, "Заказ уже недоступен. Открой общий список.")
@@ -546,7 +554,7 @@ func show_specialists() -> void:
 		var level := Rules.level(game.construction_state, id)
 		if level == 0:
 			var price := Rules.hire_price(game.construction_state.specialists.size() + int(game.managers))
-			action(cell, "Нанять · %s монет" % game.format_number(price), confirm_purchase.bind(id, 0, price))
+			action(cell, "Нанять · %s монет" % game.format_number(price), confirm_purchase.bind(id, 0, price), true)
 			continue
 		var on_job := Rules.busy(game.construction_state, id)
 		caption(cell, "Ур. %d · %s · %d монет/с в тапалке" % [level, "занят" if on_job else "свободен", 0 if on_job else Economy.manager_rate(level)])
