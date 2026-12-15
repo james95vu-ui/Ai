@@ -1,0 +1,141 @@
+name: Vozrozhdenie ChR 0.9.0 APK
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches:
+      - codex/android-build-20261203
+    paths:
+      - .github/workflows/godot-android-candidate.yml
+permissions:
+  contents: read
+  actions: read
+jobs:
+  android:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/android-candidate-20261215' && github.event.pull_request.base.sha == '47a6cb1ec9b9e2923f6b9ffb342b33574f9cfe65'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Godot and templates
+        run: |
+          V=4.7.2
+          curl -fL "https://github.com/godotengine/godot/releases/download/$V-stable/Godot_v$V-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install /tmp/godot/Godot_v$V-stable_linux.x86_64 /usr/local/bin/godot
+          curl -fL "https://github.com/godotengine/godot/releases/download/$V-stable/Godot_v$V-stable_export_templates.tpz" -o /tmp/templates.zip
+          unzip -q /tmp/templates.zip -d /tmp/godot-templates
+          mkdir -p ~/.local/share/godot/export_templates
+          mv /tmp/godot-templates/templates ~/.local/share/godot/export_templates/$V.stable
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.1'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Compile CityVoice Android library
+        working-directory: android-voice
+        run: gradle assembleRelease --no-daemon --max-workers=2
+      - name: Package CityVoice plugin
+        run: |
+          mkdir -p godot/addons/city_voice/bin
+          cp android-voice/build/outputs/aar/*.aar godot/addons/city_voice/bin/cityvoice-release.aar
+      - name: Verify Android SDK
+        run: |
+          command -v sdkmanager
+          test -x "$ANDROID_HOME/build-tools/35.0.1/apksigner"
+          test -x "$ANDROID_HOME/platform-tools/adb"
+      - uses: actions/cache/restore@v4
+        id: android-debug-signing
+        with:
+          path: ~/.android/debug.keystore
+          key: godot-prototype-debug-signing-v1
+      - name: Require the existing update signing key
+        env:
+          SIGNING_CACHE_HIT: ${{ steps.android-debug-signing.outputs.cache-hit }}
+        run: |
+          test "$SIGNING_CACHE_HIT" = "true" || { echo "::error::The original APK signing key is missing. Refusing to create an incompatible update."; exit 1; }
+          test -s "$HOME/.android/debug.keystore"
+      - name: Configure Android
+        run: |
+          mkdir -p ~/.config/godot ~/.android
+          test -s ~/.android/debug.keystore
+          printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME/.android/debug.keystore" > ~/.config/godot/editor_settings-4.7.tres
+      - name: Import original city artwork
+        run: |
+          python3 -m venv /tmp/voz-assets-env
+          /tmp/voz-assets-env/bin/pip install --disable-pip-version-check fonttools==4.55.3 Pillow==11.3.0
+          /tmp/voz-assets-env/bin/python - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          root=Path('vozrozhdenie-chr-android/app/src/main/assets')
+          for name in ['city-reconstruction-realistic.jpg','city-phone.jpg','city-panorama.webp']:
+              try:
+                  with Image.open(root/name) as im:
+                      im.convert('RGB').save('godot/city.jpg',quality=92)
+                  break
+              except (OSError,ValueError):
+                  print('Invalid image:',name)
+          else:
+              raise SystemExit('No valid city artwork')
+          PY
+          cp vozrozhdenie-chr-android/app/src/main/assets/chechnya-city-map.webp godot/map.webp
+          cp vozrozhdenie-chr-android/app/src/main/assets/utro-nad-gorodom.ogg godot/music.ogg
+          /tmp/voz-assets-env/bin/python godot/tools/generate_display_font.py godot/ui/fonts/vozrozhdenie_display.ttf
+          /tmp/voz-assets-env/bin/python godot/tools/prepare_portraits.py
+          /tmp/voz-assets-env/bin/python godot/tools/verify_city_graphics.py
+      - name: Download the previous 0.8.0 APK for certificate comparison
+        uses: actions/download-artifact@v4
+        with:
+          name: vozrozhdenie-godot-android
+          run-id: 48728221956
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/previous-apk
+      - name: Import and export
+        run: |
+          mkdir -p godot/build
+          "$ANDROID_HOME/platform-tools/adb" start-server
+          godot --headless --path godot --editor --import
+          mkdir -p godot/android/build
+          unzip -oq "$HOME/.local/share/godot/export_templates/4.7.2.stable/android_source.zip" -d godot/android/build
+          printf '4.7.2.stable\n' > godot/android/.build_version
+          touch godot/android/build/.gdignore
+          test -f godot/android/build/build.gradle
+          set -o pipefail
+          godot --headless --path godot --script res://main.gd --check-only 2>&1 | tee /tmp/godot-check.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" /tmp/godot-check.log; then exit 1; fi
+          godot --headless --path godot --quit-after 10 2>&1 | tee /tmp/godot-smoke.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" /tmp/godot-smoke.log; then exit 1; fi
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$HOME/.android/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_USER=androiddebugkey
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=android
+          test -s "$HOME/.local/share/godot/export_templates/4.7.2.stable/android_debug.apk"
+          test -s "$HOME/.local/share/godot/export_templates/4.7.2.stable/android_release.apk"
+          sed -i "s|^keystore/release=.*|keystore/release=\"$HOME/.android/debug.keystore\"|" godot/export_presets.cfg
+          "$ANDROID_HOME/platform-tools/adb" start-server
+          godot --headless --verbose --path godot --export-release Android "$PWD/godot/build/vozrozhdenie-android.apk"
+          test -s godot/build/vozrozhdenie-android.apk
+          expected_cert="$(keytool -exportcert -alias androiddebugkey -keystore "$HOME/.android/debug.keystore" -storepass android | sha256sum | cut -d' ' -f1)"
+          actual_cert="$("$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --print-certs godot/build/vozrozhdenie-android.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          test "$actual_cert" = "$expected_cert"
+          old_apk="$RUNNER_TEMP/previous-apk/vozrozhdenie-android.apk"
+          test -s "$old_apk"
+          old_cert="$("$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --print-certs "$old_apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          [[ "$old_cert" =~ ^[0-9a-f]{64}$ ]]
+          test "$actual_cert" = "$old_cert"
+          badging="$("$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging godot/build/vozrozhdenie-android.apk)"
+          printf '%s\n' "$badging" | sed -n '/^package: /p; /^application-label:/p'
+          grep -Fq "package: name='com.vozrozhdenie.chr.prototype' versionCode='9' versionName='0.9.0'" <<< "$badging"
+          printf 'APK signing certificate SHA-256: %s\n' "$actual_cert"
+          sha256sum godot/build/vozrozhdenie-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vozrozhdenie-chr-0.9.0-apk
+          path: godot/build/vozrozhdenie-android.apk
+          retention-days: 90
+          if-no-files-found: error
