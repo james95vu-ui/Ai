@@ -113,10 +113,10 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" /tmp/godot-smoke.log; then exit 1; fi
           godot --headless --path godot --script res://tools/cloud_conflict_touch_test.gd -- --visual-preview 2>&1 | tee /tmp/godot-touch.log
           # Allow only the known headless engine shutdown diagnostic after the test passed.
-          awk '/PASS cloud save choices/ {passed=1} /^ERROR: [0-9]+ resources still in use at exit \(run with `--verbose` for details\)\.$/ && passed {next} /^ERROR:|SCRIPT ERROR|Parse Error/ {print; bad=1} END {exit (bad || !passed)}' /tmp/godot-touch.log
+          awk '{sub(/\r$/, "")} /PASS cloud save choices/ {passed=1} /^ERROR: [0-9]+ resources still in use at exit \(run with --verbose for details\)\.$/ && passed {next} /^ERROR:|SCRIPT ERROR|Parse Error/ {print; bad=1} END {exit (bad || !passed)}' /tmp/godot-touch.log
           godot --headless --path godot --script res://tools/personal_wallet_hud_test.gd -- --visual-preview 2>&1 | tee /tmp/godot-wallet.log
           # Allow only the known headless engine shutdown diagnostic after the test passed.
-          awk '/PASS personal wallet HUD/ {passed=1} /^ERROR: [0-9]+ resources still in use at exit \(run with `--verbose` for details\)\.$/ && passed {next} /^ERROR:|SCRIPT ERROR|Parse Error/ {print; bad=1} END {exit (bad || !passed)}' /tmp/godot-wallet.log
+          awk '{sub(/\r$/, "")} /PASS personal wallet HUD/ {passed=1} /^ERROR: [0-9]+ resources still in use at exit \(run with --verbose for details\)\.$/ && passed {next} /^ERROR:|SCRIPT ERROR|Parse Error/ {print; bad=1} END {exit (bad || !passed)}' /tmp/godot-wallet.log
           export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$HOME/.android/debug.keystore"
           export GODOT_ANDROID_KEYSTORE_RELEASE_USER=androiddebugkey
           export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=android
