@@ -335,6 +335,7 @@ var personal_income_upgrade_claimable := 0
 var personal_income_upgrade_price := 3600
 var personal_income_upgrade_fresh := false
 var personal_income_upgrade_busy := false
+var personal_income_upgrade_status_busy := false
 var personal_income_upgrade_clock := 0.0
 var personal_income_upgrade_generation := 0
 var pending_local_offline_reward := 0
@@ -2323,13 +2324,22 @@ func income_page():
 	clear()
 	if server_manager_income_active:
 		if personal_income_upgrade_fresh:
-			card("Server personal passive income", "+%s coins/hour · level %d/20" % [format_number(personal_income_upgrade_rate), personal_income_upgrade_level])
-			body.add_child(label("Pending server-confirmed income: %s coins. Level and income come from the server; local saved coins and city projects are separate." % format_number(personal_income_upgrade_claimable),16,Color("#bfc1cc")))
+			card("Автоматический доход", "%s монет в час · уровень %d/20" % [format_number(personal_income_upgrade_rate),personal_income_upgrade_level])
+			if personal_income_upgrade_level == 0:
+				body.add_child(label("Доход ещё не куплен. Первый уровень за %s монет даёт 3 600 монет в час." % format_number(personal_income_upgrade_price),17,Color("#f0bd72")))
+				if personal_wallet_balance_fresh and personal_wallet_balance < personal_income_upgrade_price:
+					body.add_child(label("Для покупки не хватает %s личных монет." % format_number(personal_income_upgrade_price-personal_wallet_balance),17,Color("#f0bd72")))
+			else:
+				body.add_child(label("Пока игра открыта, сервер переводит доход в кошелёк примерно каждые 30 секунд. Вне игры копится до двух часов.",17,Color("#bfc1cc")))
+				if personal_income_upgrade_claimable > 0:
+					body.add_child(label("Накоплено к зачислению: %s монет." % format_number(personal_income_upgrade_claimable),17,Color("#bfc1cc")))
 		else:
-			body.add_child(label("Server passive-income status is unavailable. Saved local income is not used for this account.",16,Color("#f0bd72")))
-		body.add_child(game_button("City projects","city",show_building_picker,82,21,true))
-		body.add_child(game_button("Managers","person",manager_page,82,21))
+			body.add_child(label("Сервер пока не подтвердил уровень дохода. Начисления из старого сохранения не используются.",17,Color("#f0bd72")))
+		body.add_child(game_button("Открыть улучшения","coin-growth",show_screen.bind(7),62,20,true))
+		body.add_child(game_button("Доход менеджеров","person",manager_page,62,20))
+		body.add_child(label("Доход менеджеров забирается отдельно кнопкой в их разделе.",16,Color("#bfc1cc")))
 		return
+
 	card("Доход города","+%s монет/час" % format_number(total_income_per_hour()))
 	body.add_child(game_button("Выбрать стройку","city",show_building_picker,82,21,true))
 	body.add_child(game_button("Менеджеры","person",manager_page,82,21))
@@ -2845,7 +2855,7 @@ func upgrade_preview(kind: String) -> String:
 	if kind == "income" and server_manager_income_active:
 		var current_rate := Economy.stepped_reward(level,5) * 3600
 		var next_rate := Economy.stepped_reward(next,5) * 3600
-		return value_preview(current_rate,next_rate,"coins/hour")
+		return value_preview(current_rate,next_rate,"монет/ч")
 	match kind:
 		"income":
 			var gain := Economy.stepped_reward(next, 5) - Economy.stepped_reward(level, 5)
@@ -3031,6 +3041,7 @@ func load_server_manager_income_activation(account_id: String) -> void:
 	personal_income_upgrade_price = 3600
 	personal_income_upgrade_fresh = false
 	personal_income_upgrade_busy = false
+	personal_income_upgrade_status_busy = false
 	personal_income_upgrade_clock = 0.0
 	personal_income_upgrade_generation += 1
 	personal_wallet_status = "local" if account_id.is_empty() else "offline_unknown"
@@ -3767,19 +3778,25 @@ func refresh_personal_energy_upgrade_status(account_id: String) -> void:
 	refresh()
 
 func refresh_personal_income_upgrade_status(account_id: String) -> void:
-	personal_income_upgrade_fresh = false
+	if personal_income_upgrade_busy or personal_income_upgrade_status_busy:
+		return
 	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or personal_wallet_status != "server":
 		return
+	personal_income_upgrade_status_busy = true
 	personal_income_upgrade_generation += 1
 	var request_generation := personal_income_upgrade_generation
 	var response: Dictionary = await online_client.call_rpc("game_personal_income_upgrade_status_v1")
+	if request_generation == personal_income_upgrade_generation:
+		personal_income_upgrade_status_busy = false
 	if request_generation != personal_income_upgrade_generation or account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or personal_wallet_status != "server":
 		return
 	if not response.get("ok",false) or not response.get("data") is Dictionary:
+		personal_income_upgrade_fresh = false
 		update_personal_wallet_hud()
 		return
 	var data: Dictionary = response.data
 	if not bool(data.get("enabled",false)) or str(data.get("source","")) != "server_personal_income_upgrade_v1":
+		personal_income_upgrade_fresh = false
 		update_personal_wallet_hud()
 		return
 	var level := int(data.get("level",-1))
@@ -3789,6 +3806,7 @@ func refresh_personal_income_upgrade_status(account_id: String) -> void:
 	var price := int(data.get("next_price",-1))
 	var expected_price := Economy.price(Economy.BASE_PRICES.income,level) if level >= 0 and level < UPGRADE_LIMITS.income else 0
 	if level < 0 or level > UPGRADE_LIMITS.income or rate != Economy.stepped_reward(level,5)*3600 or balance < 0 or claimable < 0 or price != expected_price:
+		personal_income_upgrade_fresh = false
 		update_personal_wallet_hud()
 		return
 	personal_income_upgrade_level = level
@@ -3798,7 +3816,8 @@ func refresh_personal_income_upgrade_status(account_id: String) -> void:
 	personal_income_upgrade_fresh = true
 	personal_wallet_balance = balance
 	personal_wallet_balance_fresh = true
-	personal_income_upgrade_clock = 30.0 if claimable > 0 else 0.0
+	if claimable > 0 and level > 0:
+		personal_income_upgrade_clock = maxf(personal_income_upgrade_clock,30.0)
 	update_personal_wallet_hud()
 	if current == 7 or current == 3:
 		refresh()
@@ -3807,7 +3826,7 @@ func perform_personal_income_upgrade_action(action: String) -> void:
 	var account_id := str(online_client.user_id)
 	if action not in ["purchase","settle"] or not server_manager_income_active:
 		return
-	if personal_income_upgrade_busy or not personal_income_upgrade_fresh or personal_wallet_status != "server" or not personal_wallet_balance_fresh or not personal_upgrade_account_current():
+	if personal_income_upgrade_busy or personal_income_upgrade_status_busy or not personal_income_upgrade_fresh or personal_wallet_status != "server" or not personal_wallet_balance_fresh or not personal_upgrade_account_current():
 		return
 	if action == "purchase" and (personal_income_upgrade_level >= UPGRADE_LIMITS.income or personal_wallet_balance < personal_income_upgrade_price):
 		return
@@ -3816,6 +3835,9 @@ func perform_personal_income_upgrade_action(action: String) -> void:
 	var request_generation := personal_income_upgrade_generation
 	var nonce_kind := "income_upgrade_purchase" if action == "purchase" else "income_upgrade_settle"
 	var nonce := ensure_personal_upgrade_nonce(account_id,nonce_kind)
+	if nonce.is_empty():
+		personal_income_upgrade_busy = false
+		return
 	var response: Dictionary = await online_client.call_rpc("game_personal_income_upgrade_action_v1",{"p_action":action,"p_request":nonce})
 	if request_generation != personal_income_upgrade_generation or account_id != str(online_client.user_id) or account_id != personal_wallet_account_id:
 		return
@@ -3855,7 +3877,7 @@ func perform_personal_income_upgrade_action(action: String) -> void:
 	refresh()
 
 func update_personal_income_upgrade_tick(delta: float) -> void:
-	if not server_manager_income_active or personal_wallet_status != "server" or not personal_income_upgrade_fresh or personal_income_upgrade_level <= 0 or personal_income_upgrade_busy:
+	if not server_manager_income_active or personal_wallet_status != "server" or not personal_income_upgrade_fresh or personal_income_upgrade_level <= 0 or personal_income_upgrade_busy or personal_income_upgrade_status_busy:
 		return
 	personal_income_upgrade_clock += delta
 	if personal_income_upgrade_clock >= 30.0:

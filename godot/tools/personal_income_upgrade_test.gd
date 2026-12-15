@@ -8,6 +8,7 @@ class IncomeClient extends Node:
 	var user_id := ACCOUNT_A
 	var calls: Array[Dictionary] = []
 	var fail_next_action := false
+	var action_delay := 0.0
 	var level := 0
 	var balance := 100000
 	func call_rpc(method: String, payload: Dictionary = {}) -> Dictionary:
@@ -16,6 +17,8 @@ class IncomeClient extends Node:
 			return {"ok":true,"data":{"enabled":true,"source":"server_personal_income_upgrade_v1","balance":balance,"level":level,"max_level":20,
 				"income_per_hour":3600*int(level),"next_price":3600 if level==0 else 4032,"claimable":0}}
 		if method == "game_personal_income_upgrade_action_v1":
+			if action_delay > 0.0:
+				await get_tree().create_timer(action_delay).timeout
 			if fail_next_action:
 				fail_next_action=false
 				return {"ok":false,"error":"connection timeout"}
@@ -63,6 +66,13 @@ func _test() -> void:
 	await game.refresh_personal_income_upgrade_status(ACCOUNT_A)
 	check(game.personal_income_upgrade_fresh and game.personal_income_upgrade_level==0,"Fresh server profile starts at server level zero",failures)
 	check(game.upgrade_level("income")==0 and game.upgrade_cost("income")==3600,"Saved local level and cost do not leak into the server catalog",failures)
+	game.income_page()
+	var informational := false
+	for line in game.body.find_children("*","Label",true,false):
+		if line.text.contains("Доход ещё не куплен"):
+			informational = true
+	check(informational,"The income page explains why level zero earns nothing",failures)
+	game.clear()
 	game.current=7
 	game.upgrades_page()
 	await process_frame
@@ -96,6 +106,14 @@ func _test() -> void:
 	var settle_call: Dictionary=client.calls.back() if not client.calls.is_empty() else {}
 	check(str(settle_call.get("payload",{}).get("p_request",""))==failed_settle_nonce and str(settle_call.get("payload",{}).get("p_action",""))=="settle","Automatic settlement retry keeps its original nonce",failures)
 	check(game.personal_wallet_balance==96430 and game.personal_income_upgrade_rate==3600 and game.coins==777 and game.super_coins==45,"Server settlement updates only the personal server wallet",failures)
+	client.action_delay = 0.12
+	game.update_personal_income_upgrade_tick(30.0)
+	await process_frame
+	var calls_started := client.calls.size()
+	await game.refresh_personal_income_upgrade_status(ACCOUNT_A)
+	check(client.calls.size() == calls_started,"Background income read should not invalidate the in-flight settlement",failures)
+	await create_timer(0.20).timeout
+	check(not game.personal_income_upgrade_busy and game.personal_wallet_balance == 96460,"An overlapping refresh cannot strand the automatic settlement",failures)
 	client.user_id=ACCOUNT_B
 	game.load_server_manager_income_activation(ACCOUNT_B)
 	check(not game.personal_income_upgrade_fresh and game.personal_income_upgrade_level==0 and not game.server_manager_income_active,"Account switch clears passive-upgrade state without importing local level",failures)
