@@ -77,6 +77,22 @@ func _test() -> void:
 		check(not hire_button.disabled,"Server hire button should enable from verified taps and server balance",failures)
 	if game.manager_hire_button != null:
 		check(game.manager_hire_button.disabled,"Legacy local hire remains disabled for an active server wallet",failures)
+	check(game.find_child("ManagerHireButton",true,false) == null and game.find_child("ManagerTrainingButton",true,false) == null, "Old local hire and training cards must not be visible online",failures)
+	root.size = Vector2i(430,932)
+	await process_frame
+	await process_frame
+	check(panel != null and panel.get_global_rect().end.x <= root.get_visible_rect().end.x + 1.0, "Server manager panel must fit a 430px-wide viewport",failures)
+	game.personal_income_upgrade_fresh = true
+	game.personal_income_upgrade_rate = 0
+	game.update_shared_hud_values()
+	check(game.display_hourly_income() == "+0","Old saved income must not leak into the server header",failures)
+	check(game.shared_hud.fields.top_rank.text == game.format_number(1000000),"Header must show the verified wallet, not old local coins",failures)
+	game.personal_ordinary_manager_confirmed_taps = 40
+	game.update_personal_ordinary_manager_panel()
+	var note := panel.find_child("OrdinaryManagerNote",true,false) as Label
+	check(hire_button.disabled and note.text.contains("960"),"Blocked hire must show how many confirmed taps remain",failures)
+	game.personal_ordinary_manager_confirmed_taps = 1000
+	game.update_personal_ordinary_manager_panel()
 	client.fail_next_action = true
 	await game.perform_personal_ordinary_manager_action("hire")
 	var first_nonce := str(client.calls.back().payload.get("p_request","")) if not client.calls.is_empty() else ""
@@ -87,12 +103,16 @@ func _test() -> void:
 	await game.perform_personal_ordinary_manager_action("hire")
 	var hire_call: Dictionary = client.calls.back() if not client.calls.is_empty() else {}
 	check(str(hire_call.get("payload",{}).get("p_request",""))==first_nonce,"Retry reuses the nonce after a timeout",failures)
-	check(game.personal_ordinary_manager_count==1 and game.personal_ordinary_manager_hourly_rate==120,"Server response updates manager count and rate",failures)
+	check(game.personal_ordinary_manager_count==1 and game.personal_ordinary_manager_hourly_rate==120 and game.personal_ordinary_manager_next_price==40000,"Server response updates manager count and rate",failures)
 	check(game.personal_wallet_balance==990000 and game.coins==777 and game.managers==3,"Successful hire debits only the server wallet; local team remains intact",failures)
 	game.personal_ordinary_manager_claimable=120
 	await game.perform_personal_ordinary_manager_action("claim")
 	check(game.personal_wallet_balance==990120 and game.personal_ordinary_manager_claimable==0,"Income claim refreshes balance and pending amount from the server",failures)
 	check(game.coins==777 and game.super_coins==45 and game.managers==3,"Income does not credit the local wallet or city points",failures)
+	game.show_screen(7)
+	await game.refresh_personal_ordinary_manager_status(ACCOUNT_A)
+	await process_frame
+	check(game.find_child("PersonalOrdinaryManagersPanel",true,false) == null, "A background refresh may not open Managers from the Upgrades tab",failures)
 	client.user_id = ACCOUNT_B
 	game.load_server_manager_income_activation(ACCOUNT_B)
 	check(not game.personal_ordinary_manager_fresh and game.personal_ordinary_manager_count==0 and game.personal_ordinary_manager_account_id==ACCOUNT_B,"Switching accounts clears server manager state",failures)

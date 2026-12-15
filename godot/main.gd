@@ -277,6 +277,7 @@ var personal_ordinary_manager_count := 0
 var personal_ordinary_manager_confirmed_taps := 0
 var personal_ordinary_manager_next_price := 0
 var personal_ordinary_manager_hourly_rate := 0
+var personal_ordinary_manager_pending_action := ""
 var personal_ordinary_manager_claimable := 0
 var personal_ordinary_manager_busy := false
 var personal_ordinary_manager_nonces: Dictionary = {}
@@ -1018,7 +1019,7 @@ func update_shared_hud_values():
 	shared_hud.call("fitted_field", "city", city)
 	shared_hud.call("update_header_portrait")
 	shared_hud.call("fitted_field", "energy", "%s / %s" % [format_number(int(energy)),format_number(capacity)])
-	shared_hud.call("fitted_field", "income", "+" + format_number(total_income_per_hour()))
+	shared_hud.call("fitted_field", "income", display_hourly_income())
 	var rank := personal_wallet_current_rank()
 	fields.top_rank.add_theme_color_override("font_color",PlayerRanks.COLORS[rank])
 	fields.rank.add_theme_color_override("font_color",PlayerRanks.COLORS[rank])
@@ -3164,6 +3165,7 @@ func clear_personal_ordinary_manager_state(account_id: String) -> void:
 	personal_ordinary_manager_confirmed_taps = 0
 	personal_ordinary_manager_next_price = 0
 	personal_ordinary_manager_hourly_rate = 0
+	personal_ordinary_manager_pending_action = ""
 	personal_ordinary_manager_claimable = 0
 	personal_ordinary_manager_busy = false
 
@@ -3174,7 +3176,6 @@ func personal_ordinary_manager_ready() -> bool:
 		and personal_ordinary_manager_account_id == account_id and personal_wallet_account_id == account_id
 
 func refresh_personal_ordinary_manager_status(account_id: String) -> void:
-	personal_ordinary_manager_fresh = false
 	if account_id.is_empty() or account_id != str(online_client.user_id) or account_id != personal_wallet_account_id \
 		or personal_wallet_status != "server" or not server_manager_income_active:
 		return
@@ -3184,15 +3185,15 @@ func refresh_personal_ordinary_manager_status(account_id: String) -> void:
 		or account_id != personal_wallet_account_id or personal_wallet_status != "server":
 		return
 	if not response.get("ok",false) or not response.get("data") is Dictionary:
+		personal_ordinary_manager_fresh = false
 		personal_ordinary_manager_status = "network_error"
-		if current == 7:
-			call_deferred("manager_page")
+		update_personal_ordinary_manager_panel()
 		return
 	var data: Dictionary = response.data
 	if not bool(data.get("enabled",false)):
+		personal_ordinary_manager_fresh = false
 		personal_ordinary_manager_status = str(data.get("error","server_mode_unavailable"))
-		if current == 7:
-			call_deferred("manager_page")
+		update_personal_ordinary_manager_panel()
 		return
 	var count := int(data.get("manager_count",-1))
 	var taps := int(data.get("confirmed_taps",-1))
@@ -3204,9 +3205,9 @@ func refresh_personal_ordinary_manager_status(account_id: String) -> void:
 	if str(data.get("source","")) != "server_ordinary_manager_pool_v1" or count < 0 or count > 10 \
 		or taps < 0 or rate != count*120 or price != expected_price or claimable < 0 \
 		or not (balance is int or balance is float) or int(balance) < 0:
+		personal_ordinary_manager_fresh = false
 		personal_ordinary_manager_status = "invalid_server_response"
-		if current == 7:
-			call_deferred("manager_page")
+		update_personal_ordinary_manager_panel()
 		return
 	personal_ordinary_manager_account_id = account_id
 	personal_ordinary_manager_count = count
@@ -3219,8 +3220,19 @@ func refresh_personal_ordinary_manager_status(account_id: String) -> void:
 	personal_ordinary_manager_fresh = true
 	personal_ordinary_manager_status = "ready"
 	update_personal_wallet_hud()
-	if current == 7:
-		call_deferred("manager_page")
+	update_personal_ordinary_manager_panel()
+
+func personal_ordinary_manager_saved_nonce(account_id: String, action: String) -> String:
+	if account_id.is_empty():
+		return ""
+	if VisualPreview.active():
+		return str(personal_ordinary_manager_nonces.get(account_id+":"+action,""))
+	var config := ConfigFile.new()
+	if config.load("user://personal_ordinary_manager_requests.ini") != OK:
+		return ""
+	var saved: Variant = config.get_value(account_id,"requests",{})
+	var value: String = str(saved.get(action,"")) if saved is Dictionary else ""
+	return value if OnlineClient.valid_account_id(value) else ""
 
 func personal_ordinary_manager_request_nonce(account_id: String, action: String) -> String:
 	var request_key := account_id+":"+action
@@ -3264,18 +3276,26 @@ func clear_personal_ordinary_manager_request(account_id: String, action: String)
 
 func perform_personal_ordinary_manager_action(action: String) -> void:
 	var account_id := str(online_client.user_id)
-	if action not in ["hire","claim"] or personal_ordinary_manager_busy or not personal_ordinary_manager_ready():
+	if action not in ["hire","claim"] or personal_ordinary_manager_busy or not server_manager_income_active or account_id != personal_wallet_account_id:
 		return
-	if action == "hire" and (personal_ordinary_manager_count >= 10 or personal_ordinary_manager_confirmed_taps < 1000 \
-		or personal_wallet_balance < personal_ordinary_manager_next_price):
+	if not personal_ordinary_manager_pending_action.is_empty() and personal_ordinary_manager_pending_action != action:
 		return
-	if action == "claim" and personal_ordinary_manager_claimable <= 0:
-		return
+	var has_pending := not personal_ordinary_manager_saved_nonce(account_id,action).is_empty()
+	if not has_pending:
+		if not personal_ordinary_manager_ready():
+			return
+		if action == "hire" and (personal_ordinary_manager_count >= 10 or personal_ordinary_manager_confirmed_taps < 1000 \
+			or personal_wallet_balance < personal_ordinary_manager_next_price):
+			return
+		if action == "claim" and personal_ordinary_manager_claimable <= 0:
+			return
 	var nonce := personal_ordinary_manager_request_nonce(account_id,action)
 	if nonce.is_empty():
-		notify("Could not persist the manager request id. No server action was sent.")
+		notify("Не удалось сохранить запрос. Списания не было.")
 		return
+	personal_ordinary_manager_pending_action = action
 	personal_ordinary_manager_busy = true
+	update_personal_ordinary_manager_panel()
 	var request_generation := personal_wallet_request_generation
 	refresh()
 	var response: Dictionary = await online_client.call_rpc("game_personal_ordinary_managers_action_v1",{
@@ -3287,9 +3307,8 @@ func perform_personal_ordinary_manager_action(action: String) -> void:
 		return
 	if not response.get("ok",false) or not response.get("data") is Dictionary:
 		personal_ordinary_manager_status = "action_unconfirmed"
-		notify("Server did not confirm the manager action. Retry it to reuse the same request id; no local coins were changed.")
-		if current == 7:
-			call_deferred("manager_page")
+		notify("Ответ не получен. Проверь прошлый запрос перед новым наймом.")
+		update_personal_ordinary_manager_panel()
 		return
 	var data: Dictionary = response.data
 	var count := int(data.get("manager_count",-1))
@@ -3311,12 +3330,12 @@ func perform_personal_ordinary_manager_action(action: String) -> void:
 		fields_are_valid = fields_are_valid and charged == 0
 	if not bool(data.get("enabled",false)) or not fields_are_valid:
 		personal_ordinary_manager_status = "invalid_server_response"
-		notify("Manager response did not match the server contract. The local wallet was not changed.")
-		if current == 7:
-			call_deferred("manager_page")
+		notify("Не удалось подтвердить результат. Проверь тот же запрос повторно.")
+		update_personal_ordinary_manager_panel()
 		return
 	personal_ordinary_manager_count = count
 	personal_ordinary_manager_confirmed_taps = taps
+	personal_ordinary_manager_next_price = (count+1)*(count+1)*10000 if count < 10 else 0
 	personal_ordinary_manager_hourly_rate = rate
 	personal_ordinary_manager_claimable = claimable
 	personal_wallet_balance = int(balance)
@@ -3326,15 +3345,14 @@ func perform_personal_ordinary_manager_action(action: String) -> void:
 	personal_ordinary_manager_account_id = account_id
 	personal_ordinary_manager_status = "ready"
 	clear_personal_ordinary_manager_request(account_id,action)
+	personal_ordinary_manager_pending_action = ""
 	update_personal_wallet_hud()
 	if action == "hire":
-		notify("Server manager hired. The local saved team and construction specialists remain separate.")
+		notify("Менеджер нанят.")
 	else:
-		notify("Server credited %s coins of ordinary-manager income." % format_number(amount))
-	if current == 7:
-		manager_page()
-	else:
-		refresh()
+		notify("Зачислено %s монет от менеджеров." % format_number(amount))
+	update_personal_ordinary_manager_panel()
+	refresh()
 
 func apply_personal_coin_cosmetics_data(data: Dictionary, account_id: String) -> bool:
 	if account_id.is_empty() or account_id != str(online_client.user_id) or account_id != personal_wallet_account_id:
@@ -3983,6 +4001,7 @@ func submit_confirmed_tap(viewport_position: Vector2 = Vector2.INF, already_puls
 	check_day()
 	taps = int(result.get("taps", taps+1))
 	personal_server_confirmed_taps = maxi(personal_server_confirmed_taps, taps)
+	personal_ordinary_manager_confirmed_taps = maxi(personal_ordinary_manager_confirmed_taps, taps)
 	if server_manager_income_active and not personal_server_tap_achievements_fresh:
 		call_deferred("refresh_personal_tap_achievements_status", account_id)
 	daily_taps += 1
@@ -4015,6 +4034,13 @@ func development_income_per_hour() -> int:
 	for i in range(development_levels.size()):
 		total += Economy.development_rate(i, development_levels[i])
 	return total
+
+func display_hourly_income() -> String:
+	if not personal_wallet_blocks_local_economy():
+		return "+"+format_number(total_income_per_hour())
+	if personal_wallet_status != "server" or not personal_income_upgrade_fresh or not personal_ordinary_manager_fresh:
+		return "—"
+	return "+"+format_number(personal_income_upgrade_rate+personal_ordinary_manager_hourly_rate)
 
 func total_income_per_hour() -> int:
 	return passive_income() * 3600 + development_income_per_hour()
@@ -8040,9 +8066,18 @@ func manager_page():
 	body.add_child(title)
 	body.add_child(label("Нанимайте менеджеров и увеличивайте пассивный доход",21,Color("#bfc1cc")))
 	add_upgrade_tabs("Менеджеры")
-	if server_manager_income_active:
+	if personal_wallet_blocks_local_economy():
+		manager_hire_button = null
+		manager_training_button = null
+		var account_id := str(online_client.user_id)
+		for action in ["hire","claim"]:
+			if not personal_ordinary_manager_saved_nonce(account_id,action).is_empty():
+				personal_ordinary_manager_pending_action = action
+				break
 		personal_ordinary_managers_panel()
-		body.add_child(label("The saved local manager cards below are disabled in server mode; their displayed local prices do not apply to the server team above.",14,Color("#d7b78b")))
+		if server_manager_income_active and not personal_ordinary_manager_fresh:
+			refresh_personal_ordinary_manager_status.call_deferred(account_id)
+		return
 	if player_level() < 10:
 		var locked := PanelContainer.new()
 		locked.custom_minimum_size.y = 208
@@ -8134,32 +8169,70 @@ func personal_ordinary_managers_panel() -> void:
 	panel.add_theme_stylebox_override("panel",NavigationArt.panel(true))
 	body.add_child(panel)
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation",8)
+	content.add_theme_constant_override("separation",10)
 	panel.add_child(content)
-	content.add_child(upgrade_heading("Ordinary manager team · server wallet",22))
-	content.add_child(label("Server contract: 1,000 confirmed taps to hire; next count squared × 10,000 coins; maximum 10. Each manager adds 120 coins/hour. Server-time income is capped at 24 hours and is separate from construction specialists.",15,Color("#bfc1cc")))
-	var count_text := "—" if not personal_ordinary_manager_fresh else "%d / 10" % personal_ordinary_manager_count
-	var taps_text := "—" if not personal_ordinary_manager_fresh else "%s / 1,000 confirmed taps" % format_number(personal_ordinary_manager_confirmed_taps)
-	var rate_text := "—" if not personal_ordinary_manager_fresh else "%s coins/hour" % format_number(personal_ordinary_manager_hourly_rate)
-	var income_text := "—" if not personal_ordinary_manager_fresh else "%s coins" % format_number(personal_ordinary_manager_claimable)
-	content.add_child(label("Server managers: %s   •   %s   •   Income: %s" % [count_text,taps_text,rate_text],16,Color("#65ded1")))
-	if personal_ordinary_manager_status == "action_unconfirmed":
-		content.add_child(label("Last action is unconfirmed. Retry the same button to reconcile with the server; the request id is reused.",14,Color("#e7bd78")))
-	elif not personal_ordinary_manager_fresh:
-		content.add_child(label("Server status unavailable. Reconnect to load this team. Saved local managers and coins are not used here.",14,Color("#e7bd78")))
-	var action_row := HBoxContainer.new()
-	action_row.add_theme_constant_override("separation",8)
-	content.add_child(action_row)
-	var hire_label := "Server status unavailable" if not personal_ordinary_manager_fresh else ("Maximum reached" if personal_ordinary_manager_count>=10 else format_number(personal_ordinary_manager_next_price)+" personal coins")
-	var hire_button := button("Hire server manager\n"+hire_label,perform_personal_ordinary_manager_action.bind("hire"),64,16)
-	hire_button.name = "OrdinaryManagerHireButton"
-	hire_button.disabled = not personal_ordinary_manager_fresh or personal_ordinary_manager_busy or personal_ordinary_manager_count>=10 \
-		or personal_ordinary_manager_confirmed_taps<1000 or personal_wallet_balance<personal_ordinary_manager_next_price
-	action_row.add_child(hire_button)
-	var claim_button := button("Collect server income\n"+income_text,perform_personal_ordinary_manager_action.bind("claim"),64,16)
-	claim_button.name = "OrdinaryManagerClaimButton"
-	claim_button.disabled = not personal_ordinary_manager_fresh or personal_ordinary_manager_busy or personal_ordinary_manager_claimable<=0
-	action_row.add_child(claim_button)
+	var heading := upgrade_heading("Менеджеры тапалки",24)
+	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(heading)
+	var stats := label("",18,Color("#65ded1"))
+	stats.name = "OrdinaryManagerStats"
+	content.add_child(stats)
+	var note := label("",17,Color("#e7bd78"))
+	note.name = "OrdinaryManagerNote"
+	content.add_child(note)
+	var hire := button("Нанять менеджера",perform_personal_ordinary_manager_action.bind("hire"),58,17)
+	hire.name = "OrdinaryManagerHireButton"
+	hire.clip_text = true
+	content.add_child(hire)
+	var claim := button("Забрать доход",perform_personal_ordinary_manager_action.bind("claim"),58,17)
+	claim.name = "OrdinaryManagerClaimButton"
+	claim.clip_text = true
+	content.add_child(claim)
+	var refresh_button := button("Проверить сервер",func(): refresh_personal_ordinary_manager_status(str(online_client.user_id)),50,17)
+	refresh_button.clip_text = true
+	content.add_child(refresh_button)
+	content.add_child(label("Один менеджер даёт 120 монет в час. Доход копится до 24 часов и выдаётся кнопкой «Забрать доход». Строительная бригада работает отдельно.",16,Color("#bfc1cc")))
+	if managers > 0:
+		content.add_child(label("В старом сохранении: %s. Они не входят в серверную команду и не начисляют серверный доход." % manager_count_text(managers),15,Color("#bfc1cc")))
+	update_personal_ordinary_manager_panel()
+
+func update_personal_ordinary_manager_panel() -> void:
+	var panel := body.find_child("PersonalOrdinaryManagersPanel",true,false)
+	if not is_instance_valid(panel) or not panel.is_inside_tree() or panel.is_queued_for_deletion():
+		return
+	var stats := panel.find_child("OrdinaryManagerStats",true,false) as Label
+	var note := panel.find_child("OrdinaryManagerNote",true,false) as Label
+	var hire := panel.find_child("OrdinaryManagerHireButton",true,false) as Button
+	var claim := panel.find_child("OrdinaryManagerClaimButton",true,false) as Button
+	var ready := personal_ordinary_manager_ready()
+	var pending := personal_ordinary_manager_pending_action
+	var count := personal_ordinary_manager_count
+	var remaining_taps := maxi(0,1000-personal_ordinary_manager_confirmed_taps)
+	var shortage := maxi(0,personal_ordinary_manager_next_price-personal_wallet_balance)
+	stats.text = "Команда: %d / 10\nТапы: %s / 1 000\nДоход команды: %s монет в час" % [
+		count,format_number(personal_ordinary_manager_confirmed_taps),format_number(personal_ordinary_manager_hourly_rate)] if ready else "Серверная команда · данные не подтверждены"
+	var reasons: Array[String] = []
+	if personal_ordinary_manager_busy:
+		reasons.append("Ждём ответ сервера.")
+	elif not pending.is_empty():
+		reasons.append("Последний запрос ещё не подтверждён. Повтори его: нового списания не будет.")
+	elif not ready:
+		reasons.append("Подключись к серверу и проверь доступность.")
+	elif count >= 10:
+		reasons.append("Команда укомплектована.")
+	else:
+		if remaining_taps > 0:
+			reasons.append("До найма: ещё %s подтверждённых тапов." % format_number(remaining_taps))
+		if shortage > 0:
+			reasons.append("Не хватает %s личных монет." % format_number(shortage))
+	note.text = "\n".join(reasons)
+	note.visible = not reasons.is_empty()
+	hire.text = "Проверить прошлый найм" if pending == "hire" else ("Нанять · %s монет" % format_number(personal_ordinary_manager_next_price) if ready and count < 10 else "Нанять менеджера")
+	claim.text = "Проверить прошлую выплату" if pending == "claim" else ("Забрать · %s монет" % format_number(personal_ordinary_manager_claimable) if ready and personal_ordinary_manager_claimable > 0 else "Забрать доход")
+	var can_reconcile := server_manager_income_active and str(online_client.user_id) == personal_wallet_account_id
+	hire.disabled = personal_ordinary_manager_busy or (not can_reconcile if pending == "hire" else (not pending.is_empty() or not ready or count >= 10 or remaining_taps > 0 or shortage > 0))
+	claim.disabled = personal_ordinary_manager_busy or (not can_reconcile if pending == "claim" else (not pending.is_empty() or not ready or personal_ordinary_manager_claimable <= 0))
+
 
 func manager_count_text(count: int) -> String:
 	var last_two := count % 100
@@ -8787,7 +8860,7 @@ func refresh():
 	if upgrade_stats.size() == 3:
 		upgrade_stats[0].text = "%s / %s" % [format_number(int(energy)),format_number(capacity)]
 		upgrade_stats[1].text = personal_wallet_display_text()
-		upgrade_stats[2].text = "+"+format_number(total_income_per_hour())
+		upgrade_stats[2].text = display_hourly_income()
 	if not is_instance_valid(hud):
 		return
 	if is_instance_valid(chat_shortcut):
@@ -8797,7 +8870,7 @@ func refresh():
 	if is_instance_valid(super_hud):
 		super_hud.text = display_super_balance()
 	if is_instance_valid(income_hud):
-		income_hud.text = "+%s /с" % format_number(passive_income())
+		income_hud.text = display_hourly_income() + " / ч"
 	hud.text = personal_wallet_display_text()
 	update_personal_wallet_hud()
 	if is_instance_valid(profile_hud):

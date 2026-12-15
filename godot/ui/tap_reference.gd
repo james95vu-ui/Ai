@@ -613,7 +613,7 @@ func set_coin_wallet_mode(enabled: bool, hide_rank_details: bool = false):
 		top_rank_icon.texture = load(UI_ICONS+"coin.svg")
 		top_rank_icon.modulate = GOLD
 		fields.top_rank.add_theme_color_override("font_color",GOLD)
-		fitted_field("top_rank",game.format_number(game.coins))
+		fitted_field("top_rank",game.personal_wallet_display_text())
 		return
 	top_rank_title.text = "Супермонеты"
 	top_rank_icon.texture = load(UI_ICONS+"coin.svg")
