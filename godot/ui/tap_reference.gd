@@ -327,7 +327,7 @@ func scaled_medallion_rect(rect: Rect2) -> Rect2:
 	var scaled_size := rect.size * MEDALLION_SCALE
 	return Rect2(rect.get_center() - scaled_size * 0.5, scaled_size)
 
-func show_tap_feedback(viewport_position: Vector2, amount: int, critical: bool):
+func pulse_medallion(viewport_position: Vector2) -> void:
 	var hit_position := centre_section.get_global_transform_with_canvas().affine_inverse()*viewport_position
 	var half_size := medallion.size*0.5
 	var direction := ((hit_position-medallion.position-half_size)/half_size).limit_length()
@@ -337,6 +337,10 @@ func show_tap_feedback(viewport_position: Vector2, amount: int, critical: bool):
 	tilt_tween.tween_method(set_medallion_tilt,tilt_direction,direction,0.045)
 	tilt_tween.tween_method(set_medallion_tilt,direction,Vector2.ZERO,0.18)
 
+func show_tap_feedback(viewport_position: Vector2, amount: int, critical: bool, pulse := true):
+	if pulse:
+		pulse_medallion(viewport_position)
+	var hit_position := centre_section.get_global_transform_with_canvas().affine_inverse()*viewport_position
 	var reward := Label.new()
 	reward.name = "TapReward%d" % game.taps
 	reward.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -615,7 +619,7 @@ func set_coin_wallet_mode(enabled: bool, hide_rank_details: bool = false):
 	top_rank_icon.texture = load(UI_ICONS+"coin.svg")
 	top_rank_icon.modulate = VIOLET
 	fields.top_rank.add_theme_color_override("font_color",VIOLET)
-	fitted_field("top_rank","◆ "+game.format_number(game.super_coins))
+	fitted_field("top_rank","◆ "+game.display_super_balance())
 
 func update_construction():
 	if not fields.has("building") or not fields.has("build_progress") or not fields.has("contribute"):

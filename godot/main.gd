@@ -3544,8 +3544,9 @@ func refresh_personal_wallet_status(expected_account: String = "") -> void:
 	personal_wallet_status_busy = true
 	personal_wallet_request_generation += 1
 	var request_generation := personal_wallet_request_generation
-	personal_wallet_status = "checking" if not server_manager_income_active else "offline_active"
-	personal_wallet_balance_fresh = false
+	if personal_wallet_status != "server" or not personal_wallet_balance_fresh:
+		personal_wallet_status = "checking" if not server_manager_income_active else "offline_active"
+		personal_wallet_balance_fresh = false
 	update_personal_wallet_hud()
 	var response: Dictionary = await online_client.call_rpc("game_personal_manager_income_status_v1")
 	if request_generation != personal_wallet_request_generation or account_id != str(online_client.user_id):
@@ -3881,7 +3882,48 @@ func ensure_confirmed_tap_nonce(account_id: String) -> String:
 		save_confirmed_tap_nonce(confirmed_tap_nonce)
 	return confirmed_tap_nonce
 
-func submit_confirmed_tap(viewport_position: Vector2 = Vector2.INF) -> void:
+const CONFIRMED_TAP_QUEUE_LIMIT := 8
+const CONFIRMED_TAP_MIN_SEND_GAP_MS := 225
+var confirmed_tap_queue: Array[Vector2] = []
+var confirmed_tap_draining := false
+var confirmed_tap_next_send_ms := 0
+
+func queue_confirmed_tap(viewport_position: Vector2) -> void:
+	if not personal_energy_fresh or personal_wallet_status != "server" or not personal_wallet_balance_fresh:
+		notify("Сначала восстановите связь с серверным кошельком.")
+		return
+	if confirmed_tap_queue.size() >= CONFIRMED_TAP_QUEUE_LIMIT:
+		return
+	if effects_enabled and is_instance_valid(tap_reference) and is_instance_valid(tap_btn):
+		var hit := viewport_position
+		if hit == Vector2.INF:
+			hit = tap_btn.get_global_transform_with_canvas()*(tap_btn.size*0.5)
+		tap_reference.pulse_medallion(hit)
+	confirmed_tap_queue.append(viewport_position)
+	if confirmed_tap_draining:
+		return
+	confirmed_tap_draining = true
+	var account := str(online_client.user_id)
+	var city_before: String = city
+	while not confirmed_tap_queue.is_empty():
+		var delay := confirmed_tap_next_send_ms - Time.get_ticks_msec()
+		if delay > 0:
+			await get_tree().create_timer(float(delay)/1000.0).timeout
+		if account != str(online_client.user_id) or city != city_before or not game_unlocked or paused_at > 0 or current != 3:
+			break
+		if not personal_energy_fresh or personal_wallet_status != "server" or not personal_wallet_balance_fresh:
+			break
+		var point: Vector2 = confirmed_tap_queue.pop_front()
+		confirmed_tap_next_send_ms = Time.get_ticks_msec() + CONFIRMED_TAP_MIN_SEND_GAP_MS
+		await submit_confirmed_tap(point, true)
+		# An uncertain response keeps its original nonce; wait for another deliberate tap.
+		if not confirmed_tap_nonce.is_empty():
+			break
+	confirmed_tap_queue.clear()
+	confirmed_tap_draining = false
+
+
+func submit_confirmed_tap(viewport_position: Vector2 = Vector2.INF, already_pulsed := false) -> void:
 	if confirmed_tap_busy:
 		return
 	var account_id := str(online_client.user_id)
@@ -3953,10 +3995,10 @@ func submit_confirmed_tap(viewport_position: Vector2 = Vector2.INF) -> void:
 		var tap_position := viewport_position
 		if tap_position == Vector2.INF and is_instance_valid(tap_btn):
 			tap_position = tap_btn.get_global_transform_with_canvas()*(tap_btn.size*0.5)
-		tap_reference.show_tap_feedback(tap_position, 20, false)
+		if is_instance_valid(tap_reference):
+			tap_reference.show_tap_feedback(tap_position, 20, false, not already_pulsed)
 		if is_instance_valid(tap_sparks):
 			tap_sparks.burst(false)
-	save_game()
 	refresh()
 
 func manager_hire_cost() -> int:
@@ -8244,7 +8286,7 @@ func tap(viewport_position: Vector2 = Vector2.INF):
 		return
 	if personal_wallet_blocks_local_economy():
 		if server_manager_income_active and personal_wallet_status == "server" and personal_wallet_balance_fresh:
-			await submit_confirmed_tap(viewport_position)
+			await queue_confirmed_tap(viewport_position)
 		else:
 			notify("Сначала восстановите связь с серверным кошельком; старые локальные монеты не используются.")
 		return

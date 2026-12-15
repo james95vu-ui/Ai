@@ -15,6 +15,7 @@ class WalletClient extends Node:
 	}
 	var delayed_account := ""
 	var tap_results: Array[Dictionary] = []
+	var tap_delay := 0.0
 	var energy_status := {"ok":true,"data":{"enabled":true,"balance":12345,"energy":400,"capacity":400,"rate":1.5,"refill_count":0,"refill_price":0,"boost_active":false,"boost_seconds_remaining":0,"boost_cost":24}}
 
 	func call_rpc(method: String, payload: Dictionary = {}) -> Dictionary:
@@ -33,6 +34,8 @@ class WalletClient extends Node:
 		if method == "game_personal_tap_achievements_status_v1":
 			return {"ok":true,"data":{"enabled":true,"balance":22222 if user_id == ACCOUNT_B else 12345,"confirmed_taps":0,"claimed_goals":[]}}
 		if method == "city_record_confirmed_tap_v3":
+			if tap_delay > 0.0:
+				await get_tree().create_timer(tap_delay).timeout
 			if tap_results.is_empty():
 				return {"ok":false,"error":"connection timeout"}
 			return tap_results.pop_front()
@@ -137,6 +140,30 @@ func _test() -> void:
 	if not check(game.personal_wallet_current_rank() == RANKS.index_for(12365), "Rank progress must refresh from the accepted server tap balance"):
 		return
 	if not check(game.coins == local_before and game.super_coins == city_points_before, "Server taps must not mutate legacy coins or city points"):
+		return
+
+	game.legacy_super_retired = true
+	game.server_super_ready = true
+	game.server_super_balance = 5
+	game.update_shared_hud_values()
+	if not check(str(game.shared_hud.fields.top_rank.text).ends_with("5"), "Visible top tile uses the server super coin balance"):
+		return
+	client.tap_delay = 0.10
+	client.tap_results.append({"ok":true,"data":[{"taps":2,"earned":40,"replayed":false,"wallet_path":"bigint","wallet_balance":12385,"energy":398,"capacity":400,"energy_rate":1.5,"refill_count":0,"refill_price":1}]})
+	client.tap_results.append({"ok":true,"data":[{"taps":3,"earned":60,"replayed":false,"wallet_path":"bigint","wallet_balance":12405,"energy":397,"capacity":400,"energy_rate":1.5,"refill_count":0,"refill_price":1}]})
+	game.tap()
+	game.tap()
+	if not check(game.server_super_balance == 5 and not game.confirmed_tap_queue.is_empty(), "Fast input is queued without spending energy or guessing rewards"):
+		return
+	var waited := 0
+	while game.confirmed_tap_draining and waited < 30:
+		await create_timer(0.04).timeout
+		waited += 1
+	client.tap_delay = 0.0
+	tap_calls = client.calls.filter(func(call): return call.method == "city_record_confirmed_tap_v3")
+	if not check(tap_calls.size() == 4 and tap_calls[2].payload.p_request != tap_calls[3].payload.p_request, "Two fast taps must get distinct confirmed requests"):
+		return
+	if not check(game.server_super_balance == 7 and str(game.shared_hud.fields.top_rank.text).ends_with("7"), "Both acknowledgments must reach the visible super coin tile"):
 		return
 
 	client.delayed_account = ACCOUNT_A
