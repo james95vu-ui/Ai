@@ -70,7 +70,7 @@ func _test() -> void:
 	await process_frame
 	await process_frame
 	var modal: Control = plan.find_child("ShiftConfirmation",true,false)
-	if not require(modal.get_global_rect().end.y <= root.get_visible_rect().end.y, "Assignment confirmation must fit the screen"):
+	if not require(modal.get_global_rect().end.y <= root.get_visible_rect().end.y and modal.get_global_rect().position.y >= root.get_visible_rect().size.y * 0.55, "Assignment confirmation must fit the screen"):
 		return
 	button(plan,"CancelShift").pressed.emit()
 	if not require(house.assignment.is_empty(), "Cancel must preserve assignment state"):

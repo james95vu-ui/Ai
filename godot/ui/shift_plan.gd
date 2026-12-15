@@ -197,7 +197,7 @@ func draw_page() -> void:
 	var words := VBoxContainer.new()
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(words)
-	label_in(words, "Частное строительство", 18, Color("#C6E0E6"))
+	label_in(words, "Возрождение ЧР", 19, Color("#C6E0E6"))
 	label_in(words, "План смены", 38, WHITE)
 	picture(head, CITY, 142, 72, true)
 	var summary := row(title_block, 7)
@@ -325,7 +325,8 @@ func draw_person(parent: Node, person: Dictionary, ready: bool) -> void:
 		portrait.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	else:
 		picture(content, ICONS.team, 0, 72)
-	label_in(content, Rules.specialist_name(id), 20, WHITE, true)
+	var name_tag := label_in(content, "Машинист" if id == 2 else Rules.specialist_name(id), 20, WHITE, true)
+	name_tag.tooltip_text = Rules.specialist_name(id)
 	var state := "В работе" if is_busy else "Свободен"
 	if not ready:
 		state = "Нет подтверждения"
@@ -515,15 +516,15 @@ func draw_confirmation() -> void:
 	shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	overlay.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var dock := MarginContainer.new()
+	var dock := VBoxContainer.new()
+	dock.alignment = BoxContainer.ALIGNMENT_END
+	dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shade.add_child(dock)
-	dock.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	dock.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dock.offset_left = 12
 	dock.offset_right = -12
 	dock.offset_bottom = -18
 	var sheet := panel(dock, WHITE, Color("#B5C6D0"), 2, 12)
-	dock.resized.connect(func(): dock.offset_top = dock.offset_bottom - dock.size.y)
-	dock.offset_top = dock.offset_bottom - dock.get_combined_minimum_size().y
 	if game.effects_enabled:
 		sheet.modulate.a = 0.0
 		sheet.create_tween().tween_property(sheet,"modulate:a",1.0,0.16)

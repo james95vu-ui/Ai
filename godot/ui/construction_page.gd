@@ -28,6 +28,7 @@ func render() -> void:
 		remove_child(child)
 		child.queue_free()
 	status = null
+	game.set_header_visible(screen != "shift")
 	if screen == "shift":
 		var overview := ShiftPlan.new()
 		add_child(overview)
