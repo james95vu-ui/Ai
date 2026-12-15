@@ -568,13 +568,13 @@ func update_values():
 	update_header_portrait()
 	fitted_field("player",game.nickname if not game.nickname.is_empty() and not VisualPreview.active() else "Игрок")
 	fitted_field("city",game.city)
-	fitted_field("coins",game.format_number(game.coins))
+	fitted_field("coins",game.personal_wallet_display_text())
 	center_balance_group()
-	fitted_field("income","+"+game.format_number(game.total_income_per_hour()))
-	fitted_field("hourly","+"+game.format_number(game.total_income_per_hour())+" / час")
+	fitted_field("income",game.display_hourly_income())
+	fitted_field("hourly",game.display_hourly_income()+" / ч")
 	fitted_field("power","+"+game.format_number(game.tap_reward())+" за нажатие")
 	fitted_field("energy","%s / %s" % [game.format_number(int(game.energy)),game.format_number(game.capacity)])
-	var rank: int = game.earned_rank
+	var rank: int = game.personal_wallet_current_rank()
 	if rank != shown_rank:
 		shown_rank = rank
 		rank_icon.texture = PlayerRanks.texture(rank)

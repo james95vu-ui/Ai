@@ -66,6 +66,12 @@ func _test() -> void:
 	await game.refresh_personal_income_upgrade_status(ACCOUNT_A)
 	check(game.personal_income_upgrade_fresh and game.personal_income_upgrade_level==0,"Fresh server profile starts at server level zero",failures)
 	check(game.upgrade_level("income")==0 and game.upgrade_cost("income")==3600,"Saved local level and cost do not leak into the server catalog",failures)
+	game.personal_ordinary_manager_fresh = true
+	game.passive_upgrade_level = 25
+	game.show_screen(3)
+	game.tap_reference.update_values()
+	check(game.tap_reference.fields.income.text == "+0" and not game.tap_reference.fields.hourly.text.contains("180"),"Real tap screen must not resurrect stale local hourly income",failures)
+	game.passive_upgrade_level = 14
 	game.income_page()
 	var informational := false
 	for line in game.body.find_children("*","Label",true,false):

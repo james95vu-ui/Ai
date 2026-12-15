@@ -5820,7 +5820,7 @@ func profile_page():
 	stats_panel.add_child(stats_rows)
 	var stat_values := [
 		["Всего нажатий",format_number(taps),"profile/taps",Color("#24d9f2")],
-		["Доход в час","+"+format_number(total_income_per_hour()),"profile/income-bars",Color("#24d9f2")],
+		["Доход в час",display_hourly_income(),"profile/income-bars",Color("#24d9f2")],
 		["Вклад в город",format_number(contribution),"profile/city",Color("#24d9f2")],
 		["Приглашения сегодня",format_number(daily_invites),"profile/group",Color("#edf3fc")],
 		["Выполнено заданий",format_number(completed_tasks_total),"profile/trophy",Color("#edf3fc")],
@@ -7713,7 +7713,7 @@ func statistics_page(from_tap: bool = false):
 	card("Всего нажатий",format_number(taps))
 	card("Всего потрачено",str(total_spent))
 	card("Критические удары",str(critical_hits))
-	card("Доход в секунду",str(passive_income()))
+	card("Доход в час",display_hourly_income())
 
 func rename_page():
 	if name_change_busy or is_instance_valid(rename_overlay):
