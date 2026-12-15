@@ -1,5 +1,6 @@
 extends VBoxContainer
 ## Player-owned projects (save) and city orders (server) use separate balances and rules.
+const CitySkin := preload("res://ui/city_screen_skin.gd")
 const Rules := preload("res://construction_rules.gd")
 const CITY := preload("res://ui/visual_refresh/art/city.webp")
 const FOUNDATION := preload("res://ui/visual_refresh/art/house-foundation.webp")
@@ -9,14 +10,14 @@ const ICONS := {
 	"coins": preload("res://assets/redesign/icons/coin.svg"),
 	"city": preload("res://assets/redesign/icons/cities.svg")
 }
-const DARK := Color("#102C36")
-const DARK_CARD := Color("#193B47")
-const PAGE := Color("#E3E9EE")
-const INK := Color("#10252E")
-const MUTED := Color("#415563")
-const WHITE := Color("#FFFFFF")
-const AMBER := Color("#FFC45C")
-const GREEN := Color("#427848")
+const DARK := CitySkin.DARK
+const DARK_CARD := CitySkin.DARK_CARD
+const PAGE := CitySkin.PAGE
+const INK := CitySkin.INK
+const MUTED := CitySkin.MUTED
+const WHITE := CitySkin.WHITE
+const AMBER := CitySkin.AMBER
+const GREEN := CitySkin.GREEN
 
 var page: Node
 var game: Node
@@ -253,8 +254,8 @@ func draw_page() -> void:
 		draw_online_houses(surface)
 	draw_orders(surface)
 	var links := row(surface)
-	button_in(links, "Новый дом", page.navigate.bind("new") if not server_mode else page.navigate.bind("orders"))
-	button_in(links, "Все заказы", page.navigate.bind("orders"))
+	button_in(links, "Новый дом", page.navigate.bind("new") if not server_mode else page.open_network_builds)
+	button_in(links, "Все заказы", page.open_category.bind("orders"))
 	if not online_ready and not fetching and not player_account.is_empty():
 		button_in(surface, "Обновить городской баланс", refresh_connection, false, submitting)
 	if target >= 0 or order_target >= 0:
@@ -340,7 +341,7 @@ func draw_person(parent: Node, person: Dictionary, ready: bool) -> void:
 	pick.name = "ChooseWorker_%d" % id
 	pick.custom_minimum_size.y = 65
 
-func specialist_portrait(id: int) -> Texture2D:
+static func specialist_portrait(id: int) -> Texture2D:
 	var path := "res://ui/visual_refresh/art/shift-crew.webp"
 	if not ResourceLoader.exists(path):
 		return null
@@ -412,7 +413,7 @@ func draw_online_houses(parent: VBoxContainer) -> void:
 		var cell := panel(parent, WHITE, Color("#C5D1D8"), 1)
 		label_in(cell, str(home.name), 25)
 		label_in(cell, "Сетевой дом · " + (str(Rules.STAGES[phase][0]) if phase < Rules.STAGES.size() else "Дом сдан"), 20, MUTED)
-		button_in(cell, "Открыть сетевую стройку", page.navigate.bind("orders"))
+		button_in(cell, "Открыть сетевую стройку", page.open_network_builds)
 
 func draw_orders(parent: VBoxContainer) -> void:
 	if not online_ready:

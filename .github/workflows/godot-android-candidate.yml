@@ -1,4 +1,4 @@
-name: Vozrozhdenie ChR 0.9.3 APK
+name: Vozrozhdenie ChR 0.9.4 APK
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -89,11 +89,11 @@ jobs:
           /tmp/voz-assets-env/bin/python godot/tools/generate_display_font.py godot/ui/fonts/vozrozhdenie_display.ttf
           /tmp/voz-assets-env/bin/python godot/tools/prepare_portraits.py
           /tmp/voz-assets-env/bin/python godot/tools/verify_city_graphics.py
-      - name: Download the previous 0.9.0 APK for certificate comparison
+      - name: Download the previous 0.9.3 APK for certificate comparison
         uses: actions/download-artifact@v4
         with:
-          name: vozrozhdenie-chr-0.9.0-apk
-          run-id: 49585041331
+          name: vozrozhdenie-chr-0.9.3-apk
+          run-id: 49622824480
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/previous-apk
       - name: Import and export
@@ -119,6 +119,8 @@ jobs:
           awk '{sub(/\r$/, "")} /PASS personal wallet HUD/ {passed=1} /^ERROR: [0-9]+ resources still in use at exit \(run with --verbose for details\)\.$/ && passed {next} /^ERROR:|SCRIPT ERROR|Parse Error/ {print; bad=1} END {exit (bad || !passed)}' /tmp/godot-wallet.log
           godot --headless --resolution 360x780 --path godot --script res://tools/shift_plan_test.gd -- --visual-preview 2>&1 | tee /tmp/godot-shift.log
           awk '{sub(/\r$/, "")} /PASS shift plan/ {passed=1} /^ERROR: [0-9]+ resources still in use at exit \(run with --verbose for details\)\.$/ && passed {next} /^ERROR:|SCRIPT ERROR|Parse Error/ {print; bad=1} END {exit (bad || !passed)}' /tmp/godot-shift.log
+          godot --headless --resolution 360x780 --path godot --script res://tools/construction_ui_test.gd -- --visual-preview 2>&1 | tee /tmp/godot-city-screens.log
+          awk '{sub(/\r$/, "")} /Construction UI smoke checks passed:/ {passed=1} /^ERROR: [0-9]+ resources still in use at exit \(run with --verbose for details\)\.$/ && passed {next} /^ERROR:|SCRIPT ERROR|Parse Error/ {print; bad=1} END {exit (bad || !passed)}' /tmp/godot-city-screens.log
           export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$HOME/.android/debug.keystore"
           export GODOT_ANDROID_KEYSTORE_RELEASE_USER=androiddebugkey
           export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=android
@@ -138,12 +140,12 @@ jobs:
           test "$actual_cert" = "$old_cert"
           badging="$("$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging godot/build/vozrozhdenie-android.apk)"
           printf '%s\n' "$badging" | sed -n '/^package: /p; /^application-label:/p'
-          grep -Fq "package: name='com.vozrozhdenie.chr.prototype' versionCode='12' versionName='0.9.3'" <<< "$badging"
+          grep -Fq "package: name='com.vozrozhdenie.chr.prototype' versionCode='13' versionName='0.9.4'" <<< "$badging"
           printf 'APK signing certificate SHA-256: %s\n' "$actual_cert"
           sha256sum godot/build/vozrozhdenie-android.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: vozrozhdenie-chr-0.9.3-apk
+          name: vozrozhdenie-chr-0.9.4-apk
           path: godot/build/vozrozhdenie-android.apk
           retention-days: 90
           if-no-files-found: error

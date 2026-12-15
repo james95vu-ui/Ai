@@ -69,8 +69,14 @@ func _test() -> void:
 		push_error("City tab did not load private construction")
 		quit(1)
 		return
+	page.navigate("homes")
+	await process_frame
+	assert(page.find_child("CityDetailHeader",true,false) != null)
+	assert(button_named(page,"Запланировать дом") != null)
 	page.navigate("new")
 	await process_frame
+	assert(page.find_child("CityDetailSurface",true,false) != null)
+	assert(page.find_children("*","LineEdit",true,false).size() > 0)
 	var rules = preload("res://construction_rules.gd")
 	var home := rules.create_home(game.construction_state, "Проверка", 1, 42)
 	home.city = game.city
@@ -102,7 +108,11 @@ func _test() -> void:
 	var mock := BoardClient.new()
 	game.add_child(mock)
 	game.online_client = mock
-	page.navigate("orders")
+	page.open_category("orders")
+	assert(button_named(page,"Мои сетевые стройки") != null)
+	assert(button_named(page,"Создать сетевой дом") == null)
+	if not press(page,"Мои сетевые стройки"):
+		return
 	if not press(page, "Выбрать первого сетевого специалиста бесплатно"):
 		return
 	assert(mock.last_method == "private_build_choose_first_v1")
@@ -122,12 +132,13 @@ func _test() -> void:
 	assert(mock.last_method == "private_build_post_v1" and int(mock.last_payload.p_rate) == 1)
 	mock.model.board = [{"id":9,"home_id":3,"name":"Другой дом","phase":0,"step_idx":0,"own":false,"rate":20,"remaining":120}]
 	mock.model.specialists = [{"specialist":0,"level":1}]
-	page.navigate("orders")
+	page.open_order_details(9)
+	assert(button_named(page,"Ко всем заказам") != null)
 	if not press(page, "Принять заказ"):
 		return
 	assert(mock.last_method == "private_build_accept_v1" and int(mock.last_payload.p_order) == 9)
 	mock.model.my_jobs = [{"id":9,"home_id":3,"name":"Другой дом","status":"active","mine":true,"last_beat_seq":1}]
-	page.navigate("orders")
+	page.open_network_builds()
 	if not press(page, "Отменить задание"):
 		return
 	assert(mock.last_method == "private_build_work_v1" and mock.last_payload.p_cancel)
@@ -135,6 +146,14 @@ func _test() -> void:
 	await process_frame
 	assert(not page.server_wallet_enabled)
 	assert(page.personal_wallet_status == "disabled")
+	var coins_before_modal := int(game.coins)
+	page.confirm_purchase(1,0,18000)
+	await process_frame
+	await process_frame
+	var purchase_sheet: Control = page.find_child("CityPurchaseSheet",true,false)
+	assert(purchase_sheet != null and purchase_sheet.get_global_rect().position.y >= root.get_visible_rect().size.y * 0.55, "Purchase sheet must not cover the whole phone")
+	page.back_to_plan()
+	assert(page.find_child("CityPurchaseSheet",true,false) == null and int(game.coins) == coins_before_modal)
 	mock.wallet_result = {"ok":true,"data":{"enabled":true,"balance":1000,"rank_cap":3}}
 	page.navigate("specialists")
 	await process_frame
@@ -189,5 +208,7 @@ func _test() -> void:
 	assert(game.manager_income_per_second() == 5, "Unactivated accounts retain the local specialist income formula")
 	game.online_client = previous
 	page.navigate("homes")
-	print("Construction UI smoke checks passed")
+	game.queue_free()
+	await process_frame
+	print("Construction UI smoke checks passed: homes, form, passport, specialists, orders and purchase sheet")
 	quit()
