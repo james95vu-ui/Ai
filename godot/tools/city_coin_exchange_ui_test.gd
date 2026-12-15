@@ -22,7 +22,7 @@ class TestServer extends Node:
 			Exchange.STATUS_RPC:
 				if not deployed:
 					return {"ok":false,"error_code":"PGRST202"}
-				return {"ok":true,"data":{"enabled":true,"rate":1000,"daily_limit":1000,"remaining":1000,"personal_balance":"3000","city_balance":"0"}}
+				return {"ok":true,"data":{"enabled":true,"rate":10,"lot":10,"daily_limit":1000,"remaining":1000,"super_balance":"300","city_balance":"0"}}
 			Exchange.EXCHANGE_RPC:
 				requests.append(payload.duplicate(true))
 				if not failed:
@@ -63,14 +63,14 @@ func _test() -> void:
 	server.deployed = true
 	await exchange.refresh()
 	var amount := exchange.find_child("CityExchangeAmount",true,false) as SpinBox
-	if not require(amount != null and int(amount.max_value) == 3, "Amount bounded by confirmed personal balance"):
+	if not require(amount != null and int(amount.max_value) == 30, "Amount bounded by confirmed personal balance"):
 		return
-	amount.value = 2
+	amount.value = 20
 	exchange.find_child("PreviewCityExchange",true,false).pressed.emit()
 	if not require(server.requests.is_empty(), "Preview must not spend any coins"):
 		return
 	exchange.find_child("ConfirmCityExchange",true,false).pressed.emit()
-	if not require(server.requests.size() == 1 and server.requests[0].p_city_units == 2 and exchange.pending.has("request"), "Lost reply keeps the original transaction"):
+	if not require(server.requests.size() == 1 and server.requests[0].p_city_units == 20 and exchange.pending.has("request"), "Lost reply keeps the original transaction"):
 		return
 	exchange.find_child("RetryCityExchange",true,false).pressed.emit()
 	if not require(server.requests.size() == 2 and server.requests[0] == server.requests[1] and exchange.pending.is_empty(), "Retry uses precisely the same request"):

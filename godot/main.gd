@@ -3467,6 +3467,7 @@ func apply_personal_wallet_status(response: Dictionary, account_id: String) -> v
 			personal_wallet_balance = int(data.balance)
 		if enabled:
 			pending_local_offline_reward = 0
+			await refresh_server_super_coins(account_id)
 			await refresh_personal_coin_cosmetics_status(account_id)
 			await refresh_personal_ordinary_manager_status(account_id)
 			await refresh_personal_energy_upgrade_status(account_id)
@@ -3486,6 +3487,42 @@ func apply_personal_wallet_status(response: Dictionary, account_id: String) -> v
 		personal_wallet_status = "offline_active" if server_manager_income_active else "offline_unknown"
 	update_personal_wallet_hud()
 	refresh()
+
+var legacy_super_retired := false
+var server_super_ready := false
+var server_super_balance: int = 0
+
+func display_super_balance() -> String:
+	if legacy_super_retired:
+		return format_number(server_super_balance) if server_super_ready else "—"
+	return format_number(super_coins)
+
+func refresh_server_super_coins(account_id: String) -> void:
+	if VisualPreview.active() or not server_manager_income_active or account_id != str(online_client.user_id):
+		return
+	var response: Dictionary = await online_client.call_rpc("game_city_super_exchange_status_v1")
+	if response.get("ok",false) and response.get("data") is Dictionary:
+		apply_server_super_coins(response.data,account_id)
+
+func apply_server_super_coins(data: Dictionary, account_id: String) -> void:
+	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or not data.get("enabled",false):
+		return
+	if data.has("super_balance"):
+		server_super_balance = str(data.super_balance).to_int()
+		server_super_ready = true
+	if data.get("legacy_retired",false) and not legacy_super_retired:
+		var old_save := read_save(SAVE_FILE)
+		var filename: String = SAVE_FILE + ".legacy-super-before-reset.json"
+		if not old_save.is_empty() and not FileAccess.file_exists(filename):
+			if DirAccess.copy_absolute(ProjectSettings.globalize_path(SAVE_FILE),ProjectSettings.globalize_path(filename)) != OK:
+				return
+		legacy_super_retired = true
+		super_coins = 0
+		if game_unlocked:
+			save_game()
+	if is_instance_valid(super_hud):
+		super_hud.text = display_super_balance()
+
 
 func refresh_personal_wallet_status(expected_account: String = "") -> void:
 	var account_id := expected_account if not expected_account.is_empty() else str(online_client.user_id)
@@ -3886,6 +3923,10 @@ func submit_confirmed_tap(viewport_position: Vector2 = Vector2.INF) -> void:
 		call_deferred("refresh_personal_wallet_status", account_id)
 		return
 	personal_wallet_balance = int(result.wallet_balance)
+	if server_super_ready and not result.get("replayed",false):
+		server_super_balance += 1
+	elif result.get("replayed",false):
+		refresh_server_super_coins.call_deferred(account_id)
 	personal_wallet_balance_fresh = true
 	personal_wallet_status = "server"
 	# Ignore any older background status response that began before this accepted operation.
@@ -8712,7 +8753,7 @@ func refresh():
 	update_shared_hud_values()
 	update_rank_detail_progress()
 	if is_instance_valid(super_hud):
-		super_hud.text = format_number(super_coins)
+		super_hud.text = display_super_balance()
 	if is_instance_valid(income_hud):
 		income_hud.text = "+%s /с" % format_number(passive_income())
 	hud.text = personal_wallet_display_text()
@@ -9355,6 +9396,9 @@ func cloud_progress_matches(local_save: Dictionary, remote_save: Dictionary) -> 
 	var remote_progress := remote_save.duplicate(true)
 	local_progress.erase("last_saved")
 	remote_progress.erase("last_saved")
+	if legacy_super_retired:
+		local_progress.erase("super_coins")
+		remote_progress.erase("super_coins")
 	return local_progress == remote_progress
 
 func sync_cloud_save(force: bool = false, local_exists_hint: bool = false) -> bool:
@@ -9446,7 +9490,7 @@ func save_game() -> bool:
 	if f == null:
 		return false
 	var saved_at := maxi(last_saved,int(Time.get_unix_time_from_system()))
-	f.store_string(JSON.stringify({"city":city,"city_archive":city_archive,"private_construction":ConstructionRules.pack(construction_state),"coins":coins,"super_coins":super_coins,"taps":taps,"earned_coins":earned_coins,"completed_tasks_total":completed_tasks_total,"player_level_rewarded":level_rewarded,"level_progress_start":level_progress_start,"contribution":contribution,"power":power,"capacity":capacity,"reserve_level":reserve_level,"energy":energy,"energy_refills":energy_refills,"restoration_stage":restoration_stage,"restoration_work":restoration_work,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"daily_contributions":daily_contributions,"daily_invites":daily_invites,"daily_boosts":daily_boosts,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"development_levels":development_levels,"building_funds":building_funds,"selected_building":selected_building,"achievements":achievements,"boost_until":boost_until,"nickname":nickname,"avatar_id":avatar_id,"manager_level":manager_level,"passive_upgrade_level":passive_upgrade_level,"milestones":milestones,"volume":volume,"earned_rank":earned_rank,"announced_rank":announced_rank,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"nickname_next_change_epoch":nickname_next_change_epoch,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":saved_at,"effects_enabled":effects_enabled,"owned_cosmetics":owned_cosmetics.keys(),"equipped_cosmetics":equipped_cosmetics}))
+	f.store_string(JSON.stringify({"city":city,"city_archive":city_archive,"private_construction":ConstructionRules.pack(construction_state),"coins":coins,"super_coins":0 if legacy_super_retired else super_coins,"taps":taps,"earned_coins":earned_coins,"completed_tasks_total":completed_tasks_total,"player_level_rewarded":level_rewarded,"level_progress_start":level_progress_start,"contribution":contribution,"power":power,"capacity":capacity,"reserve_level":reserve_level,"energy":energy,"energy_refills":energy_refills,"restoration_stage":restoration_stage,"restoration_work":restoration_work,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"daily_contributions":daily_contributions,"daily_invites":daily_invites,"daily_boosts":daily_boosts,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"development_levels":development_levels,"building_funds":building_funds,"selected_building":selected_building,"achievements":achievements,"boost_until":boost_until,"nickname":nickname,"avatar_id":avatar_id,"manager_level":manager_level,"passive_upgrade_level":passive_upgrade_level,"milestones":milestones,"volume":volume,"earned_rank":earned_rank,"announced_rank":announced_rank,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"nickname_next_change_epoch":nickname_next_change_epoch,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":saved_at,"effects_enabled":effects_enabled,"owned_cosmetics":owned_cosmetics.keys(),"equipped_cosmetics":equipped_cosmetics}))
 	f.flush()
 	var write_error = f.get_error()
 	f.close()
@@ -9538,7 +9582,7 @@ func load_game():
 	construction_state = ConstructionRules.unpack(d.get("private_construction"))
 	load_cosmetics(d)
 	coins = saved_int(d.get("coins"),0,0)
-	super_coins = saved_int(d.get("super_coins"),0,0)
+	super_coins = 0 if legacy_super_retired else saved_int(d.get("super_coins"),0,0)
 	taps = saved_int(d.get("taps"),0,0)
 	contribution = saved_int(d.get("contribution"),0,0)
 	power = saved_int(d.get("power"),1,1,UPGRADE_LIMITS.power)

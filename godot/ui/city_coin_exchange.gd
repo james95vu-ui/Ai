@@ -1,9 +1,9 @@
 extends VBoxContainer
 
 const CitySkin := preload("res://ui/city_screen_skin.gd")
-const PENDING_FILE := "user://city_coin_exchange_pending.cfg"
-const STATUS_RPC := "game_city_coin_exchange_status_v1"
-const EXCHANGE_RPC := "game_city_coin_exchange_v1"
+const PENDING_FILE := "user://city_super_exchange_pending.cfg"
+const STATUS_RPC := "game_city_super_exchange_status_v1"
+const EXCHANGE_RPC := "game_city_super_exchange_v1"
 
 var page: Node
 var game: Node
@@ -61,8 +61,8 @@ func draw() -> void:
 	for child in display.get_children():
 		display.remove_child(child)
 		child.queue_free()
-	page.caption(display,"Личные монеты → городской баланс",24,CitySkin.INK)
-	page.caption(display,"На строительство. Списываются только личные монеты с сервера; обратного обмена нет.",16)
+	page.caption(display,"Супермонеты → городской баланс",24,CitySkin.INK)
+	page.caption(display,"100 супермонет за 10 городских. Засчитываются только супермонеты за подтверждённые сервером нажатия.",16)
 	banner = page.caption(display,feedback,16,CitySkin.MUTED)
 	banner.visible = not feedback.is_empty()
 	if actor.is_empty() or preview_mode():
@@ -70,7 +70,7 @@ func draw() -> void:
 		banner.show()
 		return
 	if not pending.is_empty():
-		page.caption(display,"Незавершённый запрос: %s личных → %s городских." % [
+		page.caption(display,"Незавершённый запрос: %s супермонет → %s городских." % [
 			game.format_number(int(pending.units)*int(pending.rate)),game.format_number(int(pending.units))],18)
 		var retry: Button = page.action(display,"Проверить этот обмен",submit.bind(pending.duplicate(true)),true)
 		retry.name = "RetryCityExchange"
@@ -82,30 +82,33 @@ func draw() -> void:
 		return
 	var rate := int(quote.rate)
 	var available := int(quote.remaining)
-	var personal := str(quote.personal_balance).to_int()
+	var lot := maxi(1,int(quote.get("lot",10)))
+	var personal := str(quote.super_balance).to_int()
 	var maximum := mini(available,int(floori(float(personal) / float(rate)))) if personal <= 10000000000 else available
-	page.caption(display,"Курс: %s личных монет = 1 городская." % game.format_number(rate),21,CitySkin.INK)
-	page.caption(display,"Личные: %s   ·   Городские: %s" % [
+	page.caption(display,"Курс: %s супермонет монет = 1 городская." % game.format_number(rate),21,CitySkin.INK)
+	page.caption(display,"Супермонеты: %s   ·   Городские: %s" % [
 		game.format_number(personal),game.format_number(str(quote.city_balance).to_int())],18)
 	page.caption(display,"Доступно сегодня: %s из %s городских. Лимит обновляется в 00:00 UTC." % [
 		game.format_number(available),game.format_number(int(quote.daily_limit))],16)
-	if maximum < 1:
-		page.caption(display,"На сегодня лимит исчерпан." if available < 1 else "Недостаточно личных монет.",18)
+	maximum -= maximum % lot
+	if maximum < lot:
+		page.caption(display,"На сегодня лимит исчерпан." if available < 1 else "Недостаточно супермонет.",18)
 		page.action(display,"Обновить",refresh)
 		return
-	var amount: SpinBox = page.server_number(display,"Сколько городских монет получить",1,maximum)
+	var amount: SpinBox = page.server_number(display,"Сколько городских монет получить",lot,maximum)
 	amount.name = "CityExchangeAmount"
+	amount.step = lot
 	amount.update_on_text_changed = true
-	var confirm: Button = page.action(display,quote_text(1,rate),func(): preview(int(amount.value),rate),true)
+	var confirm: Button = page.action(display,quote_text(lot,rate),func(): preview(int(amount.value),rate),true)
 	confirm.name = "PreviewCityExchange"
 	confirm.disabled = busy
 	amount.value_changed.connect(func(value: float): confirm.text = quote_text(int(value),rate))
 
 func quote_text(units: int, rate: int) -> String:
-	return "Обменять %s личных → %s городских" % [game.format_number(units*rate),game.format_number(units)]
+	return "Обменять %s супермонет → %s городских" % [game.format_number(units*rate),game.format_number(units)]
 
 func preview(units: int, rate: int) -> void:
-	if busy or not still_current() or not pending.is_empty() or not quote.get("enabled",false) or rate < 20:
+	if busy or not still_current() or not pending.is_empty() or not quote.get("enabled",false) or rate <= 0:
 		return
 	if is_instance_valid(display.find_child("ConfirmCityExchange",true,false)):
 		return
@@ -139,6 +142,7 @@ func refresh(keep_result := false) -> void:
 	busy = false
 	quote = response.data if response.get("ok",false) and response.get("data") is Dictionary else {}
 	if quote.get("enabled",false):
+		game.apply_server_super_coins(quote,actor)
 		if feedback == "Проверяем серверный кошелёк…":
 			feedback = ""
 	elif pending.is_empty() and feedback == "Проверяем серверный кошелёк…":
@@ -176,15 +180,15 @@ func submit(request: Dictionary) -> void:
 	if result.get("ok",false):
 		feedback = "Зачислено городских монет: %s." % game.format_number(int(result.city_units))
 		game.clear_city_snapshots()
-		game.refresh_personal_wallet_status.call_deferred(actor)
+		game.refresh_server_super_coins.call_deferred(actor)
 	else:
 		match str(result.get("error","")):
 			"rate_changed":
 				feedback = "Курс изменился. Проверьте новый расчёт перед обменом."
 			"daily_limit":
 				feedback = "Недостаточно дневного лимита для этой суммы."
-			"insufficient_personal_balance":
-				feedback = "Недостаточно личных монет. Списания не было."
+			"insufficient_super_balance":
+				feedback = "Недостаточно супермонет. Списания не было."
 			_:
 				feedback = "Сервер отклонил обмен. Списания не было."
 	quote = {}

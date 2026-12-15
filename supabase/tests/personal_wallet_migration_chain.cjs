@@ -39,6 +39,7 @@ async function run(db) {
 
   const names = fs.readdirSync(lib).filter(s => /^\d{14}_.+\.sql$/.test(s) && s.slice(0,14) >= '20261214000000').sort();
   assert.ok(names.includes('20270104000000_personal_material_market.sql'));
+  await apply(lib,'20261206005731_google_account_game_save_sync.sql');
   await apply(lib,'20261213235900_legacy_wallet_status_bridge.sql');
   await actor(legacy);
   assert.deepEqual(await val('select public.game_personal_manager_income_status_v1()'),{enabled:false,source:'legacy_save'});
@@ -148,6 +149,39 @@ async function run(db) {
   await exec('reset role');
   assert.equal(Number(await val('select balance from game_economy.personal_wallet_bigint where player=$1',[fresh])),527);
   assert.equal(await val('select coins from tycoon.wallets where player=$1',[fresh]),0);
+  // Super coins are only issued for unique confirmed bigint tap receipts.
+  await exec('reset role; update game_economy.personal_wallet_bigint_rollout set enabled=true');
+  await actor(fresh);
+  assert.equal((await val('select public.game_city_super_exchange_status_v1()')).enabled,false);
+  await exec('reset role; update game_economy.city_super_exchange_rules_v1 set enabled=true');
+  await actor(fresh);
+  const initialSuper = await val('select public.game_city_super_exchange_status_v1()');
+  assert.equal(initialSuper.super_balance,'1');
+  const superExchange = (units,key) =>
+    val('select public.game_city_super_exchange_v1($1,10,$2)',[units,nonce(key)]);
+  assert.equal((await superExchange(1,110)).error,'invalid_amount');
+  assert.equal((await superExchange(10,110)).error,'insufficient_super_balance');
+  await exec("reset role; update tycoon.tap_scores set last_tap=now()-interval '2 seconds' where player='"+fresh+"'");
+  await actor(fresh);
+  await one("select * from public.city_record_confirmed_tap_v3('chain-town',$1)",[nonce(111)]);
+  await one("select * from public.city_record_confirmed_tap_v3('chain-town',$1)",[nonce(111)]);
+  assert.equal((await val('select public.game_city_super_exchange_status_v1()')).super_balance,'2');
+  await exec('reset role');
+  await db.query("update game_economy.server_super_coin_wallet_v1 set balance=100 where player=$1",[fresh]);
+  await db.query("insert into tycoon.game_saves(player,payload,revision) values($1,'{\"super_coins\":18000,\"coins\":23,\"stage\":5}',1)",[fresh]);
+  await db.query('insert into game_economy.legacy_super_coin_retirements_v1(player,prior_save,prior_revision) select player,payload,revision from tycoon.game_saves where player=$1',[fresh]);
+  await db.query("update tycoon.game_saves set payload=jsonb_set(payload,'{super_coins}','60000') where player=$1",[fresh]);
+  assert.deepEqual(await val('select payload from tycoon.game_saves where player=$1',[fresh]),{super_coins:0,coins:23,stage:5});
+  assert.equal((await val('select prior_save from game_economy.legacy_super_coin_retirements_v1 where player=$1',[fresh])).super_coins,18000);
+  await actor(fresh);
+  const premiumResult = await superExchange(10,110);
+  assert.deepEqual([premiumResult.super_spent,premiumResult.city_units,premiumResult.city_balance],['100',10,'1010']);
+  assert.equal((await superExchange(10,110)).replayed,true);
+  assert.equal((await superExchange(20,110)).error,'request_conflict');
+  assert.equal((await val('select public.game_city_super_exchange_status_v1()')).super_balance,'0');
+  await exec('reset role');
+  console.log('PASS super coins: confirmed tap once, atomic 100 to 10, reset only legacy premium field');
+
   console.log('PASS all ' + names.length + ' migrations: default off, legacy tap, fresh zero snapshot, nonce, rank reward, market, atomic city exchange, and old-write fence after disabling rollout');
 }
 async function main() {
