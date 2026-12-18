@@ -1,16 +1,15 @@
 extends Control
 
-const PANEL = preload("res://assets/ui/settings/panel.webp")
 const CONTROLS = preload("res://assets/ui/settings/controls.webp")
-const GOLD := Color("#f6d174")
-const IVORY := Color("#fff5db")
+const GOLD := Color("#d9c9a7")
+const IVORY := Color("#f5f3eb")
 const DESIGN_SIZE := Vector2(910,1728)
 
 var game: Control
 var canvas: Control
 var rules: Control
-var regular: SystemFont
-var bold: SystemFont
+var regular: Font = preload("res://ui/visual_refresh/fonts/Nunito_400Regular.ttf")
+var bold: Font = preload("res://ui/visual_refresh/fonts/Nunito_700Bold.ttf")
 var toggles: Dictionary[String, Button] = {}
 var sliders: Dictionary[String, HSlider] = {}
 var percentages: Dictionary[String, Label] = {}
@@ -21,11 +20,6 @@ func setup(owner_game: Control):
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	z_index = 110
-	regular = SystemFont.new()
-	regular.font_names = PackedStringArray(["Roboto","Noto Sans","Segoe UI","Arial"])
-	bold = SystemFont.new()
-	bold.font_names = regular.font_names
-	bold.font_weight = 700
 	var shade := ColorRect.new()
 	shade.material = ShaderMaterial.new()
 	shade.material.shader = preload("res://ui/shop_backdrop_blur.gdshader")
@@ -40,12 +34,15 @@ func setup(owner_game: Control):
 	canvas.size = DESIGN_SIZE
 	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(canvas)
-	var frame := TextureRect.new()
-	var frame_texture := AtlasTexture.new()
-	frame_texture.atlas = PANEL
-	frame_texture.region = Rect2(35,30,570,1140)
-	frame.texture = frame_texture
-	frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	var frame := Panel.new()
+	var frame_style := StyleBoxFlat.new()
+	frame_style.bg_color = Color("#202b25f7")
+	frame_style.border_color = Color("#8d907b")
+	frame_style.set_border_width_all(2)
+	frame_style.set_corner_radius_all(28)
+	frame_style.shadow_color = Color("#0d1612ad")
+	frame_style.shadow_size = 12
+	frame.add_theme_stylebox_override("panel",frame_style)
 	frame.position = Vector2(38,78)
 	frame.size = Vector2(834,1568)
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -67,10 +64,8 @@ func setup(owner_game: Control):
 	section("Уведомления",694,357)
 	toggle_row("Ежедневные награды","daily_notifications_enabled",4,748,game.toggle_daily_notifications)
 	toggle_row("Прогресс города","city_notifications_enabled",5,836,game.toggle_city_notifications)
-	section("Чаты",955,201)
+	section("Чат",955,180)
 	toggle_row("Текстовый чат","text_chat_enabled",6,1007,game.toggle_text_chat)
-	toggle_row("Голосовой чат","voice_chat_enabled",7,1094,game.toggle_voice_chat)
-	toggle_row("Микрофон","microphone_enabled",8,1182,game.toggle_settings_mic)
 	plain_button("Об игре",Rect2(177,1300,145,60),show_about,32)
 	plain_button("Конфиденциальность",Rect2(392,1300,345,60),game.open_privacy,32)
 	var version := str(ProjectSettings.get_setting("application/config/version","0.5.0"))
@@ -238,7 +233,7 @@ func change_volume(value: float, key: String):
 	percentages[key].text = "%d%%" % int(value)
 
 func draw_lines():
-	for y in [392,482,660,834,922,1098,1176,1265]:
+	for y in [392,482,660,834,922,1098]:
 		rules.draw_line(Vector2(84,y),Vector2(827,y),Color("#71879755"),1,true)
 	rules.draw_line(Vector2(226,218),Vector2(690,218),Color("#edc66288"),1,true)
 	for span in [Vector3(181,315,1350),Vector3(397,728,1350)]:

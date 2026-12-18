@@ -394,10 +394,6 @@
       "sha256": "d8334a030457fe4af235cea9f3e0b5f5c232539e767568d83d8be6dd8cc1a2a6"
     },
     {
-      "path": "godot/assets/redesign/icons/voice.svg",
-      "sha256": "0ad87659c326396d87a2e0d3c10db6be3551e12690565a810e942b5150463b00"
-    },
-    {
       "path": "godot/assets/redesign/map_markers/stage_01.webp",
       "sha256": "6a30022d6b74e6c47a4892fb295ca89e680369b9a2989629be0e4727a63c3bbb"
     },

@@ -29,8 +29,8 @@ var header_avatar_diameter := 92.0
 var header_avatar_id := "uninitialized"
 var header_frame_id := ""
 static var panel_appearances: Dictionary = {}
-var screen_font := SystemFont.new()
-var headline_font := SystemFont.new()
+var screen_font: Font = preload("res://ui/visual_refresh/fonts/Nunito_400Regular.ttf")
+var headline_font: Font = preload("res://ui/visual_refresh/fonts/Nunito_700Bold.ttf")
 var fields: Dictionary = {}
 var rank_meter: ProgressBar
 var rank_icon: TextureRect
@@ -46,11 +46,8 @@ var tilt_tween: Tween
 var tilt_direction := Vector2.ZERO
 var shown_rank := -1
 var build_meter: ProgressBar
-var task_meter: ProgressBar
 var upgrade_button: Button
 var contribute_button: Button
-var voice_join: Button
-var voice_mic: Button
 var centre_section: Control
 var balance_section: Control
 var income_section: Control
@@ -60,21 +57,19 @@ var active_section: Control
 func configure(host: Control):
 	game = host
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen_font.font_names = PackedStringArray(["Segoe UI", "Roboto", "Noto Sans", "DejaVu Sans"])
-	headline_font.font_names = screen_font.font_names
-	headline_font.font_weight = 700
+	theme = preload("res://ui/visual_refresh/theme.tres")
 	background_image = TextureRect.new()
 	var world_id: String = game.equipped_cosmetics.get("world","daylight")
 	var world_item: Dictionary = Cosmetics.ITEMS.get(world_id,{})
-	background_image.texture = Cosmetics.background_texture(world_id)
-	background_image.modulate = world_item.get("tint",Color.WHITE)
+	background_image.texture = preload("res://ui/visual_refresh/art/city.webp") if world_id == "daylight" else Cosmetics.background_texture(world_id)
+	background_image.modulate = Color.WHITE if world_id == "daylight" else world_item.get("tint",Color.WHITE)
 	background_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	background_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	background_image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	add_child(background_image)
 	background_image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	background_shade = ColorRect.new()
-	background_shade.color = world_item.get("shade",Color("#11111eeb"))
+	background_shade.color = Color("#18221bb0") if world_id == "daylight" else world_item.get("shade",Color("#11111eeb"))
 	background_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(background_shade)
 	background_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -129,7 +124,7 @@ func configure(host: Control):
 	bottom_section.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	artwork.add_child(bottom_section)
 	active_section = bottom_section
-	setup_featured_task()
+	setup_home_chat()
 	active_section = null
 	resized.connect(resize_scene)
 	update_values()
@@ -179,10 +174,6 @@ func setup_header():
 	reference_icon(18, Rect2(921, 65, 48, 50))
 	hit(Rect2(913, 52, 63, 80), "Уведомления", game.notifications_page)
 
-	texture_at(load(UI_ICONS+"voice.svg"), Rect2(156, 100, 34, 33))
-	texture_at(load(UI_ICONS+"voice.svg"), Rect2(203, 100, 31, 33))
-	voice_join = hit(Rect2(150, 98, 43, 38), "Войти в голосовой чат", toggle_voice)
-	voice_mic = hit(Rect2(198, 98, 42, 38), "Включить микрофон", game.voice_session.toggle_mic)
 	placing_header = false
 
 func update_header_portrait():
@@ -336,7 +327,7 @@ func scaled_medallion_rect(rect: Rect2) -> Rect2:
 	var scaled_size := rect.size * MEDALLION_SCALE
 	return Rect2(rect.get_center() - scaled_size * 0.5, scaled_size)
 
-func show_tap_feedback(viewport_position: Vector2, amount: int, critical: bool):
+func pulse_medallion(viewport_position: Vector2) -> void:
 	var hit_position := centre_section.get_global_transform_with_canvas().affine_inverse()*viewport_position
 	var half_size := medallion.size*0.5
 	var direction := ((hit_position-medallion.position-half_size)/half_size).limit_length()
@@ -346,6 +337,10 @@ func show_tap_feedback(viewport_position: Vector2, amount: int, critical: bool):
 	tilt_tween.tween_method(set_medallion_tilt,tilt_direction,direction,0.045)
 	tilt_tween.tween_method(set_medallion_tilt,direction,Vector2.ZERO,0.18)
 
+func show_tap_feedback(viewport_position: Vector2, amount: int, critical: bool, pulse := true):
+	if pulse:
+		pulse_medallion(viewport_position)
+	var hit_position := centre_section.get_global_transform_with_canvas().affine_inverse()*viewport_position
 	var reward := Label.new()
 	reward.name = "TapReward%d" % game.taps
 	reward.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -370,16 +365,13 @@ func set_medallion_tilt(direction: Vector2):
 	tilt_direction = direction
 	medallion_material.set_shader_parameter("press_direction",direction)
 
-func setup_featured_task():
-	var card_rect := Rect2(25,1098,803,67)
-	panel(card_rect,neutral_hud_panel(16))
-	texture_at(load(UI_ICONS+"calendar.svg"),Rect2(48,1108,47,45)).modulate = GOLD
-	text_at("Задание дня",Rect2(113,1102,321,29),23,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
-	text_at("Сделайте 1 000 нажатий",Rect2(113,1130,321,25),20,MUTED,HORIZONTAL_ALIGNMENT_LEFT)
-	task_meter = meter(Rect2(436,1125,214,13))
-	task_meter.max_value = game.FEATURED_TASK_GOAL
-	field("task_status",Rect2(660,1104,150,56),21,VIOLET,HORIZONTAL_ALIGNMENT_CENTER,true)
-	hit(card_rect,"Задание дня",game.open_featured_task)
+func setup_home_chat():
+	var chat = preload("res://ui/home_chat.gd").new()
+	chat.name = "HomeChat"
+	chat.position = Vector2(25, 968)
+	chat.size = Vector2(803, 168)
+	bottom_section.add_child(chat)
+	chat.setup(game)
 
 func setup_construction():
 	panel(Rect2(25,1053,803,127))
@@ -572,27 +564,17 @@ func meter(rect: Rect2) -> ProgressBar:
 	place(bar, rect)
 	return bar
 
-func toggle_voice():
-	if not game.voice_chat_enabled:
-		game.notify("Голосовой чат выключен в настройках")
-	elif not game.voice_session.available():
-		game.notify("Голосовой чат недоступен на этом устройстве")
-	elif game.voice_session.active():
-		game.voice_session.leave()
-	else:
-		game.voice_session.join(game.city_server_id(game.city))
-
 func update_values():
 	update_header_portrait()
 	fitted_field("player",game.nickname if not game.nickname.is_empty() and not VisualPreview.active() else "Игрок")
 	fitted_field("city",game.city)
-	fitted_field("coins",game.format_number(game.coins))
+	fitted_field("coins",game.personal_wallet_display_text())
 	center_balance_group()
-	fitted_field("income","+"+game.format_number(game.total_income_per_hour()))
-	fitted_field("hourly","+"+game.format_number(game.total_income_per_hour())+" / час")
+	fitted_field("income",game.display_hourly_income())
+	fitted_field("hourly",game.display_hourly_income()+" / ч")
 	fitted_field("power","+"+game.format_number(game.tap_reward())+" за нажатие")
 	fitted_field("energy","%s / %s" % [game.format_number(int(game.energy)),game.format_number(game.capacity)])
-	var rank: int = game.earned_rank
+	var rank: int = game.personal_wallet_current_rank()
 	if rank != shown_rank:
 		shown_rank = rank
 		rank_icon.texture = PlayerRanks.texture(rank)
@@ -605,17 +587,10 @@ func update_values():
 	var progress: Array = game.rank_progress_values(rank)
 	rank_meter.max_value = progress[1]
 	rank_meter.value = progress[0]
-	task_meter.value = mini(game.daily_taps,game.FEATURED_TASK_GOAL)
-	if game.FEATURED_TASK_ID in game.claimed:
-		fitted_field("task_status","Получено ✓")
-	elif game.daily_taps >= game.FEATURED_TASK_GOAL:
-		fitted_field("task_status","Забрать")
-	else:
-		fitted_field("task_status","%d / %d" % [game.daily_taps,game.FEATURED_TASK_GOAL])
 	upgrade_button.disabled = not game.upgrade_available("power")
 	upgrade_button.tooltip_text = "Улучшить нажатие · " + game.upgrade_price_text("power")
 	update_construction()
-	fitted_field("notice",game.toast.text if game.toast.visible else "")
+	fitted_field("notice",game.current_notice())
 
 func center_balance_group():
 	var balance: Label = fields.coins
@@ -638,16 +613,18 @@ func set_coin_wallet_mode(enabled: bool, hide_rank_details: bool = false):
 		top_rank_icon.texture = load(UI_ICONS+"coin.svg")
 		top_rank_icon.modulate = GOLD
 		fields.top_rank.add_theme_color_override("font_color",GOLD)
-		fitted_field("top_rank",game.format_number(game.coins))
+		fitted_field("top_rank",game.personal_wallet_display_text())
 		return
 	top_rank_title.text = "Супермонеты"
 	top_rank_icon.texture = load(UI_ICONS+"coin.svg")
 	top_rank_icon.modulate = VIOLET
 	fields.top_rank.add_theme_color_override("font_color",VIOLET)
-	fitted_field("top_rank","◆ "+game.format_number(game.super_coins))
+	fitted_field("top_rank","◆ "+game.display_super_balance())
 
 func update_construction():
-	if not fields.has("building") or not is_instance_valid(build_meter):
+	if not fields.has("building") or not fields.has("build_progress") or not fields.has("contribute"):
+		return
+	if not is_instance_valid(build_meter) or not is_instance_valid(contribute_button):
 		return
 	var key: String = game.selected_building
 	if key.is_empty():
