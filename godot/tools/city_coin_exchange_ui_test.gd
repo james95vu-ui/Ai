@@ -48,6 +48,9 @@ class TestServer extends Node:
 class GameFixture extends "res://main.gd":
 	var server := TestServer.new()
 
+	func city_coming_soon() -> bool:
+		return "--city-coming-soon" in OS.get_cmdline_user_args()
+
 	func make_online_client() -> Node:
 		return server
 
@@ -92,6 +95,10 @@ func _test() -> void:
 		game.login_timer.stop()
 	game.game_unlocked = true
 	game.city = "Грозный"
+	if game.city_coming_soon():
+		game.show_screen(1)
+		if not require(game.body.find_child("CityComingSoon",true,false) != null,"The city is closed in the release variant"):
+			return
 	game.open_profile(3)
 	game.body.find_child("ProfileExchangeCoins",true,false).pressed.emit()
 	await process_frame

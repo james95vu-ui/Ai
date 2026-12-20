@@ -70,7 +70,13 @@ func _test() -> void:
 	game.open_player_city_ranking()
 	await process_frame
 	var rating := game.find_child("PlayerCityRanking",true,false) as Control
-	assert(rating.get_global_rect().position.y >= game.cutout_top,"Rating back button overlaps simulated camera")
+	var rating_back := rating.find_child("PlayerRankingBack",true,false) as Button
+	assert(rating_back.get_global_rect().position.y >= game.cutout_top,"Rating back button overlaps simulated camera")
+	assert(is_zero_approx(rating.get_node("PlayerRankingBackdrop").get_global_rect().position.y),"Only the background extends behind the cutout")
+	game.cutout_top = 66.0
+	game.update_shared_hud_bounds()
+	await process_frame
+	assert(rating_back.get_global_rect().position.y >= game.cutout_top,"Rating updates the safe area after the viewport changes")
 	game.handle_back_action()
 	await process_frame
 	assert(game.root.offset_top >= game.cutout_top)

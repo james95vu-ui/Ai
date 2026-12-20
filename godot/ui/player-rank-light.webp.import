@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ey1ynrq34i0q"
-path="res://.godot/imported/arcade_snow_card.svg-afebcc2a9336fa65fb2bcfb82ef97aa9.ctex"
+uid="uid://rkfoq6sfwq88"
+path="res://.godot/imported/player-rank-light.webp-a5657cdf890ce74b728e84ffdd2ccb63.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://ui/arcade_snow_card.svg"
-dest_files=["res://.godot/imported/arcade_snow_card.svg-afebcc2a9336fa65fb2bcfb82ef97aa9.ctex"]
+source_file="res://ui/player-rank-light.webp"
+dest_files=["res://.godot/imported/player-rank-light.webp-a5657cdf890ce74b728e84ffdd2ccb63.ctex"]
 
 [params]
 
@@ -38,6 +38,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false

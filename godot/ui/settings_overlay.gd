@@ -287,11 +287,15 @@ func text(value: String, rect: Rect2, font_size: int, color: Color, heavy := tru
 
 func icon(index: int, rect: Rect2):
 	var art := TextureRect.new()
-	var tile := AtlasTexture.new()
-	tile.atlas = CONTROLS
-	tile.region = Rect2((index % 3) * 256 + 30,floori(index / 3.0) * 256 + 38,196,196)
-	tile.filter_clip = true
-	art.texture = tile
+	if index == 4:
+		art.name = "SettingsDailyRewardIcon"
+		art.texture = preload("res://assets/redesign/icons/calendar.svg")
+	else:
+		var tile := AtlasTexture.new()
+		tile.atlas = CONTROLS
+		tile.region = Rect2((index % 3) * 256 + 30,floori(index / 3.0) * 256 + 38,196,196)
+		tile.filter_clip = true
+		art.texture = tile
 	art.set_meta("theme_ink",true)
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -299,6 +303,8 @@ func icon(index: int, rect: Rect2):
 	art.size = rect.size
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	canvas.add_child(art)
+	if index == 4:
+		game.appearance.apply_node(art)
 
 func control_texture(column: int) -> AtlasTexture:
 	var tile := AtlasTexture.new()
@@ -379,6 +385,8 @@ func toggle_row(title: String, key: String, icon_index: int, y: float, action: C
 	text(title,Rect2(182 if icon_index >= 0 else 90,y,496,84),35 if key == "daily_notifications_enabled" else 38,IVORY)
 	var button := plain_button("",Rect2(692,y + 10,135,64),action,20)
 	button.name = "SettingsToggle_" + key
+	# These recessed switch textures are padded with transparent pixels.
+	button.set_meta("snow_no_ledge",true)
 	button.toggle_mode = true
 	button.accessibility_name = title
 	toggles[key] = button

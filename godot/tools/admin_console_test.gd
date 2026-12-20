@@ -44,6 +44,11 @@ class Fixture extends Node:
 		return {"ok":false}
 
 class Host extends Control:
+	var requests := 0
+	func new_personal_request_uuid() -> String:
+		requests += 1
+		return "20000000-0000-4000-8000-%012d" % requests
+
 	const WORKSHOP_NAMES := ["Кузница","Водяная мельница","Столярная","Гончарная","Каменотёсная","Ткацкая","Бондарная","Литейная","Стеклодувная","Шорная","Часовая","Мозаичная"]
 	func format_number(value: int) -> String:
 		var digits := str(value)
@@ -166,12 +171,86 @@ func run() -> void:
 	if not check(api.writes.size()==2 and api.rate["fee"]==7 and admin._rule_values("rate").get("min")==31,
 			"Confirmed rate uses the last revision and reloads the committed value"):
 		return
-	admin._preview_change({"label":"Тест","method":"game_owner_publish_v1","args":{"p_kind":"notice"},"after":"Проверка","reason":"Проверяем публикацию"},"notices")
+	admin.open("notices")
 	await settle()
+	var compose := admin.find_child("AdminComposeNotice",true,false) as Button
+	if not check(compose != null,"The notices page exposes a dedicated compose button"):
+		return
+	compose.pressed.emit()
+	await settle()
+	var text_box := admin.find_child("AdminNoticeBody",true,false) as TextEdit
+	var audience := admin.find_child("AdminNoticeAudience",true,false) as OptionButton
+	var review := admin.find_child("AdminNoticePreview",true,false) as Button
+	if not check(text_box != null and audience != null and review != null and audience.selected == 0 and review.disabled,
+			"Compose defaults to a private test and cannot preview an empty message"):
+		return
+	var long_notice := "Первая строка\nПроверяем уведомление с произвольным текстом."
+	text_box.text = long_notice
+	text_box.text_changed.emit()
+	if not check(not review.disabled,"Valid text enables the preview"):
+		return
+	review.pressed.emit()
+	await settle()
+	if not check(admin.page == "confirm" and api.writes.size() == 2,"Preview never publishes"):
+		return
+	var request: String = admin.change.args.p_request
+	admin.go_back()
+	await settle()
+	text_box = admin.find_child("AdminNoticeBody",true,false) as TextEdit
+	if not check(text_box != null and text_box.text == long_notice,"Back preserves the typed text"):
+		return
+	review = admin.find_child("AdminNoticePreview",true,false) as Button
+	review.pressed.emit()
+	await settle()
+	if not check(admin.change.args.p_request == request,"Unchanged draft keeps the same idempotency key"):
+		return
 	apply = admin.find_child("AdminApply",true,false) as Button
+	if not check(apply.text == "Отправить себе тест","Confirmation clearly shows the recipient"):
+		return
+	apply.pressed.emit()
 	apply.pressed.emit()
 	await settle()
-	if not check(api.writes.size()==3 and api.writes.back()[0]=="game_owner_publish_v1","Publication only writes after confirmation"):
+	if not check(api.writes.size() == 3 and api.writes.back()[0] == "game_owner_publish_v1","Publication writes once and only after confirmation"):
+		return
+	var payload: Dictionary = api.writes.back()[1].p_data
+	if not check(payload.body == long_notice and payload.title == "Возрождение ЧР" and payload.audience == "test" and payload.channel == "in_game",
+			"Server receives exact custom text for the owner only"):
+		return
+	compose = admin.find_child("AdminComposeNotice",true,false) as Button
+	compose.pressed.emit()
+	await settle()
+	text_box = admin.find_child("AdminNoticeBody",true,false) as TextEdit
+	if not check(text_box.text.is_empty(),"A successful send clears the draft"):
+		return
+	var city := admin.find_child("AdminNoticeCity",true,false) as OptionButton
+	audience = admin.find_child("AdminNoticeAudience",true,false) as OptionButton
+	review = admin.find_child("AdminNoticePreview",true,false) as Button
+	text_box.text = "В городе началось событие."
+	text_box.text_changed.emit()
+	audience.select(2)
+	audience.item_selected.emit(2)
+	if not check(city.visible and review.disabled,"City announcements require an explicit city"):
+		return
+	city.select(1)
+	city.item_selected.emit(1)
+	review.pressed.emit()
+	await settle()
+	payload = admin.change.args.p_data
+	if not check(payload.audience == "city" and payload.city_id == "grozny" and api.writes.size() == 3,
+			"Preview shows the real city without publishing"):
+		return
+	admin.go_back()
+	await settle()
+	audience = admin.find_child("AdminNoticeAudience",true,false) as OptionButton
+	audience.select(1)
+	audience.item_selected.emit(1)
+	review = admin.find_child("AdminNoticePreview",true,false) as Button
+	review.pressed.emit()
+	await settle()
+	apply = admin.find_child("AdminApply",true,false) as Button
+	payload = admin.change.args.p_data
+	if not check(apply.text == "Отправить всем" and payload.audience == "all" and not payload.has("city_id") and api.writes.size() == 3,
+			"Sending to everyone must be explicit; preview does not publish"):
 		return
 	api.user_id = TARGET
 	await settle()

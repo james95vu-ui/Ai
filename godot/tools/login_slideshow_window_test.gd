@@ -67,29 +67,21 @@ func _test() -> void:
 	var button_bounds := button.get_global_rect()
 	if not _require(root.get_visible_rect().encloses(button_bounds), "Google button is visible"):
 		return
-	var clock := slides.get_node("SlideTimer") as Timer
-	await _capture("login-slide-1.png")
-	if not _require(is_equal_approx(clock.wait_time, 5.0) and not clock.is_stopped(), "Login background changes every five seconds"):
+	var photo := slides.get_node_or_null("FirstPhoto") as TextureRect
+	if not _require(photo != null and photo.texture is AtlasTexture
+			and photo.texture.region.position == Vector2.ZERO
+			and slides.get_node_or_null("SlideTimer") == null and slides.is_processing(),
+			"First photograph is fixed and only snow animates"):
 		return
-	await clock.timeout
-	if not _require(int(slides.get("slide_index")) == 1 and game.login_button == button
+	var initial_texture := photo.texture
+	var snow_phase: float = slides.get("_phase")
+	await _capture("login-winter.png")
+	await create_timer(0.15).timeout
+	if not _require(float(slides.get("_phase")) > snow_phase and photo.texture == initial_texture
 			and button.get_global_rect().is_equal_approx(button_bounds),
-			"The timer crossfades only the background, not the login button"):
-		return
-	clock.stop()
-	await create_timer(0.86).timeout
-	await _capture("login-slide-2.png")
-	clock.timeout.emit()
-	await create_timer(0.86).timeout
-	if not _require(int(slides.get("slide_index")) == 2, "All three background plates are used"):
-		return
-	await _capture("login-slide-3.png")
-	clock.timeout.emit()
-	await create_timer(0.86).timeout
-	if not _require(int(slides.get("slide_index")) == 0, "The slideshow cycles back to its first plate"):
+			"Snow moves while the photo and Google button remain fixed"):
 		return
 	var spinner := game.find_child("LoginSpinner",true,false) as Control
-	clock.start()
 	if not _require(spinner != null and not spinner.is_visible_in_tree() and not spinner.is_processing(),
 			"Spinner is inactive on idle login"):
 		return
@@ -97,17 +89,14 @@ func _test() -> void:
 	if not _require(spinner.is_visible_in_tree() and spinner.is_processing(),
 			"Spinner is active only during the connection"):
 		return
+	snow_phase = float(slides.get("_phase"))
 	var angle: float = spinner.phase
 	await create_timer(0.15).timeout
-	if not _require(not is_equal_approx(angle,spinner.phase),"Loading ring rotates"):
+	if not _require(not is_equal_approx(angle, spinner.phase) and float(slides.get("_phase")) > snow_phase
+			and photo.texture == initial_texture and button.disabled,
+			"During authentication the ring and snow animate over the same photograph"):
 		return
 	await _capture("login-connecting.png")
-	if not _require(not clock.is_stopped() and button.disabled, "Authentication keeps slides running and disables login"):
-		return
-	await clock.timeout
-	if not _require(int(slides.get("slide_index")) == 1 and spinner.is_processing(),
-			"Background advances while the connection spinner is active"):
-		return
 	game.set_login_ui(false, "Нет связи с сервером.", true)
 	if not _require(game.login_status.is_visible_in_tree() and retry_button.is_visible_in_tree() and not spinner.is_visible_in_tree() and not spinner.is_processing(),
 			"A connection failure brings back error text and retry"):
@@ -117,7 +106,7 @@ func _test() -> void:
 	if not _require(not game.login_status.is_visible_in_tree()
 			and not retry_button.is_visible_in_tree(), "Clearing the error hides recovery copy"):
 		return
-	if not _require(not clock.is_stopped() and not button.disabled, "Retry restores the login button without stopping the slideshow"):
+	if not _require(slides.is_processing() and not button.disabled, "Retry restores login without stopping snowfall"):
 		return
 	await process_frame
 	await process_frame
@@ -136,12 +125,19 @@ func _test() -> void:
 	game.effects_enabled = false
 	game.login_screen()
 	var reduced := game.find_child("LoginSlideshow", true, false) as Control
-	if not _require(reduced != null and reduced.get_node("SlideTimer").is_stopped(),
-			"Disabled visual effects keep the first background still"):
+	if not _require(reduced != null and not reduced.is_processing(),
+			"Disabled visual effects keep the photo and stop snow"):
+		return
+	game.effects_enabled = true
+	game.snow_enabled = false
+	game.login_screen()
+	var snow_disabled := game.find_child("LoginSlideshow", true, false) as Control
+	if not _require(snow_disabled != null and not snow_disabled.is_processing(),
+			"Snow preference disables login snowfall without disabling other effects"):
 		return
 	game.clear()
 	if not _require(game.find_child("LoginSlideshow", true, false) == null,
 			"Leaving login removes its animation layers"):
 		return
-	print("PASS login art cycles, Google hit target stays fixed, slides advance during authentication, reduced motion stops them")
+	print("PASS fixed first photo, moving snow, Google hit target, authentication and reduced motion")
 	quit(0)

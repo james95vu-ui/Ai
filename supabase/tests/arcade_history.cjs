@@ -77,7 +77,20 @@ async function main() {
     assert.equal(peer.weeks[0].played_count,1);
     assert.equal(peer.weeks[0].total_score,100);
     assert.deepEqual(peer.weeks[0].scores,{snow_pairs:0,mountain_route:0,ice_lights:100});
-    console.log('PASS arcade history: UTC weeks, empty weeks, score totals, limits, current excluded and private actor isolation');
+    await db.exec('reset role');
+    await db.exec(fs.readFileSync(path.join(__dirname,'../migrations/20270219001000_retire_winter_arcade.sql'),'utf8'));
+    for (const role of ['anon','authenticated','service_role']) {
+      await db.exec('reset role; set role '+role);
+      await assert.rejects(call(),e=>e.code==='42501');
+      for (const query of [
+        "select public.game_arcade_start_v1('snow_pairs')",
+        "select public.game_arcade_finish_v1(null::uuid,array[1]::integer[])",
+        "select public.game_arcade_ranking_v1('all',10)"
+      ]) await assert.rejects(db.exec(query),e=>e.code==='42501');
+    }
+    await db.exec('reset role');
+    assert.equal((await db.query('select count(*)::integer as n from game_economy.arcade_weekly_best_v1')).rows[0].n,7);
+    console.log('PASS arcade history: historical behavior, retired RPCs denied, records retained');
   } finally { await db.close(); }
 }
 

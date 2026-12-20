@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="160" viewBox="0 0 640 160">
-<defs><linearGradient id="t" x2="1" y2="1"><stop stop-color="#132338"/><stop offset="1" stop-color="#1c5269"/></linearGradient><linearGradient id="i" x2="1" y2="1"><stop stop-color="#94d5e8"/><stop offset="1" stop-color="#3c728f"/></linearGradient></defs>
-<path fill="url(#t)" d="M0 0h640v160H0z"/><path fill="#66b2ce" fill-opacity=".08" d="M0 115l90-17 63-31 63 48 73-36 106 26 87-61 61 46 97 8v62H0z"/><g stroke="#86c8dd" stroke-opacity=".23" fill="none" stroke-width="2"><path d="M48 12l83 63-12 44 31 41M92 44l-25 7-25 53M131 75l64 16M572 0l-51 64 18 42-69 54M521 64l-51-13-37 18M539 106l48 7 28 47"/><path d="M20 124l81 4 18 14m437-88l45-17 18-21"/></g>
-<g transform="translate(320 79) rotate(-8)" stroke-width="1.5">
-<g fill="#132638" stroke="#709ab1"><rect x="-111" y="-58" width="222" height="116" rx="15"/><rect x="-100" y="-47" width="44" height="42" rx="8"/><rect x="-49" y="0" width="44" height="42" rx="8"/><rect x="2" y="-47" width="44" height="42" rx="8"/><rect x="53" y="0" width="44" height="42" rx="8"/></g>
-<g fill="url(#i)" stroke="#bceff9"><rect x="-49" y="-47" width="44" height="42" rx="8"/><rect x="-100" y="0" width="44" height="42" rx="8"/><rect x="2" y="0" width="44" height="42" rx="8"/><rect x="53" y="-47" width="44" height="42" rx="8"/></g>
-<g fill="none" stroke="#d9faff" stroke-opacity=".75" stroke-linecap="round"><path d="M-39-45l10 14 14-4m-14 4 2 17m-73 26 22 5 5 20m-5-20 10-12M10 1l10 18 20 2m-20-2-8 22M58-45l12 16 24 6M70-29l4 14"/></g>
-</g><g fill="#d2f3ff" opacity=".8"><circle cx="87" cy="34" r="2"/><circle cx="169" cy="31" r="1.5"/><circle cx="473" cy="29" r="2"/><circle cx="545" cy="43" r="2"/><circle cx="596" cy="79" r="1.5"/></g></svg>

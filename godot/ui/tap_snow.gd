@@ -135,6 +135,8 @@ class Ledge extends Node2D:
 			draw_circle(point + Vector2(radius * 1.3,-radius * 0.6),radius * 0.46,Color(SNOW,alpha * 0.66),true,-1.0,true)
 
 var game: Control
+var surface_root: Control
+var normal_z: int
 var surfaces: Array[Ledge] = []
 var sky: Array[Vector4] = []
 var flake_y := PackedFloat32Array()
@@ -158,6 +160,8 @@ var draw_flakes := PackedVector2Array()
 
 func configure(host: Control) -> void:
 	game = host
+	surface_root = game
+	normal_z = z_index
 	get_tree().node_added.connect(_watch_panel)
 	var random := RandomNumberGenerator.new()
 	random.seed = 60409
@@ -193,6 +197,8 @@ func _refresh_panels() -> void:
 	queue_redraw()
 
 func eligible_style(panel: Control) -> StyleBox:
+	if panel.has_meta("snow_no_ledge"):
+		return null
 	var key: String
 	if panel is Panel or panel is PanelContainer:
 		key = "panel"
@@ -207,8 +213,10 @@ func eligible_style(panel: Control) -> StyleBox:
 
 func _scan_surfaces() -> void:
 	surfaces.clear()
+	if not is_instance_valid(surface_root):
+		return
 	for kind in ["Panel","PanelContainer","Button"]:
-		for node in game.find_children("*",kind,true,false):
+		for node in surface_root.find_children("*",kind,true,false):
 			var panel := node as Control
 			if panel.size.x < 52.0 or panel.size.y < 24.0 or not panel.is_visible_in_tree() or panel.name == &"NavSelection":
 				continue
@@ -269,6 +277,15 @@ func _process(delta: float) -> void:
 		gravity_sample = Vector3.ZERO
 		impulse_left = 0.0
 		return
+	# The full-screen ranking is drawn above the regular game HUD.
+	var ranking := game.get_node_or_null("PlayerCityRanking") as Control
+	if is_instance_valid(ranking) and (ranking.is_queued_for_deletion() or not ranking.is_visible_in_tree()):
+		ranking = null
+	var current_root := ranking if is_instance_valid(ranking) else game
+	if surface_root != current_root:
+		surface_root = current_root
+		z_index = ranking.z_index + normal_z if is_instance_valid(ranking) else normal_z
+		scan_time = 0.20
 	show()
 	var step := minf(delta,0.12)
 	age += step

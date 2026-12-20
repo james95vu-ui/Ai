@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bogtfhhvvsk6b"
-path="res://.godot/imported/arcade_route_card.svg-65ea7ebb68852a61c286352a339e7277.ctex"
+uid="uid://dkboumj7c4xfh"
+path="res://.godot/imported/player-rank-dark.webp-4c40c9867b645d5a817d4dff22cbea8b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://ui/arcade_route_card.svg"
-dest_files=["res://.godot/imported/arcade_route_card.svg-65ea7ebb68852a61c286352a339e7277.ctex"]
+source_file="res://ui/player-rank-dark.webp"
+dest_files=["res://.godot/imported/player-rank-dark.webp-4c40c9867b645d5a817d4dff22cbea8b.ctex"]
 
 [params]
 
@@ -38,6 +38,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false

@@ -130,6 +130,8 @@ var music_foreground = true
 var music_check_clock = 0.0
 var click_audio: AudioStreamPlayer
 var page_flip_audio: AudioStreamPlayer
+var reward_audio: AudioStreamPlayer
+var last_reward_sound_ms := -1000
 var tap_audio: AudioStreamPlayer
 var page_flip_stream: AudioStreamWAV
 var window_open_stream: AudioStreamWAV
@@ -233,6 +235,10 @@ var rank_dialog: Control
 var server_celebration_rank := 0
 var server_celebration_goal := 0
 var server_celebration_kind := ""
+var rank_prize_status: Dictionary = {}
+var rank_prize_serial := 0
+var rank_prize_reading := false
+var rank_prize_retry_at := 0
 var total_spent = 0
 var quest_filter = 0
 const MINIGAMES_QUEST_TAB := 3
@@ -728,6 +734,10 @@ func _ready():
 	window_close_stream = make_interface_sound("close")
 	locked_button_stream = make_interface_sound("locked")
 	page_flip_audio.stream = page_flip_stream
+	reward_audio = AudioStreamPlayer.new()
+	reward_audio.name = "RewardAudio"
+	reward_audio.stream = make_interface_sound("reward")
+	add_child(reward_audio)
 	tap_audio = AudioStreamPlayer.new()
 	tap_audio.name = "MedallionTapAudio"
 	add_child(tap_audio)
@@ -841,7 +851,7 @@ func login_screen():
 	set_navigation_visible(false)
 	start_background()
 	login_backdrop = preload("res://ui/login_slideshow.gd").new()
-	login_backdrop.setup(effects_enabled)
+	login_backdrop.setup(effects_enabled and snow_enabled)
 	city_art.add_child(login_backdrop)
 	login_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade_layer.color = Color("#07142625")
@@ -1241,6 +1251,9 @@ func set_page_top_margin(baseline: float) -> void:
 	root.offset_top = maxf(baseline,cutout + 8.0) if cutout > 0.0 else baseline
 
 func update_shared_hud_bounds():
+	var ranking := get_node_or_null("PlayerCityRanking")
+	if is_instance_valid(ranking) and not ranking.is_queued_for_deletion():
+		ranking.sync_safe_area()
 	if is_instance_valid(root):
 		set_page_top_margin(page_top_margin)
 	if is_instance_valid(tap_reference):
@@ -1438,9 +1451,10 @@ func card(t: String, detail: String) -> VBoxContainer:
 	return v
 
 func clear():
-	var arcade := get_node_or_null("ArcadeSession")
-	if is_instance_valid(arcade):
-		arcade.queue_free()
+	var ranking := get_node_or_null("PlayerCityRanking")
+	if is_instance_valid(ranking):
+		ranking.hide()
+		ranking.queue_free()
 	if is_instance_valid(fast_start):
 		fast_start.hide()
 		fast_start.queue_free()
@@ -2396,6 +2410,7 @@ func complete_personal_tower_guard_task(data: Dictionary, account_id: String) ->
 		if bool(data.get("replayed",false)):
 			notify("Результат волны и серверная выплата уже подтверждены.")
 		else:
+			play_reward_sound(int(data.get("reward_coins",0)))
 			notify("Волна пройдена: +%s монет" % format_number(int(data.get("reward_coins",0))))
 	else:
 		personal_server_tower_guard_status_fresh = false
@@ -2488,9 +2503,6 @@ func mini_games_page():
 	subtitle.offset_bottom = 72.0
 	masthead_stage.add_child(subtitle)
 	mini_game_daily_queue()
-	var winter_arcade := preload("res://ui/arcade_hub.gd").new()
-	body.add_child(winter_arcade)
-	winter_arcade.setup(self)
 	var classics := upgrade_heading("Классические мини-игры",24)
 	classics.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.add_child(classics)
@@ -2507,7 +2519,7 @@ func mini_games_page():
 
 	var classic_arcade := preload("res://ui/arcade_hub.gd").new()
 	body.add_child(classic_arcade)
-	classic_arcade.setup(self,true)
+	classic_arcade.setup(self)
 
 func minigame_frame(accent: Color, fill: Color) -> StyleBoxFlat:
 	var frame := StyleBoxFlat.new()
@@ -2608,9 +2620,8 @@ func open_player_city_ranking() -> void:
 	set_page_top_margin(18.0)
 	play_window_sound(true)
 	var page := preload("res://ui/player_city_ranking.gd").new()
-	body.add_child(page)
+	add_child(page)
 	page.setup(self)
-	appearance.apply_tree(page)
 
 func open_tapper_ranks():
 	profile_return_tab = current if current in NAV_TABS else 3
@@ -2955,6 +2966,7 @@ func _claim_owner_event(id: int) -> void:
 			item["claimed"]=true
 			item["read"]=true
 	_update_owner_bulletin_badge()
+	play_reward_sound(int(result.data.get("amount",0)),bool(result.data.get("replayed",false)))
 	notify("Награда события получена")
 	refresh()
 	draw_transfer_notices()
@@ -3227,6 +3239,25 @@ func sync_upgrade_scroll_extent() -> void:
 	if is_instance_valid(upgrade_scroll_content):
 		upgrade_scroll_content.custom_minimum_size = body.get_combined_minimum_size()
 
+const FIXED_SECTION_TITLE_HEIGHT := 105.0
+const FIXED_SECTION_TAB_HEIGHT := 56.0
+
+func fixed_section_titles(parent: VBoxContainer, title_name: String) -> VBoxContainer:
+	var title_region := PanelContainer.new()
+	title_region.name = title_name
+	title_region.custom_minimum_size.y = FIXED_SECTION_TITLE_HEIGHT
+	title_region.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+	parent.add_child(title_region)
+	var titles := VBoxContainer.new()
+	titles.alignment = BoxContainer.ALIGNMENT_CENTER
+	titles.add_theme_constant_override("separation",5)
+	title_region.add_child(titles)
+	return titles
+
+func prepare_fixed_section_label(heading: Label) -> void:
+	heading.autowrap_mode = TextServer.AUTOWRAP_OFF
+	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+
 func add_upgrade_tabs(selected: String):
 	upgrade_tab_index = UPGRADE_TAB_NAMES.find(selected)
 	# Move only the static page heading and its navigation out of the scroll area.
@@ -3237,20 +3268,10 @@ func add_upgrade_tabs(selected: String):
 	upgrade_fixed_header.add_theme_constant_override("separation",8)
 	root.add_child(upgrade_fixed_header)
 	root.move_child(upgrade_fixed_header,scroll_view.get_index())
-	# The heading and subtitle reserve the same space on every upgrade page.
-	var title_region := PanelContainer.new()
-	title_region.name = "UpgradeFixedTitle"
-	title_region.custom_minimum_size.y = 105
-	title_region.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
-	upgrade_fixed_header.add_child(title_region)
-	var titles := VBoxContainer.new()
-	titles.alignment = BoxContainer.ALIGNMENT_CENTER
-	titles.add_theme_constant_override("separation",5)
-	title_region.add_child(titles)
+	var titles := fixed_section_titles(upgrade_fixed_header,"UpgradeFixedTitle")
 	for heading in body.get_children():
 		if heading is Label:
-			heading.autowrap_mode = TextServer.AUTOWRAP_OFF
-			heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			prepare_fixed_section_label(heading)
 			heading.reparent(titles,false)
 	var sections := HBoxContainer.new()
 	sections.name = "UpgradeSectionTabs"
@@ -3265,7 +3286,7 @@ func add_upgrade_tabs(selected: String):
 		tab.set_meta("selected",active)
 		tab.size_flags_stretch_ratio = 1.24 if index == 1 else 1.0
 		var text_width := UI_FONT.get_string_size(tab.text,HORIZONTAL_ALIGNMENT_LEFT,-1,tab.get_theme_font_size("font_size")).x
-		tab.custom_minimum_size = Vector2(ceilf(text_width)+10.0,56)
+		tab.custom_minimum_size = Vector2(ceilf(text_width)+10.0,FIXED_SECTION_TAB_HEIGHT)
 		sections.add_child(tab)
 
 func workshop_style_button(caption: String, action: Callable, palette := "bronze", font_size := 18) -> Button:
@@ -3608,6 +3629,7 @@ func award_level_rewards():
 	if normal_reward > 0:
 		credit_coins(normal_reward,false)
 		super_coins += premium_reward
+		play_reward_sound(normal_reward)
 		level_progress_start = earned_coins
 		notify("Новый уровень %d! +%s монет и +%s супермонет" % [reached_level,format_number(normal_reward),format_number(premium_reward)])
 		celebrate_city_progress()
@@ -3618,6 +3640,8 @@ func award_level_rewards():
 func make_interface_sound(kind: String) -> AudioStreamWAV:
 	const RATE := 24000
 	var duration := 0.075 if kind == "tap" else (0.16 if kind == "slide" else 0.19)
+	if kind == "reward":
+		duration = 0.53
 	var samples := roundi(RATE*duration)
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
@@ -3627,6 +3651,7 @@ func make_interface_sound(kind: String) -> AudioStreamWAV:
 	var random := RandomNumberGenerator.new()
 	random.seed = 2309
 	var phase := 0.0
+	const COIN_NOTES := [783.99,1046.50,1318.51]
 	for i in range(samples):
 		var progress := float(i)/float(samples-1)
 		var seconds := float(i)/RATE
@@ -3641,6 +3666,13 @@ func make_interface_sound(kind: String) -> AudioStreamWAV:
 				phase += TAU*lerpf(280.0,570.0,progress)/RATE
 				var wave := pow(sin(PI*progress),2.2)
 				sample = sin(phase+0.14*sin(phase*2.0))*wave*0.52
+			"reward":
+				for n in range(COIN_NOTES.size()):
+					var age := seconds - n*0.078
+					if age >= 0.0:
+						var ring: float = TAU*COIN_NOTES[n]*age
+						var envelope := smoothstep(0.0,0.0025,age)*exp(-age*12.0)
+						sample += envelope*(sin(ring)*0.56 + sin(ring*2.013)*0.23 + sin(ring*3.956)*0.12*exp(-age*17.0))
 			"locked":
 				var next_knock := maxf(0.0, seconds-0.058)
 				var first := smoothstep(0.0,0.003,seconds)*exp(-seconds*57.0)*(sin(TAU*462.0*seconds)*0.84 + sin(TAU*910.0*seconds)*0.16)
@@ -3720,6 +3752,18 @@ func interface_sound_volume_db() -> float:
 	if effects_volume == 0:
 		return -80.0
 	return linear_to_db(effects_volume/100.0) - (3.0 if page_flip_audio.stream == locked_button_stream else 16.0)
+
+func play_reward_sound(amount: int = 1, replayed: bool = false) -> void:
+	if amount <= 0 or replayed or not sound_on or effects_volume <= 0 or not is_instance_valid(reward_audio):
+		return
+	var now := Time.get_ticks_msec()
+	if now-last_reward_sound_ms < 140:
+		return
+	last_reward_sound_ms = now
+	interface_transition_serial += 1
+	if is_instance_valid(click_audio):
+		click_audio.stop()
+	reward_audio.play()
 
 func play_page_flip() -> void:
 	play_interface_sound(page_flip_stream)
@@ -4149,6 +4193,7 @@ func perform_personal_ordinary_manager_action(action: String) -> void:
 	if action == "hire":
 		notify("Менеджер нанят.")
 	else:
+		play_reward_sound(amount,bool(data.get("replayed",false)))
 		notify("Зачислено %s монет от менеджеров." % format_number(amount))
 	update_personal_ordinary_manager_panel()
 	refresh()
@@ -4499,7 +4544,7 @@ func task_read_is_current(kind: String, request: int, account_id: String) -> boo
 
 func redraw_task_board() -> void:
 	# A background refresh must not replace the board under a running mini-game.
-	if is_instance_valid(get_node_or_null("ArcadeSession")) or is_instance_valid(coin_hunter_overlay) or is_instance_valid(tower_guard_overlay):
+	if is_instance_valid(coin_hunter_overlay) or is_instance_valid(tower_guard_overlay):
 		return
 	if current != 2:
 		return
@@ -5601,6 +5646,7 @@ func claim_milestone(goal: int):
 		return
 	milestones.append(goal)
 	credit_coins(goal*1000)
+	play_reward_sound()
 	save_game()
 	show_screen(1)
 
@@ -5743,6 +5789,8 @@ func fetch_tap_chest(claim: bool = false, background: bool = false) -> Dictionar
 	if claim:
 		clear_personal_upgrade_nonce(account,"tap_chest",nonce)
 	if bool(status.get("opened",false)):
+		if claim:
+			play_reward_sound(int(status.get("reward_coins",0)),bool(status.get("replayed",false)))
 		if generation == personal_wallet_request_generation:
 			set_verified_personal_balance(int(status.wallet_balance))
 			personal_wallet_balance_fresh = true
@@ -6382,16 +6430,16 @@ func add_task_tabs() -> void:
 	task_fixed_header.add_theme_constant_override("separation",8)
 	root.add_child(task_fixed_header)
 	root.move_child(task_fixed_header,scroll_view.get_index())
-	var titles := VBoxContainer.new()
-	titles.custom_minimum_size.y = 85
-	titles.alignment = BoxContainer.ALIGNMENT_CENTER
+	var titles := fixed_section_titles(task_fixed_header,"TaskFixedTitle")
 	const TITLES := ["Ежедневные задания","Еженедельные задания","Особые задания","Мини-игры"]
 	var heading := upgrade_heading(TITLES[quest_filter],36)
 	heading.name = "TaskSectionTitle"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prepare_fixed_section_label(heading)
 	titles.add_child(heading)
-	titles.add_child(label("Решай головоломки и улучшай рекорд" if quest_filter == MINIGAMES_QUEST_TAB else "Выполняй задания и получай награды",18,Color("#bfc1cc")))
-	task_fixed_header.add_child(titles)
+	var subtitle := label("Решай головоломки и улучшай рекорд" if quest_filter == MINIGAMES_QUEST_TAB else "Выполняй задания и получай награды",18,Color("#bfc1cc"))
+	prepare_fixed_section_label(subtitle)
+	titles.add_child(subtitle)
 	var tabs := HBoxContainer.new()
 	tabs.name = "TaskSectionTabs"
 	tabs.add_theme_constant_override("separation",4)
@@ -6402,7 +6450,7 @@ func add_task_tabs() -> void:
 		tab.set_meta("selected",i == quest_filter)
 		tab.size_flags_stretch_ratio = 1.24 if i == 1 else 1.0
 		var title_width := UI_FONT.get_string_size(tab.text,HORIZONTAL_ALIGNMENT_LEFT,-1,tab.get_theme_font_size("font_size")).x
-		tab.custom_minimum_size = Vector2(ceilf(title_width)+8.0,54)
+		tab.custom_minimum_size = Vector2(ceilf(title_width)+8.0,FIXED_SECTION_TAB_HEIGHT)
 		add_reward_dot(tab,task_category_has_reward(i),10.0,5.0,4.0)
 		tabs.add_child(tab)
 
@@ -6723,6 +6771,7 @@ func claim_achievement(goal: int):
 	achievements.append(goal)
 	credit_coins(goal*2)
 	super_coins += achievement_super_reward(goal)
+	play_reward_sound()
 	save_game()
 	show_screen(2)
 
@@ -6765,6 +6814,7 @@ func claim_personal_server_tap_achievement(goal: int) -> void:
 	if bool(data.get("replayed", false)):
 		notify("Достижение уже подтверждено сервером")
 	else:
+		play_reward_sound(int(data.get("reward_coins",0)))
 		notify("Начислено достижение: +%s монет" % format_number(int(data.get("reward_coins",0))))
 	show_screen(2)
 
@@ -6804,6 +6854,7 @@ func claim_personal_daily_login() -> void:
 	if bool(data.get("replayed", false)):
 		notify("Ежедневная награда уже получена за этот UTC-день")
 	else:
+		play_reward_sound(int(data.get("reward_coins",0)))
 		notify("Начислено +%s личных монет" % format_number(int(data.get("reward_coins",0))))
 	show_screen(2)
 
@@ -6838,6 +6889,7 @@ func claim_personal_periodic_tap_task(task_id: String) -> void:
 	if bool(data.get("replayed",false)):
 		notify("Задание за этот серверный период уже было оплачено.")
 	else:
+		play_reward_sound(int(data.get("reward_coins",0)))
 		notify("Серверная награда: +%s личных монет." % format_number(int(data.get("reward_coins",0))))
 	await refresh_personal_daily_tasks_status(account_id)
 	show_screen(2)
@@ -6880,6 +6932,7 @@ func claim_personal_coin_hunter_task() -> void:
 	if bool(data.get("replayed",false)):
 		notify("Награда за забег уже была зачислена сервером.")
 	else:
+		play_reward_sound(int(data.get("reward_coins",0)))
 		notify("Награда за забег: +%s личных монет." % format_number(int(data.reward_coins)))
 	await refresh_personal_coin_hunter_task_status(account_id)
 	show_screen(2)
@@ -7448,6 +7501,10 @@ func credit_coins(amount: int, update_player_level: bool = true):
 		award_level_rewards()
 
 func load_server_celebration_state(account_id: String) -> void:
+	rank_prize_serial += 1
+	rank_prize_status.clear()
+	rank_prize_reading = false
+	rank_prize_retry_at = 0
 	server_celebration_rank = 0
 	server_celebration_goal = 0
 	if not server_celebration_kind.is_empty() and is_instance_valid(rank_dialog):
@@ -7470,28 +7527,85 @@ func show_server_celebration() -> void:
 	if is_instance_valid(settings_overlay) or is_instance_valid(rank_dialog) or is_instance_valid(cloud_conflict_dialog) or is_instance_valid(home_chat_overlay) or is_instance_valid(coin_hunter_overlay) or is_instance_valid(tower_guard_overlay):
 		return
 	var rank := maxi(personal_wallet_current_rank(),personal_server_reward_rank_index)
+	var quoted_rank := int(rank_prize_status.get("rank_index",0))
+	var amount := int(rank_prize_status.get("reward_coins",0))
+	if amount > 0 and quoted_rank in range(1,PlayerRanks.NAMES.size()):
+		_open_server_rank_prize(account,quoted_rank,amount)
+		return
+	if rank > quoted_rank and not rank_prize_reading and Time.get_ticks_msec() >= rank_prize_retry_at:
+		_read_server_rank_prize(account)
 	var goal := 0
 	for threshold in [100,1000,10000,50000,100000]:
 		if personal_server_confirmed_taps >= threshold:
 			goal = threshold
-	if rank <= server_celebration_rank and goal <= server_celebration_goal:
+	if goal <= server_celebration_goal:
 		return
-	var is_rank := rank > server_celebration_rank
-	var reached := rank if is_rank else goal
-	server_celebration_kind = "rank" if is_rank else "tap_goal"
+	server_celebration_kind = "tap_goal"
 	rank_dialog = preload("res://ui/rank_reward.gd").new()
 	add_child(rank_dialog)
 	register_window_sound(rank_dialog,false)
-	if is_rank:
-		rank_dialog.setup(rank,"",effects_enabled,"Новое звание!","","Звание подтверждено","Продолжить")
+	var message := "Награда в разделе «Задания»"
+	if goal in personal_server_tap_achievements_claimed:
+		message = "Награда уже получена"
+	rank_dialog.setup(rank,"",effects_enabled,"Новое достижение!",format_number(goal)+" нажатий",message,"Продолжить",preload("res://assets/ui/rewards/achievement_cup.svg"))
+	rank_dialog.continued.connect(acknowledge_server_celebration.bind(account,"tap_goal",goal),CONNECT_ONE_SHOT)
+
+func _read_server_rank_prize(account: String) -> void:
+	rank_prize_reading = true
+	var ticket := rank_prize_serial
+	var response := await OnlineClient.request_rpc(online_client,"game_personal_rank_prize_v1",{},true,true)
+	if ticket != rank_prize_serial:
+		return
+	rank_prize_reading = false
+	if account != str(online_client.user_id) or account != personal_wallet_account_id:
+		return
+	var result: Variant = response.get("data")
+	if not response.get("ok",false) or not result is Dictionary or not result.get("ok",false):
+		rank_prize_retry_at = Time.get_ticks_msec()+5000
+		return
+	rank_prize_status = result
+	rank_prize_retry_at = Time.get_ticks_msec()+5000
+	remember_verified_personal_rank(clampi(int(result.get("rank_index",0)),0,PlayerRanks.NAMES.size()-1))
+	# Run after the caller has had a chance to show a pending tap achievement.
+	show_server_celebration.call_deferred()
+
+func _open_server_rank_prize(account: String, rank: int, amount: int) -> void:
+	server_celebration_kind = "rank"
+	var window := preload("res://ui/rank_reward.gd").new()
+	rank_dialog = window
+	add_child(window)
+	register_window_sound(window,false)
+	window.setup(rank,format_number(amount),effects_enabled,"Новое звание!","","","Получить")
+	var button := window.find_child("RewardContinue",true,false) as Button
+	window.continued.connect(_claim_server_rank_prize.bind(account,rank,window,button))
+
+func _claim_server_rank_prize(account: String, rank: int, window: Control, button: Button) -> void:
+	if button.disabled or rank_dialog != window or account != str(online_client.user_id) or account != personal_wallet_account_id:
+		return
+	button.disabled = true
+	button.text = "Получаем…"
+	var generation := personal_wallet_request_generation
+	var ticket := rank_prize_serial
+	var response := await OnlineClient.request_rpc(online_client,"game_personal_rank_prize_v1",{"p_rank":rank},true,false)
+	if ticket != rank_prize_serial or rank_dialog != window or not is_instance_valid(window) or account != str(online_client.user_id) or account != personal_wallet_account_id:
+		return
+	var result: Variant = response.get("data")
+	if not response.get("ok",false) or not result is Dictionary or not result.get("ok",false) or int(result.get("rank_index",0)) != rank or not result.has("balance") or int(result["balance"]) < 0:
+		button.text = "Повторить"
+		button.disabled = false
+		return
+	if generation == personal_wallet_request_generation:
+		set_verified_personal_balance(int(result["balance"]))
+		personal_wallet_balance_fresh = true
+		personal_wallet_request_generation += 1
+		personal_wallet_status_busy = false
 	else:
-		var message := "Награда в разделе «Задания»"
-		if goal in personal_server_tap_achievements_claimed:
-			message = "Награда уже получена"
-		rank_dialog.setup(rank,"",effects_enabled,"Новое достижение!",format_number(goal)+" нажатий",message,"Продолжить",preload("res://assets/ui/rewards/achievement_cup.svg"))
-	rank_dialog.continued.connect(acknowledge_server_celebration.bind(account,server_celebration_kind,reached),CONNECT_ONE_SHOT)
-	if sound_on and effects_volume > 0:
-		rank_dialog.play_sound(effects_volume)
+		refresh_personal_wallet_status.call_deferred(account,true)
+	play_reward_sound(int(result.get("reward_coins",0)),bool(result.get("replayed",false)))
+	rank_prize_status = {"rank_index":rank,"reward_coins":0}
+	acknowledge_server_celebration(account,"rank",rank)
+	update_personal_wallet_hud()
+	refresh()
 
 func acknowledge_server_celebration(account: String, kind: String, reached: int) -> void:
 	if not is_instance_valid(rank_dialog) or kind != server_celebration_kind:
@@ -7526,10 +7640,8 @@ func show_rank_promotion():
 	rank_dialog = preload("res://ui/rank_reward.gd").new()
 	add_child(rank_dialog)
 	register_window_sound(rank_dialog,false)
-	rank_dialog.setup(index,format_number(rank_reward_amount(index)),effects_enabled)
+	rank_dialog.setup(index,format_number(rank_reward_amount(index)),effects_enabled,"","","","Получить")
 	rank_dialog.continued.connect(acknowledge_rank.bind(index))
-	if sound_on and effects_volume > 0:
-		rank_dialog.play_sound(effects_volume)
 
 func rank_reward_amount(index: int) -> int:
 	var amount := 0
@@ -7545,6 +7657,7 @@ func acknowledge_rank(index: int):
 	var reward := rank_reward_amount(index)
 	announced_rank = maxi(announced_rank,index)
 	credit_coins(reward,false)
+	play_reward_sound(reward)
 	rank_dialog.queue_free()
 	rank_dialog = null
 	save_game()
@@ -8258,6 +8371,8 @@ func update_shop_preview_status():
 	else:
 		shop_preview_status.text = "Покупка за монеты" if uses_coins else "Покупка за супермонеты"
 	shop_preview_status.add_theme_color_override("font_color",Color("#e8b3a5") if server_purchase_blocked or (not owned and missing > 0) else Color("#c1def3"))
+	if appearance.mode == GameAppearance.WHITE:
+		appearance.apply_node(shop_preview_status)
 
 func close_shop_item_preview():
 	if is_instance_valid(shop_preview_layer):
@@ -8579,6 +8694,8 @@ func update_shop_price_state(price: Button):
 	if bool(price.get_meta("preview_action",false)) and not equipped:
 		caption.text = ("Надеть бесплатно" if item.price == 0 else "Надеть") if owned else "Купить  "+format_number(item.price)
 	caption.add_theme_color_override("font_color",Color("#f2d794") if equipped else (Color("#d2c8b2") if price.disabled else Color("#fff3d4")))
+	if appearance.mode == GameAppearance.WHITE:
+		appearance.apply_node(caption)
 	price.get_node("PriceLine/PriceIcon").visible = not owned and item.price > 0
 
 func shop_tile_grid(group: String):
@@ -10367,6 +10484,8 @@ func workshop_action(panel: VBoxContainer, action: String, slot: int = 0, expect
 		if data.has("super_balance"):
 			read_confirmed_super_balance(data.super_balance,account)
 		remember_workshop_status(account,data,true)
+		if action in ["collect","legacy"]:
+			play_reward_sound(int(data.get("amount",0)),bool(data.get("replayed",false)))
 	if not is_instance_valid(panel) or not panel.is_inside_tree() or panel.is_queued_for_deletion():
 		return
 	panel.set_meta("busy",false)
@@ -10876,6 +10995,7 @@ func claim_weekly():
 	completed_tasks_total += 1
 	credit_coins(tap_task_reward(WEEKLY_TAP_REWARD))
 	super_coins += 50
+	play_reward_sound()
 	save_game()
 	show_screen(2)
 
@@ -10890,6 +11010,7 @@ func claim_daily():
 	credit_coins(500)
 	super_coins += 1
 	save_game()
+	play_reward_sound()
 	notify("Ежедневная награда: +500 монет и +1 супермонета")
 	show_screen(2)
 
@@ -10958,6 +11079,7 @@ func claim(id: int, reward: int, return_screen: int = 2, super_reward: int = 0):
 	completed_tasks_total += 1
 	credit_coins(reward)
 	super_coins += maxi(0,super_reward)
+	play_reward_sound(maxi(0,reward)+maxi(0,super_reward))
 	save_game()
 	if return_screen == 3:
 		var reward_text := "Награда получена: +%s монет" % format_number(reward)
@@ -11084,6 +11206,10 @@ func change_volume(value: float):
 	save_game()
 
 func update_effects_volume():
+	if is_instance_valid(reward_audio):
+		reward_audio.volume_db = -80.0 if effects_volume == 0 else linear_to_db(effects_volume/100.0)-5.0
+		if effects_volume == 0:
+			reward_audio.stop()
 	if is_instance_valid(click_audio):
 		click_audio.volume_db = -80.0 if effects_volume == 0 else linear_to_db(effects_volume/100.0)-15.0
 	if is_instance_valid(page_flip_audio):
@@ -11113,6 +11239,8 @@ func toggle_sound():
 		page_flip_audio.stop()
 	if not sound_on and is_instance_valid(tap_audio):
 		tap_audio.stop()
+	if not sound_on and is_instance_valid(reward_audio):
+		reward_audio.stop()
 	save_game()
 	refresh_settings()
 
@@ -11514,13 +11642,10 @@ func handle_upgrade_slide(event: InputEvent) -> bool:
 	return false
 
 func _input(event):
-	if is_instance_valid(get_node_or_null("OwnerConsole")):
+	if is_instance_valid(get_node_or_null("OwnerConsole")) or is_instance_valid(get_node_or_null("PlayerCityRanking")):
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.device != InputEvent.DEVICE_ID_EMULATION:
 		tap_mouse_press_position = event.position if event.pressed else Vector2.INF
-	# Arcade controls own their touches; a drag must not switch the task tab underneath.
-	if is_instance_valid(get_node_or_null("ArcadeSession")):
-		return
 	# The save picker owns all touches until its choice is resolved.
 	if is_instance_valid(cloud_conflict_dialog):
 		return
@@ -11582,9 +11707,9 @@ func _unhandled_key_input(event):
 			get_viewport().set_input_as_handled()
 
 func handle_back_action() -> bool:
-	var arcade := get_node_or_null("ArcadeSession")
-	if is_instance_valid(arcade):
-		arcade.close()
+	var ranking := get_node_or_null("PlayerCityRanking")
+	if is_instance_valid(ranking) and not ranking.is_queued_for_deletion():
+		ranking.close_screen()
 		return true
 	var owner_console := get_node_or_null("OwnerConsole")
 	if is_instance_valid(owner_console):

@@ -174,26 +174,3 @@ func draw_card():
 		var y := 185.0 + fmod(spark * 97.0 - elapsed * (10 + spark % 5) + 6000, 485)
 		var alpha := 0.2 + 0.65 * absf(sin(elapsed * 1.3 + spark))
 		canvas.draw_circle(Vector2(x, y), 1.2 + spark % 3 * 0.45, Color(GOLD, alpha))
-
-func play_sound(volume: int):
-	var rate := 22050
-	var data := PackedByteArray()
-	data.resize(rate * 2)
-	for sample in range(rate):
-		var time := float(sample) / rate
-		var value := 0.0
-		for note in range(4):
-			var age := time - note * 0.1
-			if age >= 0.0:
-				var frequency: float = [523.25, 659.25, 783.99, 1046.5][note]
-				value += sin(TAU * frequency * age) * minf(age * 100, 1.0) * exp(-age * 5.5) * 0.18
-		data.encode_s16(sample * 2, clampi(roundi(value * 32767), -32768, 32767))
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = rate
-	stream.data = data
-	var player := AudioStreamPlayer.new()
-	player.stream = stream
-	player.volume_db = linear_to_db(volume / 100.0) - 6.0
-	add_child(player)
-	player.play()

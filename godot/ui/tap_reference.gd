@@ -88,6 +88,7 @@ func configure(host: Control):
 	artwork.add_child(header_layer)
 	placing_header = true
 	setup_tapper_header()
+	setup_tapper_ranking()
 	placing_header = false
 	profile_header_layer = Control.new()
 	profile_header_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -214,12 +215,17 @@ func setup_tapper_header():
 
 	field("notice",Rect2(26,302,535,36),18,GOLD,HORIZONTAL_ALIGNMENT_LEFT)
 
+func setup_tapper_ranking() -> void:
 	var ranking_bounds := Rect2(22,345,198,62)
 	split_glass_panel(ranking_bounds,18)
 	var trophy := texture_at(preload("res://assets/redesign/icons/profile/trophy.svg"),Rect2(34,357,35,35))
 	trophy.set_meta("theme_ink",true)
 	text_at("Рейтинг",Rect2(75,348,135,56),25,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
 	hit(ranking_bounds,"Рейтинг игроков",game.open_player_city_ranking).name = "TapperPlayerRanking"
+	var leaders := preload("res://ui/tapper_rank_mini.gd").new()
+	var leaders_bounds := Rect2(22,413,205,150)
+	place(leaders,leaders_bounds)
+	leaders.setup(game)
 
 func open_compact_profile() -> void:
 	game.open_profile(int(game.current))

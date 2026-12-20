@@ -11,6 +11,7 @@ const PAGES := {
 	"limits":["Лимиты","settings"],"rewards":["Награды","gift"],
 	"cities":["Города","cities"],"workshops":["Мастерские","build"],
 	"events":["События","calendar"],"notices":["Уведомления","bell"],
+	"notice_compose":["Новое уведомление","bell"],
 	"server":["Сервер","settings"],"audit":["Журнал действий","tasks"],
 	"decision":["Решение по жалобе","text-chat"],"confirm":["Проверить изменения","tasks"]
 }
@@ -45,6 +46,11 @@ var change: Dictionary = {}
 var confirmation_return := "economy"
 var rule_states: Dictionary = {}
 var owner_publications: Dictionary = {}
+const NOTICE_AUDIENCES := ["test","all","city"]
+const NOTICE_TITLE := "Возрождение ЧР"
+var notice_draft: Dictionary = {}
+var notice_last_payload: Dictionary = {}
+var notice_request := ""
 
 func setup(host: Control, api: Node) -> void:
 	name = "OwnerConsole"
@@ -135,7 +141,7 @@ func _redraw(ticket: int) -> void:
 		_render(false)
 
 func go_back() -> void:
-	var parents := {"player":"players","decision":"reports","rate":"economy","limits":"economy","rewards":"economy","workshops":"economy","confirm":confirmation_return}
+	var parents := {"player":"players","decision":"reports","rate":"economy","limits":"economy","rewards":"economy","workshops":"economy","confirm":confirmation_return,"notice_compose":"notices"}
 	open(parents.get(page,"overview"))
 
 func _tabs() -> void:
@@ -150,6 +156,8 @@ func _tabs() -> void:
 		tabs = ["server","audit","overview"]
 	elif page == "cities":
 		tabs = ["cities","economic_budget","audit"]
+	elif page in ["events","notices","notice_compose"]:
+		tabs = ["overview","events","notices"]
 	for key in tabs:
 		var tags := {"overview":"Обзор","rate":"Курсы"}
 		if key == "economic_budget":
@@ -177,6 +185,7 @@ func _render(reset_scroll := true) -> void:
 		"workshops": _workshops()
 		"events": _events()
 		"notices": _notices()
+		"notice_compose": _notice_compose()
 		"server": _server()
 		"audit": _audit()
 		"decision": _decision()
@@ -735,35 +744,73 @@ func _events() -> void:
 	,57,"quiet")
 
 func _notices() -> void:
+	var compose := push("Написать уведомление",body,open.bind("notice_compose"),61,"active",22,"bell")
+	compose.name = "AdminComposeNotice"
 	_publication_list("notice")
-	var c := card(body)
-	section("Создание уведомления",c,"bell")
-	var title := field(c,"Заголовок","",120)
+
+func _notice_compose() -> void:
+	var form := card(body)
+	section("Сообщение игрокам",form,"bell")
+	caption("Уведомление появится внутри игры, в разделе с колокольчиком.",form,18,MUTED,true)
+	caption("Заголовок",form,20,MUTED)
+	var title := field(form,"Заголовок",str(notice_draft.get("title",NOTICE_TITLE)),120)
+	title.name = "AdminNoticeTitle"
 	var content := TextEdit.new()
-	content.placeholder_text = "Текст сообщения"
-	content.custom_minimum_size.y = 113
+	content.name = "AdminNoticeBody"
+	content.placeholder_text = "Напиши текст уведомления…"
+	content.text = str(notice_draft.get("body",""))
+	content.custom_minimum_size.y = 144
 	content.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	content.add_theme_font_override("font",FONT)
 	content.add_theme_font_size_override("font_size",21)
 	content.add_theme_color_override("font_color",INK)
 	content.add_theme_stylebox_override("normal",plate(Color("#0c151d"),Color("#3d505e")))
-	c.add_child(content)
-	var audience := pick(c,["Все игроки","Выбранный город","Только я (тест)"])
-	var city := _publication_city_picker(c,audience)
-	var time := field(c,"Время публикации UTC · пусто: сразу","",32)
-	caption("Канал: уведомления в игре. Доставка в закрытое приложение Android не настроена.",c,18,MUTED,true)
-	var sample := card(body,Color("#132d40"))
-	section("Предпросмотр",sample,"bell")
-	var h := caption("Заголовок",sample,24,INK,true)
-	var msg := caption("Здесь будет текст объявления.",sample,19,MUTED,true)
-	title.text_changed.connect(func(d: String): h.text = d if not d.is_empty() else "Заголовок")
-	content.text_changed.connect(func(): msg.text = content.text.left(2000) if not content.text.is_empty() else "Здесь будет текст объявления.")
-	push("Проверить уведомление",body,func():
-		if title.text.strip_edges().length()<3 or content.text.strip_edges().length()<3 or content.text.length()>2000:
-			note("Заголовок — от 3 символов, текст — от 3 до 2 000",true)
+	form.add_child(content)
+	var count := caption("",form,18,MUTED)
+	caption("Получатели",form,20,MUTED)
+	var audience := pick(form,["Только я (тест)","Все игроки","Выбранный город"])
+	audience.name = "AdminNoticeAudience"
+	var towns: Array = ["Выбрать город"]
+	for data in overview_data.get("cities",[]):
+		towns.append(str(data.get("name","")))
+	var city := pick(form,towns)
+	city.name = "AdminNoticeCity"
+	var date := field(form,"Время UTC · пусто: сразу",str(notice_draft.get("time","")),32)
+	audience.select(clampi(int(notice_draft.get("audience",0)),0,2))
+	city.select(clampi(int(notice_draft.get("city",0)),0,towns.size()-1))
+	var review := push("Предпросмотр",body,func():
+		var starts := _utc_field(date.text)
+		if starts == "invalid":
+			note("Укажи дату и время UTC в формате ГГГГ-ММ-ДД ЧЧ:ММ или оставь поле пустым.",true)
 			return
-		_publication_preview("notice",title.text,content.text,time.text,"",audience,city,0,"notices")
+		var mode: String = NOTICE_AUDIENCES[audience.selected]
+		var payload := {"title":title.text.strip_edges(),"body":content.text.strip_edges(),"starts_at":starts,"ends_at":"","audience":mode,"channel":"in_game","reward_coins":0}
+		if mode == "city":
+			var rows: Array = overview_data.get("cities",[])
+			if city.selected < 1 or city.selected > rows.size():
+				note("Выбери город.",true)
+				return
+			payload["city_id"] = str(rows[city.selected-1]["id"])
+		if notice_request.is_empty() or notice_last_payload != payload:
+			notice_request = game.new_personal_request_uuid()
+			notice_last_payload = payload.duplicate(true)
+		var recipient := city.get_item_text(city.selected) if mode == "city" else audience.get_item_text(audience.selected)
+		_preview_change({"label":payload["title"],"audience":recipient,"reason":"Отправка уведомления из админ-панели","method":"game_owner_publish_v1","args":{"p_kind":"notice","p_data":payload,"p_request":notice_request}},"notice_compose")
 	,61,"active")
+	review.name = "AdminNoticePreview"
+	var update := func():
+		notice_draft = {"title":title.text,"body":content.text,"audience":audience.selected,"city":city.selected,"time":date.text}
+		city.visible = audience.selected == 2
+		var length := content.text.length()
+		count.text = "%d / 2 000" % length
+		count.add_theme_color_override("font_color",RED if length > 2000 else MUTED)
+		review.disabled = title.text.strip_edges().length() < 3 or content.text.strip_edges().length() < 3 or length > 2000 or (city.visible and city.selected == 0)
+	content.text_changed.connect(update)
+	title.text_changed.connect(func(_value: String): update.call())
+	date.text_changed.connect(func(_value: String): update.call())
+	audience.item_selected.connect(func(_index: int): update.call())
+	city.item_selected.connect(func(_index: int): update.call())
+	update.call()
 
 func _publication_city_picker(parent: Node,audience: OptionButton) -> OptionButton:
 	var towns: Array = ["Выбери город"]
@@ -942,7 +989,28 @@ func _preview_change(payload: Dictionary, back: String) -> void:
 	confirmation_return = back
 	open("confirm")
 
+func _confirm_notice() -> void:
+	var payload: Dictionary = change["args"]["p_data"]
+	var sheet := card(body,Color("#17242efc"),Color("#607e90"),20)
+	section("Так увидят уведомление",sheet,"bell")
+	caption(str(payload["title"]),sheet,28,INK,true)
+	caption(str(payload["body"]),sheet,21,INK,true)
+	entry(sheet,"Получатели",str(change["audience"]),Callable(),"friends")
+	var starts := str(payload["starts_at"])
+	entry(sheet,"Когда","Сразу" if starts.is_empty() else starts.replace("T"," ").replace("Z"," UTC"),Callable(),"calendar")
+	var reason := field(sheet,"Запись в журнале",str(change["reason"]))
+	reason.name = "AdminConfirmReason"
+	var send_text := "Отправить себе тест" if payload["audience"] == "test" else ("Отправить всем" if payload["audience"] == "all" else "Отправить в город")
+	if not starts.is_empty():
+		send_text = "Запланировать"
+	var apply := push(send_text,sheet,_submit_change.bind(reason),60,"active",22)
+	apply.name = "AdminApply"
+	push("Вернуться к тексту",sheet,go_back,52,"quiet",20)
+
 func _confirm() -> void:
+	if confirmation_return == "notice_compose":
+		_confirm_notice()
+		return
 	var context := card(body,Color("#101920"),Color("#263641"))
 	section(PAGES.get(confirmation_return,["Управление игрой"])[0],context,"tasks")
 	caption(str(change.get("label","Изменение")),context,20,MUTED,true)
@@ -1000,6 +1068,14 @@ func _submit_change(reason: LineEdit) -> void:
 		return
 	if not reply.get("ok",false) or (data is Dictionary and data.get("ok",true) == false):
 		note("Сервер не подтвердил действие. "+str(reply.get("error","Проверь состояние в журнале перед повтором.")).left(210),true)
+		return
+	if confirmation_return == "notice_compose":
+		notice_draft.clear()
+		notice_last_payload.clear()
+		notice_request = ""
+		var scheduled := not str(args.get("p_data",{}).get("starts_at","")).is_empty()
+		open("notices")
+		note("Уведомление запланировано." if scheduled else "Уведомление отправлено.")
 		return
 	var dest := "reports" if confirmation_return == "decision" else confirmation_return
 	if dest == "reports":

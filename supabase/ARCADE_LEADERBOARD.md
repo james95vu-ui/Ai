@@ -1,4 +1,8 @@
-# Weekly arcade leaderboard
+# Weekly arcade leaderboard (retired)
+
+The three winter puzzles and all their ranking views are no longer in the game. Migration `20270219001000_retire_winter_arcade.sql` closes their four RPCs without deleting existing scores. It does not change the classic mini-game rankings or the separate city/tap player ranking.
+
+The remaining notes describe the historical API as it existed before retirement.
 
 These three authenticated RPCs use the current Google actor. They never write wallets, spend balances, trigger rewards, change rank progression, or read/write game saves.
 

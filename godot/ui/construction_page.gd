@@ -775,6 +775,7 @@ func claim_server_manager_income() -> void:
 	game.remember_server_manager_income_activation(true)
 	pending_manager_income_nonce = ""
 	manager_income_nonce_save("")
+	game.play_reward_sound(int(result.get("amount",0)),bool(result.get("replayed",false)))
 	game.notify("Получено монет: %s." % game.format_number(int(result.get("amount", 0))))
 	render()
 

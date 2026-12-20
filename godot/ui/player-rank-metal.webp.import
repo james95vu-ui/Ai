@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://qrmdq1e8r0rj"
-path="res://.godot/imported/arcade_ice_card.svg-26d6deba500d0205cc7d0eb9e1284748.ctex"
+uid="uid://wtcrx6rakyjf"
+path="res://.godot/imported/player-rank-metal.webp-3644361b728e617dec7b8678f3d85d9a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://ui/arcade_ice_card.svg"
-dest_files=["res://.godot/imported/arcade_ice_card.svg-26d6deba500d0205cc7d0eb9e1284748.ctex"]
+source_file="res://ui/player-rank-metal.webp"
+dest_files=["res://.godot/imported/player-rank-metal.webp-3644361b728e617dec7b8678f3d85d9a.ctex"]
 
 [params]
 
@@ -38,6 +38,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false
