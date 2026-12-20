@@ -4,11 +4,44 @@ const GiftPage = preload("res://ui/supercoin_gift.gd")
 const ACTOR := "00000000-0000-4000-8000-000000000001"
 var failed := false
 
+class FakePush extends RefCounted:
+	var requested := false
+	var release_enabled := false
+	func releasePushEnabled() -> bool:
+		return release_enabled
+	func setReleasePushEnabled(value: bool) -> bool:
+		release_enabled = value
+		return true
+	func syncReleasePush() -> void:
+		pass
+	var allowed := false
+	var binding := ""
+	const BINDING := "00000000-0000-4000-8000-000000000033"
+	func giftPushConfigured() -> bool:
+		return true
+	func giftPushBinding(_actor: String) -> String:
+		return binding
+	func giftNotificationsEnabled() -> bool:
+		return allowed
+	func enableGiftPush(_actor: String) -> bool:
+		binding = BINDING
+		return true
+	func requestGiftNotificationPermission() -> void:
+		requested = true
+	func giftPushToken(_binding: String) -> String:
+		return "fixture." + "t".repeat(42)
+	func clearGiftPushBinding() -> bool:
+		binding = ""
+		return true
+
 class FakeOnline extends Node:
 	var user_id := "00000000-0000-4000-8000-000000000001"
 	var payloads: Array[Dictionary] = []
 	var task_claimed := false
+	var wallet_offline := false
+	var wallet_reads := 0
 	var bulletin_enabled := false
+	var push_updates: Array[Dictionary] = []
 	var bulletin_read := false
 	var bulletin_claims := 0
 	var notice_unread := true
@@ -55,7 +88,13 @@ class FakeOnline extends Node:
 			bulletin_claims += 1
 			bulletin_read = true
 			return {"ok":true,"data":{"ok":true,"balance":"8070","applied":true}}
+		if name_rpc == "game_transfer_push_bind_v1":
+			push_updates.append(data.duplicate())
+			return {"ok":true,"data":true}
 		if name_rpc == "game_super_gift_verify_v1":
+			wallet_reads += 1
+			if wallet_offline:
+				return {"ok":false}
 			if data.get("p_nickname") == "МойНик":
 				return {"ok":true,"data":{"ok":true,"remaining":1000,"super_balance":"1250",
 					"ticket":null,"recipient":{"nickname":"МойНик","is_self":true,"level":12}}}
@@ -72,6 +111,9 @@ class FakeOnline extends Node:
 
 class FakeGame extends "res://main.gd":
 	var fixture := FakeOnline.new()
+	var android_push: FakePush
+	func gift_notification_bridge() -> Object:
+		return android_push
 	func make_online_client() -> Node:
 		return fixture
 
@@ -102,6 +144,8 @@ func run() -> void:
 	game.city = "Грозный"
 	game.personal_wallet_status = "server"
 	game.personal_wallet_account_id = ACTOR
+	game.read_confirmed_super_balance("1200",ACTOR)
+	game.fixture.wallet_offline = true
 	game.open_profile(0)
 	var button := game.body.find_child("ProfileGiftCoins",true,false) as Button
 	require(is_instance_valid(button),"gift button on live profile")
@@ -117,6 +161,15 @@ func run() -> void:
 		return
 	await process_frame
 	await process_frame
+	require(page.balance == 1200 and page.quota_text.text.contains("связ"),"first connection failure keeps the cached balance and labels the empty status strip")
+	page.nickname.text = "Гость"
+	page.nickname.text_changed.emit(page.nickname.text)
+	require(page.send_button.disabled and page.verify_button.disabled,"even a filled nickname cannot verify a new transfer while offline")
+	var reads_before := game.fixture.wallet_reads
+	game.fixture.wallet_offline = false
+	await create_timer(4.0).timeout
+	require(game.fixture.wallet_reads == reads_before+1 and page.balance == 1250,"game retries the read automatically without reopening the panel")
+	require(game.fixture.payloads.is_empty(),"automatic recovery must not submit transfers")
 	require(page.balance == 1250,"server balance")
 	require(page.send_button.disabled,"no unverified send")
 	require(page.send_button.text == "Перевести" and page.verify_button.text == "Проверить" and page.action_hint.visible,"disabled actions remain labelled and offer a next step")
@@ -131,6 +184,7 @@ func run() -> void:
 	page.amount_text.text = "100"
 	page.amount_text.text_changed.emit("100")
 	require(not page.minimum_hint.visible,"minimum hint clears at 100")
+	game.equipped_cosmetics.frame = "tower_keeper"
 	page.nickname.text = "МойНик"
 	await page.verify_recipient()
 	require(page.player_name.text == "МойНик" and page.player_found.text == "Это вы","own account renders")
@@ -185,7 +239,7 @@ func run() -> void:
 		quit(1)
 		return
 	await page.send_gift()
-	require(page.pending.is_empty() and page.remaining == 900,"successful retry clears pending")
+	require(page.pending.is_empty() and page.wallet_current and page.remaining == 900,"successful retry clears pending")
 	require(game.online_client.payloads.size() == 2 and game.online_client.payloads[0] == game.online_client.payloads[1],"retries keep the exact payload")
 	require(game.server_super_balance == 1150,"confirmed server supercoin amount")
 	require(page.send_button.disabled and page.send_button.text == "Перевести","successful transfer requires recipient verification before another send")
@@ -246,5 +300,29 @@ func run() -> void:
 	require(claim_visible and game.owner_bulletin_unread,"Scheduled event appears in the notification inbox")
 	await game._claim_owner_event(88)
 	require(game.fixture.bulletin_claims == 1 and game.personal_wallet_balance == 8070 and not game.owner_bulletin_unread,"Event claim uses the confirmed wallet and clears the badge")
+	game.android_push = FakePush.new()
+	game.notifications_page()
+	await process_frame
+	var release_toggle := game.body.find_child("ReleasePushToggle",true,false) as Button
+	require(is_instance_valid(release_toggle),"Independent release push toggle is visible")
+	if is_instance_valid(release_toggle):
+		release_toggle.pressed.emit()
+		await process_frame
+		require(game.android_push.release_enabled and game.android_push.requested and game.android_push.binding.is_empty(),"Release toggle opts in independently and requests Android permission")
+		release_toggle.pressed.emit()
+		await process_frame
+		require(not game.android_push.release_enabled,"Release push can be disabled")
+		game.android_push.requested = false
+	await game.sync_transfer_push()
+	require(game.fixture.push_updates.is_empty(),"No push registration before choosing it")
+	await game.toggle_transfer_push()
+	await game.sync_transfer_push()
+	require(game.android_push.requested and game.fixture.push_updates.is_empty(),"Android permission is required before token registration")
+	game.android_push.allowed = true
+	await game.sync_transfer_push()
+	await game.sync_transfer_push()
+	require(game.fixture.push_updates.size() == 1 and game.fixture.push_updates[0].has("p_token"),"Register the chosen binding only once")
+	await game.toggle_transfer_push()
+	require(game.android_push.binding.is_empty() and game.fixture.push_updates.back() == {"p_binding":FakePush.BINDING},"Opt-out clears the local binding and revokes the queued route")
 	print("SUPERCOIN_GIFT_UI AND OWNER_BULLETINS ", "FAILED" if failed else "PASS")
 	quit(1 if failed else 0)

@@ -5,6 +5,7 @@ plugins {
 android {
     namespace = "com.vozrozhdenie.voice"
     compileSdk = 35
+    sourceSets.getByName("main").res.srcDir("generated/firebase/res")
     defaultConfig { minSdk = 24 }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -14,4 +15,5 @@ android {
 }
 dependencies {
     compileOnly("org.godotengine:godot:4.4.1.stable")
+    implementation("com.google.firebase:firebase-messaging:25.0.1")
 }

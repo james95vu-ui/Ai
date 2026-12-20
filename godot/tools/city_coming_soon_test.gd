@@ -15,7 +15,7 @@ func _test() -> void:
 	scene.city = scene.CITIES[0]
 	scene.game_unlocked = true
 	scene.wizard_active = false
-	for route in [scene.show_screen.bind(1),scene.map_page,scene.city_page,scene.open_construction_page.bind("specialists"),scene.transfer_page,scene.open_profile_coin_exchange]:
+	for route in [scene.show_screen.bind(1),scene.map_page,scene.city_page,scene.open_construction_page.bind("specialists"),scene.transfer_page]:
 		route.call()
 		var view: Node = scene.body.find_child("CityComingSoon",true,false)
 		if view == null or scene.body.find_child("ShiftPlan",true,false) != null or scene.body.find_child("CityCoinExchange",true,false) != null:
@@ -29,5 +29,5 @@ func _test() -> void:
 		push_error("The preview could not return to the playable tap screen")
 		quit(1)
 		return
-	print("PASS city tab, map, exchange, specialists and transfer are closed; tap screen stays available")
+	print("PASS city tab, map, specialists and city move are closed; tap screen stays available")
 	quit()

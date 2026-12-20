@@ -76,7 +76,7 @@ func apply_node(node: Node) -> void:
 		return
 	if node is ColorRect and node.has_meta("appearance_modal_dim"):
 		var base: Color = node.get_meta("appearance_modal_dim")
-		node.color = Color(base, minf(base.a,0.25)) if mode == GRAPHITE else Color("#12343d",minf(base.a,0.38))
+		node.color = Color(base, minf(base.a,0.48)) if mode == GRAPHITE else Color("#12343d",minf(base.a,0.43))
 		return
 	if node is ColorRect and node.has_meta("appearance_modal_blur") and node.material is ShaderMaterial:
 		var base_lod: float = node.get_meta("appearance_modal_blur")
@@ -113,6 +113,8 @@ func apply_node(node: Node) -> void:
 		if key == "panel" and node.is_inside_tree() and node.get_window() is PopupMenu:
 			continue
 		var next := recolor_box(original,face,panel_cap)
+		if face == "panel" and node.has_meta("appearance_modal_panel") and next is StyleBoxFlat and next != original:
+			next.bg_color.a = panel_cap
 		if mode == WHITE and key == "disabled" and node.has_meta("appearance_glass_button"):
 			next = node.get_theme_stylebox("normal")
 		if mode == WHITE and node.name.begins_with("MapCityButton") and key in ["normal","hover","pressed"]:
@@ -339,7 +341,7 @@ static func wallet_button_face(primary: bool, state: String) -> StyleBoxTexture:
 	return box
 
 func modal_opacity() -> float:
-	return 0.94 if mode == WHITE else 0.76
+	return 0.985 if mode == WHITE else 0.95
 
 func apply_window(window: Window) -> void:
 	var previous: Array = window.get_meta("appearance_window",[])

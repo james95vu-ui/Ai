@@ -5,7 +5,7 @@ const GROUPS = ["08_11","12_14","15_17","18_21","22_25"]
 const AGE_NAMES = ["8–11","12–14","15–17","18–21","22–25"]
 static var cache: Dictionary = {}
 static var portrait_material: ShaderMaterial
-static var default_portrait: AtlasTexture
+static var default_portrait: Texture2D
 
 static func valid(id: String) -> bool:
 	var parts = id.split("_")
@@ -28,10 +28,7 @@ static func age_text(id: String) -> String:
 static func texture(id: String, identity: String = "") -> Texture2D:
 	if not valid(id):
 		if default_portrait == null:
-			default_portrait = AtlasTexture.new()
-			default_portrait.atlas = preload("res://assets/redesign/ui/rank-badges.webp")
-			default_portrait.region = Rect2(576,384,192,192)
-			default_portrait.filter_clip = true
+			default_portrait = preload("res://assets/redesign/icons/profile.svg")
 		return default_portrait
 	if cache.has(id):
 		return cache[id]

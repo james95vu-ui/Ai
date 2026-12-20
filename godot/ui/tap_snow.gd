@@ -146,6 +146,9 @@ var mobile_shake := OS.has_feature("android")
 var gravity_sample := Vector3.ZERO
 var first_impulse := Vector3.ZERO
 var impulse_left := 0.0
+var ignore_shake_until_ms := 0
+const SHAKE_THRESHOLD := 4.0
+const SHAKE_WINDOW := 0.30
 var age := 0.0
 var frame_time := 0.0
 var scan_time := 0.2
@@ -221,6 +224,11 @@ func _scan_surfaces() -> void:
 			ledge.corner = style.corner_radius_top_left if style is StyleBoxFlat else 14.0
 			surfaces.append(ledge)
 
+func _input(event: InputEvent) -> void:
+	if mobile_shake and event is InputEventScreenTouch:
+		ignore_shake_until_ms = Time.get_ticks_msec() + 240
+		impulse_left = 0.0
+
 func _sample_shake(sample: Vector3, delta: float) -> void:
 	if sample.is_zero_approx():
 		gravity_sample = Vector3.ZERO
@@ -232,11 +240,11 @@ func _sample_shake(sample: Vector3, delta: float) -> void:
 	impulse_left = maxf(0.0,impulse_left - delta)
 	var motion := sample - gravity_sample
 	gravity_sample = gravity_sample.lerp(sample,1.0 - exp(-delta * 9.0))
-	if settled < 0.01 or shed_left > 0.0 or motion.length_squared() < 2.5 * 2.5:
+	if settled < 0.01 or shed_left > 0.0 or Time.get_ticks_msec() < ignore_shake_until_ms or motion.length_squared() < SHAKE_THRESHOLD * SHAKE_THRESHOLD:
 		return
 	# Two opposing impulses reject a single bump and slow changes of orientation.
 	var direction := motion.normalized()
-	if impulse_left > 0.0 and first_impulse.dot(direction) < -0.65:
+	if impulse_left > 0.0 and impulse_left <= SHAKE_WINDOW - 0.065 and first_impulse.dot(direction) < -0.75:
 		shed_level = settled
 		shed_left = SHED_DURATION
 		snowfall_time = 0.0
@@ -244,7 +252,7 @@ func _sample_shake(sample: Vector3, delta: float) -> void:
 		impulse_left = 0.0
 	elif impulse_left == 0.0:
 		first_impulse = direction
-		impulse_left = 0.30
+		impulse_left = SHAKE_WINDOW
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(game):

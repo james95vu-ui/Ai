@@ -74,8 +74,9 @@ func setup(owner_game: Control):
 	section("Игровой отклик",518,429)
 	toggle_row("Вибрация","vibration",3,570,game.toggle_vibration)
 	section("Уведомления",694,357)
-	toggle_row("Ежедневные награды","daily_notifications_enabled",4,748,game.toggle_daily_notifications)
-	toggle_row("Прогресс города","city_notifications_enabled",5,836,game.toggle_city_notifications)
+	toggle_row("Ежедневные награды","daily_notifications_enabled",4,730,game.toggle_daily_notifications)
+	toggle_row("Прогресс города","city_notifications_enabled",5,802,game.toggle_city_notifications)
+	toggle_row("Переводы монет","gift_notifications_enabled",-1,874,game.toggle_gift_notifications)
 	section("Чат",955,180)
 	toggle_row("Текстовый чат","text_chat_enabled",6,1007,game.toggle_text_chat)
 	section("Оформление игры",1124,487)
@@ -85,10 +86,9 @@ func setup(owner_game: Control):
 		add_sign_out()
 	plain_button("Об игре",Rect2(177,1525,145,60),show_about,32)
 	plain_button("Конфиденциальность",Rect2(392,1525,345,60),game.open_privacy,32)
-	var version := str(ProjectSettings.get_setting("application/config/version","0.5.0"))
-	if version.is_empty():
-		version = "0.5.0"
-	text("Версия " + version,Rect2(250,1605,410,50),26,Color("#c5c8c9"),false,HORIZONTAL_ALIGNMENT_CENTER)
+	var version := str(game.display_build_version())
+	var version_label := text("Версия " + version,Rect2(250,1605,410,50),26,Color("#c5c8c9"),false,HORIZONTAL_ALIGNMENT_CENTER)
+	version_label.name = "SettingsBuildVersion"
 	var done := plain_button("Готово",Rect2(177,1679,554,116),game.close_settings,48)
 	for state in ["normal","hover","pressed","focus"]:
 		var surface := StyleBoxTexture.new()
@@ -413,7 +413,7 @@ func change_volume(value: float, key: String):
 	percentages[key].text = "%d%%" % int(value)
 
 func draw_lines():
-	for y in [392,482,660,834,922,1098,1246]:
+	for y in [392,482,660,802,874,955,1098,1246]:
 		rules.draw_line(Vector2(84,y),Vector2(827,y),Color("#71879755"),1,true)
 	rules.draw_line(Vector2(226,218),Vector2(690,218),Color("#edc66288"),1,true)
 	for span in [Vector3(181,315,1575),Vector3(397,728,1575)]:
@@ -423,6 +423,7 @@ func show_about():
 	if is_instance_valid(info_layer):
 		return
 	info_layer = PanelContainer.new()
+	info_layer.set_meta("appearance_modal_panel",true)
 	info_layer.position = Vector2(110,620)
 	info_layer.size = Vector2(690,450)
 	var surface := StyleBoxFlat.new()

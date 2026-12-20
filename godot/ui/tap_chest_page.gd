@@ -10,6 +10,7 @@ var status := Label.new()
 var progress := ProgressBar.new()
 var claim_button: Button
 var secondary_button: Button
+var status_retry_attempts := 0
 var busy := false
 var receipt_card := PanelContainer.new()
 var amount := Label.new()
@@ -134,16 +135,12 @@ func _ready() -> void:
 	claim_button.pressed.connect(fetch.bind(true))
 	add_child(claim_button)
 	secondary_button = Button.new()
-	secondary_button.text = "Обновить"
+	secondary_button.text = "Готово"
 	secondary_button.custom_minimum_size.y = 51
-	style_button(secondary_button,false)
-	secondary_button.pressed.connect(func():
-		if receipt_shown:
-			game.close_tap_chest_window()
-		else:
-			fetch(false)
-	)
+	style_button(secondary_button,true)
+	secondary_button.pressed.connect(game.close_tap_chest_window)
 	add_child(secondary_button)
+	secondary_button.hide()
 	draw_status()
 	fetch.call_deferred(false)
 
@@ -189,14 +186,13 @@ func show_receipt(result: Dictionary) -> void:
 	receipt_shown = true
 	heading.text = "Сундук открыт"
 	amount.text = "+" + game.format_number(int(result.reward_coins))
-	wallet.text = "Баланс: %s монет" % game.format_number(int(result.wallet_balance))
+	wallet.text = "Баланс: %s монет" % game.compact_stat(int(result.wallet_balance))
 	status.hide()
 	note.hide()
 	progress.hide()
 	receipt_card.show()
 	claim_button.hide()
-	secondary_button.text = "Готово"
-	style_button(secondary_button,true)
+	secondary_button.show()
 	secondary_button.grab_focus()
 
 func fetch(claim: bool) -> void:
@@ -209,6 +205,10 @@ func fetch(claim: bool) -> void:
 		claim_button.text = "Открываем…"
 		if animated:
 			art.press()
+	if not claim and not game.server_manager_income_active:
+		await game.refresh_personal_wallet_status()
+		if not is_inside_tree() or is_queued_for_deletion():
+			return
 	var result: Dictionary = await game.fetch_tap_chest(claim)
 	if not is_inside_tree() or is_queued_for_deletion():
 		return
@@ -223,5 +223,12 @@ func fetch(claim: bool) -> void:
 		secondary_button.disabled = false
 		return
 	busy = false
-	var notice := "Не удалось связаться с сервером. Попробуйте ещё раз." if result.is_empty() else ""
+	var notice := ""
+	if result.is_empty() and not game.server_manager_income_active and game.personal_wallet_status == "local":
+		notice = "Для этого аккаунта ещё не подключён серверный кошелёк."
+	elif result.is_empty():
+		notice = "Не удалось получить ответ сундука. Попробуй ещё раз." if claim else ("Проверяем связь…" if status_retry_attempts < 3 else "Нет ответа от сервера. Открой сундук позже.")
 	draw_status(notice)
+	if not claim and result.is_empty() and status_retry_attempts < 3:
+		status_retry_attempts += 1
+		get_tree().create_timer(4.0 * status_retry_attempts).timeout.connect(fetch.bind(false),CONNECT_ONE_SHOT)

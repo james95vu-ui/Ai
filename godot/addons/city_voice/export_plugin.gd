@@ -22,7 +22,7 @@ class CityVoiceExport extends EditorExportPlugin:
 		return PackedStringArray(["res://addons/city_voice/bin/cityvoice-release.aar"])
 
 	func _get_android_dependencies(platform: EditorExportPlatform, debug: bool) -> PackedStringArray:
-		return PackedStringArray()
+		return PackedStringArray(["com.google.firebase:firebase-messaging:25.0.1"])
 
 	func _get_android_dependencies_maven_repos(platform: EditorExportPlatform, debug: bool) -> PackedStringArray:
 		return PackedStringArray(["https://jitpack.io"])

@@ -1,10 +1,6 @@
 package com.vozrozhdenie.voice
 
 import android.app.Dialog
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Intent
 import android.provider.Settings
 import android.net.Uri
@@ -94,16 +90,33 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
         }
     }
 
-    @UsedByGodot fun giftNotificationsEnabled(): Boolean {
-        val host = activity ?: return false
-        if (Build.VERSION.SDK_INT >= 33 &&
-            host.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
-        val manager = host.getSystemService(NotificationManager::class.java) ?: return false
-        if (!manager.areNotificationsEnabled()) return false
-        if (Build.VERSION.SDK_INT >= 26 &&
-            manager.getNotificationChannel(GIFT_CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return false
-        return true
+    @Suppress("DEPRECATION")
+    @UsedByGodot fun installedVersionName(): String {
+        val host = activity ?: return ""
+        return runCatching { host.packageManager.getPackageInfo(host.packageName, 0).versionName }.getOrNull().orEmpty()
     }
+
+    @UsedByGodot fun setGiftNoticesMuted(muted: Boolean): Boolean =
+        activity?.let { TransferPush.setMuted(it, muted) } ?: false
+
+    @UsedByGodot fun giftNotificationsEnabled(): Boolean = activity?.let { TransferPush.allowed(it) } ?: false
+
+    @UsedByGodot fun releasePushEnabled(): Boolean = activity?.let { ReleaseUpdates.enabled(it) } ?: false
+
+    @UsedByGodot fun setReleasePushEnabled(enabled: Boolean): Boolean =
+        activity?.let { ReleaseUpdates.setEnabled(it, enabled) } ?: false
+
+    @UsedByGodot fun syncReleasePush() { activity?.let { ReleaseUpdates.sync(it) } }
+
+    @UsedByGodot fun giftPushConfigured(): Boolean = activity?.let { TransferPush.configured(it) } ?: false
+
+    @UsedByGodot fun giftPushBinding(actor: String): String = activity?.let { TransferPush.binding(it, actor) }.orEmpty()
+
+    @UsedByGodot fun enableGiftPush(actor: String): Boolean = activity?.let { TransferPush.enable(it, actor) } ?: false
+
+    @UsedByGodot fun giftPushToken(binding: String): String = activity?.let { TransferPush.readToken(it, binding) }.orEmpty()
+
+    @UsedByGodot fun clearGiftPushBinding(): Boolean = activity?.let { TransferPush.clear(it) } ?: false
 
     @UsedByGodot fun requestGiftNotificationPermission() {
         val host = activity ?: return
@@ -131,43 +144,8 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
         }
     }
 
-    @Synchronized
-    @UsedByGodot fun postGiftNotification(receipt: String, amount: Int): Boolean {
-        val host = activity ?: return false
-        if (receipt.toLongOrNull()?.let { it > 0 } != true || amount !in 1..1000 || !giftNotificationsEnabled()) return false
-        val prefs = host.getSharedPreferences("gift_notification_history", Context.MODE_PRIVATE)
-        val posted = prefs.getStringSet("receipts", emptySet()).orEmpty()
-        if (receipt in posted) return true
-        val manager = host.getSystemService(NotificationManager::class.java) ?: return false
-        return try {
-            if (Build.VERSION.SDK_INT >= 26) {
-                manager.createNotificationChannel(NotificationChannel(
-                    GIFT_CHANNEL, "Переводы супермонет", NotificationManager.IMPORTANCE_DEFAULT
-                ))
-            }
-            @Suppress("DEPRECATION")
-            val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(host, GIFT_CHANNEL)
-                else Notification.Builder(host).setDefaults(Notification.DEFAULT_SOUND)
-            val launch = host.packageManager.getLaunchIntentForPackage(host.packageName)
-                ?: Intent(host, host.javaClass)
-            val pending = PendingIntent.getActivity(host, 0, launch,
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            manager.notify("super-gift-$receipt", 0, builder
-                .setSmallIcon(android.R.drawable.stat_notify_more)
-                .setContentTitle("Получен перевод")
-                .setContentText("+$amount супермонет")
-                .setVisibility(Notification.VISIBILITY_PRIVATE)
-                .setOnlyAlertOnce(true)
-                .setAutoCancel(true)
-                .setContentIntent(pending)
-                .build())
-            val latest = (posted + receipt).sortedByDescending { it.toLongOrNull() ?: 0L }.take(200).toSet()
-            prefs.edit().putStringSet("receipts", latest).apply()
-            true
-        } catch (_: SecurityException) {
-            false
-        }
-    }
+    @UsedByGodot fun postGiftNotification(receipt: String, amount: Int): Boolean =
+        activity?.let { TransferPush.post(it, receipt, amount) } ?: false
 
     @UsedByGodot fun hasGoogleCallback(): Boolean =
         activity?.getSharedPreferences("oauth_callback", 0)?.contains("result") == true
@@ -184,7 +162,6 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
     }
 
     companion object {
-        private const val GIFT_CHANNEL = "supercoin_transfers"
         private const val MINI_GAME_BASE_URL = "https://vozrozhdenie.local/mini-games/"
     }
 }

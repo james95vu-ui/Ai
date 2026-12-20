@@ -214,6 +214,13 @@ func setup_tapper_header():
 
 	field("notice",Rect2(26,302,535,36),18,GOLD,HORIZONTAL_ALIGNMENT_LEFT)
 
+	var ranking_bounds := Rect2(22,345,198,62)
+	split_glass_panel(ranking_bounds,18)
+	var trophy := texture_at(preload("res://assets/redesign/icons/profile/trophy.svg"),Rect2(34,357,35,35))
+	trophy.set_meta("theme_ink",true)
+	text_at("Рейтинг",Rect2(75,348,135,56),25,IVORY,HORIZONTAL_ALIGNMENT_LEFT,true)
+	hit(ranking_bounds,"Рейтинг игроков",game.open_player_city_ranking).name = "TapperPlayerRanking"
+
 func open_compact_profile() -> void:
 	game.open_profile(int(game.current))
 

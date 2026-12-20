@@ -28,7 +28,6 @@ func _test() -> void:
 		quit(99)
 		return
 	var choices := {"Загрузить из облака":"cloud","Оставить это устройство":"local"}
-	choices["Решить позже"] = "later"
 	for caption: String in choices:
 		var dialog := DIALOG.new()
 		game.add_child(dialog)
@@ -36,6 +35,11 @@ func _test() -> void:
 		dialog.setup({"nickname":"Demo","coins":500},{"nickname":"Demo","coins":400})
 		var selected: Array[String] = []
 		dialog.selected.connect(func(answer: String): selected.append(answer))
+		dialog.choose("later")
+		if dialog.options.size() != 2 or not selected.is_empty():
+			push_error("The save dialog must require one of the two save choices")
+			quit(1)
+			return
 		await process_frame
 		var button: Button
 		for candidate: Button in dialog.panel.find_children("*","Button",true,false):

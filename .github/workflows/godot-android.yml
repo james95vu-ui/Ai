@@ -87,6 +87,7 @@ jobs:
           mkdir -p godot/build
           "$ANDROID_HOME/platform-tools/adb" start-server
           godot --headless --path godot --editor --import
+          bash .github/scripts/check-gameplay.sh
           mkdir -p godot/android/build
           unzip -oq "$HOME/.local/share/godot/export_templates/4.7.2.stable/android_source.zip" -d godot/android/build
           printf '4.7.2.stable\n' > godot/android/.build_version

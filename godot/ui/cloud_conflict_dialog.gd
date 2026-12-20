@@ -56,7 +56,18 @@ void fragment() {
 	add_text("Копия устройства сохранена отдельно.\nВыбранная версия заменит другую.", Rect2(55, 424, 450, 49), 16, Color("#b9c9d4"))
 	add_action("Загрузить из облака", "cloud", 520, true)
 	add_action("Оставить это устройство", "local", 592, false)
-	add_action("Решить позже", "later", 659, false)
+	var cloud := options["cloud"] as Button
+	var local := options["local"] as Button
+	for button: Button in [cloud, local]:
+		var other := local if button == cloud else cloud
+		var other_path := button.get_path_to(other)
+		button.focus_next = other_path
+		button.focus_previous = other_path
+		button.focus_neighbor_top = other_path
+		button.focus_neighbor_bottom = other_path
+		button.focus_neighbor_left = NodePath(".")
+		button.focus_neighbor_right = NodePath(".")
+	cloud.grab_focus()
 	get_viewport().size_changed.connect(update_layout)
 	update_layout()
 
@@ -114,8 +125,15 @@ func add_action(caption: String, value: String, y: int, primary: bool):
 	button_style.border_color = Color("#f8d576") if primary else Color("#ad955b")
 	button_style.set_border_width_all(1)
 	button_style.set_corner_radius_all(14)
-	for state in ["normal", "hover", "pressed", "focus"]:
+	for state in ["normal", "hover", "pressed"]:
 		action.add_theme_stylebox_override(state, button_style)
+	var focus := StyleBoxFlat.new()
+	focus.draw_center = false
+	focus.border_color = Color("#a6e2ff")
+	focus.set_border_width_all(3)
+	focus.set_corner_radius_all(14)
+	focus.set_expand_margin_all(3.0)
+	action.add_theme_stylebox_override("focus", focus)
 	action.pressed.connect(choose.bind(value))
 	panel.add_child(action)
 	options[value] = action
@@ -151,7 +169,7 @@ func _input(event: InputEvent) -> void:
 		choose(choice)
 
 func choose(value: String):
-	if resolved or value not in ["cloud", "local", "later"]:
+	if resolved or value not in ["cloud", "local"]:
 		return
 	resolved = true
 	selected.emit(value)

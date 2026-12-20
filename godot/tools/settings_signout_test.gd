@@ -101,10 +101,32 @@ func _test() -> void:
 			await process_frame
 		if not _require(game.find_child("CosmeticGroup_world",true,false) == null and game.shop_item_ids("world").is_empty(),"No panorama store"):
 			return
+		var first_card: Node = game.body.get_child(0)
+		var shop_name := str(game.cosmetics_current_group)
+		game.open_bottom_shop()
+		if not _require(game.body.get_child(0) == first_card and str(game.cosmetics_current_group) == shop_name,
+				"Re-clicking Shop preserves its controls and category"):
+			return
 		await _capture("shop-"+suffix+".png")
 	game.show_screen(3)
 	game.settings_page()
 	await process_frame
+	var gift_toggle := game.settings_overlay.find_child("SettingsToggle_gift_notifications_enabled",true,false) as Button
+	var version_stamp := game.settings_overlay.find_child("SettingsBuildVersion",true,false) as Label
+	var modal := game.settings_overlay.find_child("SettingsModalPanel",true,false) as Panel
+	if not _require(gift_toggle != null and gift_toggle.button_pressed and version_stamp != null
+			and version_stamp.text.ends_with(game.display_build_version()),"Transfer notification control and version"):
+		return
+	if not _require(game.appearance.modal_opacity() >= 0.95 and modal.get_theme_stylebox("panel").bg_color.a >= 0.94,"Modal is almost opaque"):
+		return
+	await _click(gift_toggle)
+	if not _require(not game.gift_notifications_enabled and not gift_toggle.button_pressed,"Transfer notifications can be disabled"):
+		return
+	game.load_gameplay_settings()
+	if not _require(not game.gift_notifications_enabled and game.compact_stat(125000000) == "125M"
+			and game.compact_stat(1250) == "1 250","Transfer setting persists and long number display only"):
+		return
+	await _click(gift_toggle)
 	var action := game.settings_overlay.find_child("SettingsSignOut", true, false) as Button
 	if not _require(action != null and root.get_visible_rect().encloses(action.get_global_rect()),
 			"Settings must offer a visible sign-out button"):
@@ -211,7 +233,7 @@ func _test() -> void:
 	var settings_blur := game.settings_overlay.get_node("SettingsBackdropBlur") as ColorRect
 	var settings_panel := game.settings_overlay.find_child("SettingsModalPanel",true,false) as Panel
 	var modal_fill: Color = settings_panel.get_theme_stylebox("panel").bg_color
-	if not _require(modal_fill.a >= 0.74 and modal_fill.a < 0.80 and settings_dim.color.a >= 0.23 and settings_dim.color.a <= 0.26
+	if not _require(modal_fill.a >= 0.94 and modal_fill.a <= 0.97 and settings_dim.color.a >= 0.45 and settings_dim.color.a <= 0.50
 			and float(settings_blur.material.get_shader_parameter("blur_lod")) < 2.0,
 			"Graphite modal panels stay denser than dashboard cards without hiding the backdrop"):
 		return

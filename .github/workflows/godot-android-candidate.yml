@@ -1,4 +1,4 @@
-name: Vozrozhdenie ChR 0.9.6 QA APK
+name: Vozrozhdenie ChR 0.9.7 QA APK
 on:
   pull_request:
     types: [labeled]
@@ -37,6 +37,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+      - name: Configure optional Firebase Android resources
+        env:
+          VOZ_FIREBASE_ANDROID_JSON: ${{ secrets.VOZ_FIREBASE_ANDROID_JSON }}
+        run: node android-voice/configure-firebase.cjs
       - name: Compile CityVoice Android library
         working-directory: android-voice
         run: gradle assembleRelease --no-daemon --max-workers=2
@@ -93,6 +97,7 @@ jobs:
           mkdir -p godot/build
           "$ANDROID_HOME/platform-tools/adb" start-server
           godot --headless --path godot --editor --import
+          bash .github/scripts/check-gameplay.sh
           mkdir -p godot/android/build
           unzip -oq "$HOME/.local/share/godot/export_templates/4.7.2.stable/android_source.zip" -d godot/android/build
           printf '4.7.2.stable\n' > godot/android/.build_version
@@ -109,6 +114,8 @@ jobs:
           godot --headless --path godot --script res://tools/personal_wallet_hud_test.gd -- --visual-preview 2>&1 | tee /tmp/godot-wallet.log
           # Allow only the known headless engine shutdown diagnostic after the test passed.
           awk '{sub(/\r$/, "")} /PASS personal wallet HUD/ {passed=1} /^ERROR: [0-9]+ resources still in use at exit \(run with --verbose for details\)\.$/ && passed {next} /^ERROR:|SCRIPT ERROR|Parse Error/ {print; bad=1} END {exit (bad || !passed)}' /tmp/godot-wallet.log
+          godot --headless --path godot --script res://tools/android_followup_test.gd -- --visual-preview 2>&1 | tee /tmp/godot-android-followup.log
+          awk '{sub(/\r$/, "")} /PASS Android follow-up/ {passed=1} /^ERROR: [0-9]+ resources still in use at exit \(run with --verbose for details\)\.$/ && passed {next} /^ERROR:|SCRIPT ERROR|Parse Error/ {print; bad=1} END {exit (bad || !passed)}' /tmp/godot-android-followup.log
           godot --headless --resolution 360x780 --path godot --script res://tools/shift_plan_test.gd -- --visual-preview 2>&1 | tee /tmp/godot-shift.log
           awk '{sub(/\r$/, "")} /PASS shift plan/ {passed=1} /^ERROR: [0-9]+ resources still in use at exit \(run with --verbose for details\)\.$/ && passed {next} /^ERROR:|SCRIPT ERROR|Parse Error/ {print; bad=1} END {exit (bad || !passed)}' /tmp/godot-shift.log
           godot --headless --resolution 360x780 --path godot --script res://tools/construction_ui_test.gd -- --visual-preview 2>&1 | tee /tmp/godot-city-screens.log
@@ -134,13 +141,13 @@ jobs:
           test "$actual_cert" = "9df9e550a8d0723bc539b7f495ece68a198a4a9b41efc6c850c661482869fc50"
           badging="$("$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging godot/build/vozrozhdenie-android.apk)"
           printf '%s\n' "$badging" | sed -n '/^package: /p; /^application-label:/p'
-          grep -Fq "package: name='com.vozrozhdenie.chr.prototype' versionCode='15' versionName='0.9.6'" <<< "$badging"
+          grep -Fq "package: name='com.vozrozhdenie.chr.prototype' versionCode='16' versionName='0.9.7'" <<< "$badging"
           grep -Fq "targetSdkVersion:'36'" <<< "$badging"
           printf 'APK signing certificate SHA-256: %s\n' "$actual_cert"
           sha256sum godot/build/vozrozhdenie-android.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: vozrozhdenie-chr-0.9.6-city-soon-apk
+          name: vozrozhdenie-chr-0.9.7-city-soon-apk
           path: godot/build/vozrozhdenie-android.apk
           retention-days: 90
           if-no-files-found: error

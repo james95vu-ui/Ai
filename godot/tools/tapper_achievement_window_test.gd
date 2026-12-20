@@ -193,9 +193,15 @@ func _run() -> void:
 	for i in range(50):
 		snow._sample_shake(gravity,0.02)
 	snow._sample_shake(gravity + Vector3(3.2,0,0),0.02)
+	snow._sample_shake(gravity - Vector3(3.2,0,0),0.08)
+	if not _require(snow.shed_left == 0.0, "A light bump must not clear the snow"):
+		return
+	for i in range(24):
+		snow._sample_shake(gravity,0.02)
+	snow._sample_shake(gravity + Vector3(5.2,0,0),0.02)
 	if not _require(snow.settled > 0.99, "One jolt does not clear snow"):
 		return
-	snow._sample_shake(gravity - Vector3(3.2,0,0),0.08)
+	snow._sample_shake(gravity - Vector3(5.2,0,0),0.08)
 	if not _require(snow.settled == 0.0 and snow.shed_left > 0.0 and snow.snowfall_time == 0.0,
 			"A light back-and-forth shake clears the snow and starts the animation"):
 		return

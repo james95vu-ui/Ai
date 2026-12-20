@@ -59,9 +59,10 @@ func _test() -> void:
 	var claim := page.find_child("OpenTapChestButton",true,false) as Button
 	assert(game.current == original_screen and game.tap_chest_window.is_ancestor_of(page), "Chest is a window, not a screen switch")
 	assert(claim.disabled and page.progress.value == 999)
+	assert(not page.secondary_button.visible,"No manual refresh button before the reward")
 	assert(page.status.text.contains("1 250"))
 	assert(not page.note.is_visible_in_tree() and page.note.text.is_empty())
-	client.state.confirmed_taps = 1000
+	client.state.confirmed_taps = 1325
 	await page.fetch(false)
 	assert(not claim.disabled and page.progress.value == 1000)
 	var panel := game.tap_chest_window.find_child("ChestWindowPanel", true, false) as PanelContainer
@@ -74,7 +75,7 @@ func _test() -> void:
 	assert(not nonce.is_empty() and not claim.disabled)
 	client.fail = false
 	client.state.merge({"opened":true,"replayed":true,"reward_coins":1250,
-		"used_taps":1000,"confirmed_taps":1000,"wallet_balance":11250},true)
+		"used_taps":1325,"confirmed_taps":1325,"wallet_balance":11250},true)
 	await page.fetch(true)
 	assert(client.calls.back().p_request == nonce)
 	assert(game.personal_wallet_balance == 11250 and game.coins == local_before)

@@ -393,16 +393,30 @@ func _test() -> void:
 	await create_timer(0.18).timeout
 	if not check(game.personal_wallet_account_id == ACCOUNT_B and game.personal_wallet_balance == 22222, "Switching accounts must retain the new account balance"):
 		return
+	var calls_before_stale_refresh := client.calls.size()
+	var verified_before_stale_refresh: int = game.verified_wallet_display_balance
+	await game.refresh_personal_wallet_status(ACCOUNT_A, true)
+	if not check(client.calls.size() == calls_before_stale_refresh and not game.personal_wallet_status_busy, "A deferred wallet check for the previous account must not call the server or block current refresh"):
+		return
+	if not check(game.personal_wallet_account_id == ACCOUNT_B and game.verified_wallet_display_balance == verified_before_stale_refresh, "A deferred check must not clear current account wallet data"):
+		return
+	await game.refresh_personal_wallet_status(ACCOUNT_B, true)
+	if not check(client.calls.size() > calls_before_stale_refresh and game.personal_wallet_balance == 22222, "A current-account refresh must still reach the wallet and retain its balance"):
+		return
 	if not check(game.hud.text == game.personal_wallet_display_text(), "Late response from the previous account must not update the HUD"):
 		return
 
-	client.status_by_account[ACCOUNT_B] = {"ok":true,"data":{"enabled":false,"source":"legacy_save"}}
+	# A different, genuinely unmigrated account may still use its own legacy save.
+	var legacy_account := "00000000-0000-4000-8000-000000000073"
+	client.user_id = legacy_account
+	game.load_server_manager_income_activation(legacy_account)
+	client.status_by_account[legacy_account] = {"ok":true,"data":{"enabled":false,"source":"legacy_save"}}
 	game.earned_rank = 9
 	game.coins = 6682973
 	game.server_manager_income_active = false
 	game.personal_wallet_status_busy = false
 	game.pending_local_offline_reward = 0
-	await game.refresh_personal_wallet_status(ACCOUNT_B)
+	await game.refresh_personal_wallet_status(legacy_account)
 	if not check(game.personal_wallet_status == "local", "Unmigrated account keeps legacy local mode"):
 		return
 	if not check(game.personal_wallet_current_rank() == 9 and game.personal_wallet_current_balance() == 6682973, "Legacy bridge must preserve saved balance and attained rank after spending"):

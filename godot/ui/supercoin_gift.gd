@@ -44,10 +44,22 @@ var remaining := -1
 var operation_revision := 0
 var minimum_amount := MIN_AMOUNT
 var daily_limit := 1000
+var wallet_current := false
+var wallet_loading := false
+var wallet_issue := ""
+var wallet_retry := Timer.new()
+var retry_delay := 3.0
+var wallet_bootstrap_attempted := false
+var quota_style := StyleBoxFlat.new()
 
 func setup(owner_game: Node) -> void:
 	game = owner_game
 	actor = str(game.online_client.user_id)
+	if not actor.is_empty() and actor == game.personal_wallet_account_id and game.server_super_ready:
+		balance = game.server_super_balance
+	wallet_retry.one_shot = true
+	wallet_retry.timeout.connect(refresh_balance)
+	add_child(wallet_retry)
 	name = "SupercoinGift"
 	font = game.get_profile_bold_font()
 	var layer := CanvasLayer.new()
@@ -105,7 +117,7 @@ func setup(owner_game: Node) -> void:
 	quota_background.position = Vector2(150,1089)
 	quota_background.size = Vector2(552,44)
 	quota_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var quota_style := StyleBoxFlat.new()
+
 	quota_style.bg_color = Color("#171a1d")
 	quota_style.set_corner_radius_all(8)
 	quota_background.add_theme_stylebox_override("panel",quota_style)
@@ -139,6 +151,7 @@ func setup(owner_game: Node) -> void:
 		ticket = "preview"
 		balance = 12450
 		remaining = 1000
+		wallet_current = true
 	render()
 	if not VisualPreview.active():
 		refresh_balance()
@@ -239,7 +252,8 @@ func render() -> void:
 		if recipient.get("is_self",false):
 			portrait = game.cosmetic_portrait(156)
 		else:
-			portrait = COSMETICS.portrait(CHARACTERS.view(str(recipient.get("avatar_id","")),"",156),156,"tower_keeper",false)
+			var recipient_avatar := str(recipient.get("avatar_id",""))
+			portrait = COSMETICS.portrait(CHARACTERS.view(recipient_avatar,"",156),156,"tower_keeper" if CHARACTERS.valid(recipient_avatar) else "",false)
 		portrait.position = Vector2(67,661)
 		panel.add_child(portrait)
 	else:
@@ -263,7 +277,7 @@ func render_buttons() -> void:
 	action_hint.text = "Введите ник игрока и нажмите «Проверить»." if nickname.text.strip_edges().is_empty() else "Нажмите «Проверить», чтобы подтвердить получателя."
 	nickname.editable = not busy and not retry
 	amount_text.editable = not busy and not retry
-	verify_button.disabled = busy or retry or nickname.text.strip_edges().is_empty()
+	verify_button.disabled = busy or retry or wallet_loading or not wallet_current or nickname.text.strip_edges().is_empty()
 	minus.disabled = busy or retry or amount <= minimum_amount
 	plus.disabled = busy or retry or amount >= daily_limit
 	var below_minimum := amount_text.text.is_valid_int() and amount < minimum_amount
@@ -272,7 +286,23 @@ func render_buttons() -> void:
 	feedback.visible = not minimum_hint.visible
 	var short_balance := balance >= 0 and amount > balance
 	var over_limit := remaining >= 0 and amount > remaining
-	quota_text.text = "Лимит: %s супермонет в день" % game.format_number(daily_limit) if remaining >= 0 else ""
+	var light: bool = game.appearance_mode == Appearance.WHITE
+	quota_style.bg_color = Color("#dce4ef") if light else Color("#171a1d")
+	quota_text.add_theme_color_override("font_color", (Color("#172327") if light else CREAM) if wallet_current else (Color("#694215") if light else GOLD))
+	if retry:
+		quota_text.text = "Перевод ждёт подтверждения"
+	elif wallet_current:
+		quota_text.text = "Лимит: %s супермонет в день" % game.format_number(daily_limit)
+	elif actor.is_empty():
+		quota_text.text = "Войдите в аккаунт"
+	elif wallet_loading:
+		quota_text.text = "Проверяем кошелёк…"
+	elif wallet_issue == "wallet_unavailable":
+		quota_text.text = "Подключаем кошелёк…"
+	elif not wallet_retry.is_stopped():
+		quota_text.text = "Нет связи · повторяем проверку"
+	else:
+		quota_text.text = "Кошелёк недоступен"
 	var px := 77
 	while px > 35 and font.get_string_size(amount_text.text,HORIZONTAL_ALIGNMENT_CENTER,-1,px).x > amount_text.size.x - 6.0:
 		px -= 1
@@ -290,25 +320,63 @@ func render_buttons() -> void:
 		minimum_hint.text = blocked
 		minimum_hint.show()
 		feedback.hide()
-	send_button.disabled = busy or (not retry and (ticket.is_empty() or recipient.get("is_self",false) or amount < minimum_amount or amount > daily_limit or balance < 0 or remaining < 0 or short_balance or over_limit))
+	send_button.disabled = busy or (not retry and (wallet_loading or not wallet_current or ticket.is_empty() or recipient.get("is_self",false) or amount < minimum_amount or amount > daily_limit or balance < 0 or remaining < 0 or short_balance or over_limit))
 
 func live() -> bool:
 	return is_inside_tree() and not is_queued_for_deletion() and actor == str(game.online_client.user_id)
 
 func refresh_balance() -> void:
-	if actor.is_empty():
-		feedback.text = "Войдите в аккаунт, чтобы отправить супермонеты."
+	if not live() or actor.is_empty() or busy or wallet_loading or not pending.is_empty():
 		return
+	wallet_loading = true
 	var revision := operation_revision
+	render_buttons()
 	var response: Dictionary = await game.online_client.call_rpc(VERIFY)
-	if not live() or revision != operation_revision or busy or not ticket.is_empty():
+	if not live():
+		return
+	wallet_loading = false
+	if revision != operation_revision or busy:
 		return
 	var result: Variant = response.get("data",{})
-	if response.get("ok",false) and result is Dictionary and result.get("ok",false):
-		apply_status(result)
-	elif feedback.text.is_empty() and pending.is_empty():
-		feedback.text = error_text(result.get("error","network") if result is Dictionary else "network")
+	if response.get("ok",false) and result is Dictionary and result.get("ok") == true and accept_wallet_status(result):
+		wallet_retry.stop()
+		retry_delay = 3.0
+	else:
+		mark_wallet_unavailable(response,result)
 	render()
+
+func valid_wallet_status(data: Dictionary) -> bool:
+	var confirmed := str(data.get("super_balance",""))
+	var quota: Variant = data.get("remaining")
+	return confirmed.is_valid_int() and confirmed.to_int() >= 0 \
+		and (quota is int or quota is float) and quota >= 0 and quota <= 100000 and quota == floor(quota)
+
+func accept_wallet_status(data: Dictionary) -> bool:
+	if not valid_wallet_status(data):
+		return false
+	apply_status(data)
+	game.read_confirmed_super_balance(data.super_balance,actor)
+	wallet_current = true
+	wallet_issue = ""
+	return true
+
+func mark_wallet_unavailable(response: Dictionary, result: Variant) -> void:
+	wallet_current = false
+	ticket = ""
+	recipient = {}
+	wallet_issue = str(result.get("error","network")) if result is Dictionary else "network"
+	var http := int(response.get("http_status",0))
+	if wallet_issue == "wallet_unavailable" and not wallet_bootstrap_attempted:
+		wallet_bootstrap_attempted = true
+		game.ensure_server_wallet.call_deferred(actor,true)
+	# Retry the status read only. Sending or checking an uncertain transfer stays manual.
+	if wallet_issue == "wallet_unavailable" or http in [0,401,408,429] or http >= 500:
+		wallet_retry.start(retry_delay)
+		retry_delay = minf(retry_delay * 2.0,30.0)
+	else:
+		wallet_retry.stop()
+		feedback.text = error_text(wallet_issue)
+
 
 func apply_status(data: Dictionary) -> void:
 	var previous_min := minimum_amount
@@ -322,10 +390,10 @@ func apply_status(data: Dictionary) -> void:
 		remaining = int(data.remaining)
 
 func verify_recipient() -> void:
-	operation_revision += 1
 	var query := nickname.text.strip_edges()
-	if query.is_empty() or busy or not pending.is_empty() or VisualPreview.active() or actor.is_empty():
+	if query.is_empty() or busy or not wallet_current or wallet_loading or not pending.is_empty() or VisualPreview.active() or actor.is_empty():
 		return
+	operation_revision += 1
 	busy = true
 	ticket = ""
 	recipient = {}
@@ -336,13 +404,16 @@ func verify_recipient() -> void:
 		return
 	busy = false
 	var result: Variant = response.get("data",{})
-	if response.get("ok",false) and result is Dictionary and result.get("ok",false) and result.get("recipient") is Dictionary:
+	if response.get("ok",false) and result is Dictionary and result.get("ok",false) and result.get("recipient") is Dictionary and accept_wallet_status(result):
 		recipient = result.recipient
 		ticket = "" if recipient.get("is_self",false) else str(result.get("ticket",""))
-		apply_status(result)
 		feedback.text = "Себе переводить нельзя." if recipient.get("is_self",false) else "Сегодня доступно: %s из %s" % [game.format_number(remaining),game.format_number(daily_limit)]
 	else:
-		feedback.text = error_text(result.get("error","network") if result is Dictionary else "network")
+		var reason := str(result.get("error","network")) if result is Dictionary else "network"
+		if reason in ["network","wallet_unavailable"]:
+			mark_wallet_unavailable(response,result)
+		else:
+			feedback.text = error_text(reason)
 	render()
 
 func save_pending(entry: Dictionary) -> bool:
@@ -385,7 +456,7 @@ func send_gift() -> void:
 		feedback.text = "Повторите запрос, чтобы узнать результат перевода. Списание не повторится."
 		render()
 		return
-	if result.ok and (int(result.get("amount",-1)) != int(request.amount) or not str(result.get("super_balance","")).is_valid_int() or int(result.get("remaining",-1)) < 0):
+	if result.ok and (int(result.get("amount",-1)) != int(request.amount) or not valid_wallet_status(result)):
 		feedback.text = "Результат не подтверждён. Повторите запрос."
 		render()
 		return
@@ -393,10 +464,9 @@ func send_gift() -> void:
 		feedback.text = "Не удалось сохранить результат. Нажми «Проверить перевод»."
 		render()
 		return
-	apply_status(result)
 	if result.ok:
 		ticket = ""
-		game.read_confirmed_super_balance(result.super_balance,actor)
+		accept_wallet_status(result)
 		game.load_periodic_tasks_status.call_deferred(actor,game.personal_wallet_request_generation)
 		feedback.text = "Отправлено: %s. Осталось сегодня: %s." % [game.format_number(int(request.amount)),game.format_number(remaining)]
 	else:
@@ -404,7 +474,9 @@ func send_gift() -> void:
 			ticket = ""
 			recipient = {}
 		feedback.text = error_text(str(result.get("error","network")))
-		if result.get("error") == "insufficient_balance":
+		if result.get("error") == "wallet_unavailable":
+			mark_wallet_unavailable(response,result)
+		elif result.get("error") == "insufficient_balance":
 			refresh_balance()
 	render()
 
