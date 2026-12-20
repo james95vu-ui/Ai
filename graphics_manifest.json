@@ -242,6 +242,10 @@
       "sha256": "b79f5c4aca5b207a5132249c827c8a2a50df04f98a6f0f52624bdabebde28b8e"
     },
     {
+      "path": "godot/assets/redesign/icons/bell.svg",
+      "sha256": "21e27d54d402643915cf1b9b3efbcfcb18b225c95eae7e1e305e7d7d0a9fe284"
+    },
+    {
       "path": "godot/assets/redesign/icons/boost.svg",
       "sha256": "b7206ec9b2bc70525048874f21c7b38b095c4a7c0ac11644feb3d76476a6b76d"
     },
@@ -350,12 +354,12 @@
       "sha256": "dd76875b003b45015d0f2f2c50e36f6e0e7dcb3a24e9fc8ce4e4eff847eb5829"
     },
     {
-      "path": "godot/assets/redesign/icons/shop/effect_chat.svg",
-      "sha256": "88d1cfb8b8082c6c184d55ebb7775f05715ac2f41aa84095a93d6962a1977124"
-    },
-    {
       "path": "godot/assets/redesign/icons/shop/effect.svg",
       "sha256": "8ee004779828563679b8fab6d646e78a893f80059ae6cbd76ff063b2edfddfda"
+    },
+    {
+      "path": "godot/assets/redesign/icons/shop/effect_chat.svg",
+      "sha256": "88d1cfb8b8082c6c184d55ebb7775f05715ac2f41aa84095a93d6962a1977124"
     },
     {
       "path": "godot/assets/redesign/icons/shop/frame.svg",
@@ -571,15 +575,15 @@
     },
     {
       "path": "godot/assets/redesign/ui/shop_plaque.svg",
-      "sha256": "47a6fbfaf785d263348b5a946bc6a4c1c3d861a1dc9f50ce14333477640b2b69"
-    },
-    {
-      "path": "godot/assets/redesign/ui/shop_tab_selected.svg",
-      "sha256": "28922a146e0a95f24474735e1ee4382e3d6c9a56242daa6088ed36770f0567ae"
+      "sha256": "a68c5fc54c959ae21f363de03d78503cc09bf8c5a4c904db7e6cfafd6895a26c"
     },
     {
       "path": "godot/assets/redesign/ui/shop_tab.svg",
-      "sha256": "35f6cb8facfeb3957e72feb7f16f11164db43358ce30765e37e521ba1e3dbc74"
+      "sha256": "ebacec7cb9b8b6e45f826d3f606d0b131e45e43e608b2b3762ade0f476f65b3d"
+    },
+    {
+      "path": "godot/assets/redesign/ui/shop_tab_selected.svg",
+      "sha256": "6bef87994c6eb1dea28185afb4fbca647f9b7e3c0ec04081d329abb85964241b"
     },
     {
       "path": "godot/assets/redesign/ui/tapper-background.webp",
@@ -587,11 +591,11 @@
     },
     {
       "path": "godot/assets/redesign/ui/text_effect_price.svg",
-      "sha256": "52e5776ee11a4cb205cd85959cc9d270a09e76a840670068d916be6844a8e4f4"
+      "sha256": "b24ec098841ae6bc27412146cc8432deae2917fb979193dbc03c36a0aca0f25f"
     },
     {
       "path": "godot/assets/redesign/ui/text_effect_row.svg",
-      "sha256": "32778cbab3ec29f81853724a77c3cc7772bd9fcd59bcd153f6da72467753cfe5"
+      "sha256": "583aebb4d4c2b8856b1a6b0636b83cf99c7b3799613161200cf5f3d1812da93a"
     },
     {
       "path": "godot/assets/redesign/ui/urus-martan-medallion.webp",
