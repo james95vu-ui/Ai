@@ -98,7 +98,7 @@ func _test() -> void:
 	game.super_coins = 17
 	client.start_results.append({"ok":false,"error":"connection timeout"})
 	client.start_results.append(start_response())
-	game.open_quests(0)
+	game.open_quests(3)
 	await process_frame
 	var start_button := find_button(game.body,"start_personal_tower_guard_task")
 	if not check(start_button!=null,"Enabled server task exposes an explicit start button"):
@@ -111,7 +111,7 @@ func _test() -> void:
 	var saved_nonce := str(game.personal_server_tower_guard_start_nonce)
 	if not check(not saved_nonce.is_empty() and game.coins==91 and game.super_coins==17,"Uncertain server start keeps its nonce and never pays locally"):
 		return
-	game.open_quests(0)
+	game.open_quests(3)
 	await process_frame
 	start_button=find_button(game.body,"start_personal_tower_guard_task")
 	if not check(start_button!=null,"Server status refresh keeps retry available"):
@@ -204,7 +204,7 @@ func _test() -> void:
 	switched_game.super_coins = 7
 	switched_game.personal_server_tower_guard_status_fresh = true
 	switched_game.personal_server_tower_guard_enabled = true
-	switched_game.open_quests(0)
+	switched_game.open_quests(3)
 	await process_frame
 	var switch_button := find_button(switched_game.body,"start_personal_tower_guard_task")
 	if not check(switch_button!=null,"Account-switch test has a server-task start control"):

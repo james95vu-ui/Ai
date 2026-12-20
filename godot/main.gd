@@ -12,6 +12,9 @@ const TowerGuardGame = preload("res://ui/tower_guard_game.gd")
 var owned_cosmetics: Dictionary = {}
 var equipped_cosmetics: Dictionary = Cosmetics.DEFAULTS.duplicate()
 const TapReference = preload("res://ui/tap_reference.gd")
+const GameAppearance = preload("res://ui/game_appearance.gd")
+var appearance_mode := GameAppearance.GRAPHITE
+var appearance := GameAppearance.new()
 const NavigationArt = preload("res://ui/navigation_art.gd")
 const BUILDING_TYPES = ["Жилой дом","Школа","Парк","Больница","Дорога","Мечеть","Магазин","Стадион","Мост","Деловой центр"]
 const BUILDING_PAYMENT = 100
@@ -24,9 +27,14 @@ const OFFLINE_CAP_SECONDS = 2 * 60 * 60
 const OFFLINE_ENERGY_CAP_SECONDS = 8 * 60 * 60
 const Economy = preload("res://economy.gd")
 const BOOST_DURATION_SECONDS = 60
+const BOOST_SUPER_COST := 100
 const LEVEL_COIN_REWARD = 100
 const MAX_PLAYER_LEVEL = 20
+const MAX_NICKNAME_LENGTH := 8
 var tap_reference: Control
+var tap_chest_data: Dictionary = {}
+var tap_chest_account := ""
+var tap_chest_busy := false
 var coin_hunter_overlay: Control
 var tower_guard_overlay: Control
 var selected_building = ""
@@ -35,6 +43,8 @@ var active_tap_touches: Dictionary = {}
 var chat_shortcut: Button
 var dedicated_chat_page = false
 var text_chat_enabled = true
+var home_chat_collapsed := false
+var home_chat_general := false
 const ChatArt = preload("res://ui/chat_art.gd")
 const START_ART = preload("res://ui/start_landscape.svg")
 const Emblems = preload("res://ui/player_emblems.gd")
@@ -48,7 +58,7 @@ const GOLD = Color("#eac477")
 const GREEN = Color("#123e31")
 const CITIES = ["Грозный","Урус-Мартан","Аргун","Гудермес","Шали","Ачхой-Мартан","Курчалой","Серноводское","Шатой","Ойсхара"]
 const CITY_IDS = {"Грозный":"grozny","Урус-Мартан":"urus_martan","Аргун":"argun","Гудермес":"gudermes","Шали":"shali","Ачхой-Мартан":"achkhoy_martan","Курчалой":"kurchaloy","Серноводское":"sernovodskoye","Шатой":"shatoy","Ойсхара":"oyskhara"}
-const TABS = ["Карта","Город","Задания","Тапалка","Рейтинг","Настройки","Ещё","Улучшения","Профиль"]
+const TABS = ["Карта","Город","Задания","Тапалка","Рейтинг","Настройки","","Улучшения","Профиль"]
 const NAV_TABS = [3, 7, 1, 2, 8]
 const NAV_LABELS = ["Тапалка", "Улучшения", "Города", "Задания", "Магазин"]
 const NAV_ICONS = ["tap", "upgrades", "cities", "tasks", "gift"]
@@ -95,14 +105,21 @@ var effects_volume = 50
 var current = 3
 var root: VBoxContainer
 var body: VBoxContainer
+var upgrade_fixed_header: VBoxContainer
+var upgrade_scroll_content: Control
+var upgrade_tab_index := -1
+var upgrade_tab_leaving := false
+var upgrade_swipe_header: Control
 var hud: Label
 var super_hud: Label
 var income_hud: Label
 var settings_overlay: Control
+var tap_chest_window: Control
 var meter: ProgressBar
 var energy_label: Label
 var nav: HBoxContainer
 var tap_btn: Button
+var tap_mouse_press_position := Vector2.INF
 var elapsed = 0.0
 var passive = 0.0
 var notice_text := ""
@@ -112,6 +129,13 @@ const GAMEPLAY_SETTINGS = "user://gameplay_settings.json"
 var music_foreground = true
 var music_check_clock = 0.0
 var click_audio: AudioStreamPlayer
+var page_flip_audio: AudioStreamPlayer
+var tap_audio: AudioStreamPlayer
+var page_flip_stream: AudioStreamWAV
+var window_open_stream: AudioStreamWAV
+var window_close_stream: AudioStreamWAV
+var locked_button_stream: AudioStreamWAV
+var last_tap_sound_ms := -1000
 var stage_meter: ProgressBar
 var stage_label: Label
 var boost_until = 0
@@ -121,16 +145,36 @@ var last_saved = 0
 const theme_index = 0
 var building_group = 0
 var upgrade_buttons: Dictionary[String, Button] = {}
+var upgrade_card_values: Dictionary = {}
 var development_purchase_buttons: Dictionary[int, Button] = {}
+var development_rows := {}
+var server_development := {}
+var development_pending := {}
 var refill_price_label: Label
 var boost_label: Label
 var boost_timer_progress: ProgressBar
 var critical_level_progress: ProgressBar
 var critical_buy_button: Button
 var critical_price_caption: Label
+var critical_price_icon: TextureRect
+var critical_status_caption: Label
+var critical_quote_account := ""
+var critical_busy_account := ""
+var critical_server_level := 0
+var critical_server_price := 0
 var manager_hire_button: Button
 var manager_training_button: Button
 var scroll_view: ScrollContainer
+var workshop_cached_account := ""
+var workshop_inflight: Dictionary = {}
+var workshop_cached_status: Dictionary = {}
+var workshop_cached_at := 0
+var workshop_cache_written_at := -1
+var workshop_slide_frame: Control
+var workshop_slide_tracking: Control
+var workshop_slide_origin := Vector2.ZERO
+var workshop_slide_pointer := -2
+var workshop_slide_horizontal := false
 var scroll_touch_active := false
 var scroll_touch_dragging := false
 var scroll_touch_start := Vector2.ZERO
@@ -140,10 +184,7 @@ var scroll_mouse_start := Vector2.ZERO
 var scroll_drag_blocked_buttons: Array[BaseButton] = []
 var shade_layer: ColorRect
 var city_art: TextureRect
-var minigame_backdrop_active := false
-var minigame_backdrop_previous_texture: Texture2D
-var minigame_backdrop_previous_tint := Color.WHITE
-var minigame_backdrop_previous_shade := Color.WHITE
+var login_backdrop: Control
 var energy_backdrop_active := false
 var energy_backdrop_previous_color := Color("#071120")
 var energy_page_active := false
@@ -165,14 +206,15 @@ var development_levels: Array[int] = [0, 0, 0, 0]
 var development_income_fraction := 0.0
 var exit_confirm_until := 0
 var rank_page_open := false
+var rank_page_index := -2
+var rank_path_card: Control
 var rank_detail_progress: ProgressBar
 var rank_detail_percent: Label
 var rank_remaining_coins: Label
-var upgrades_rank_progress: ProgressBar
-var upgrades_rank_title: Label
-var upgrades_rank_badge: TextureRect
+var profile_rank_card: Button
+var profile_rank_card_index := -1
 var upgrade_stats: Array[Label] = []
-var upgrade_bold := SystemFont.new()
+const UI_FONT: Font = preload("res://ui/visual_refresh/fonts/RussoOne-Regular.ttf")
 const UPGRADE_LIMITS = {"income":20,"power":50,"energy":30,"regen":30,"critical":15}
 var old_nickname = ""
 var renamed_at = 0
@@ -186,14 +228,15 @@ var building_income = 0
 var milestones: Array = []
 var volume = 50
 var earned_rank := 0
-var restoration_stage := 0
-var restoration_work := 0
-const RESTORATION_GOALS := [5, 8, 12, 16, 20]
-const RESTORATION_STAGE_NAMES := ["Расчистка", "Фундамент", "Каменная кладка", "Кровля", "Последние штрихи"]
 var announced_rank := 0
 var rank_dialog: Control
+var server_celebration_rank := 0
+var server_celebration_goal := 0
+var server_celebration_kind := ""
 var total_spent = 0
 var quest_filter = 0
+const MINIGAMES_QUEST_TAB := 3
+const QUEST_TAB_NAMES := ["Ежедневные","Еженедельные","Особые","Мини-игры"]
 var preview_stage = 0
 var critical_level = 0
 var critical_hits = 0
@@ -205,9 +248,8 @@ var shop_currency_font: FontVariation
 var shop_currency_labels: Dictionary = {}
 var shop_price_buttons: Array[Button] = []
 var shop_last_coins := -1
-var shop_last_super_coins := -1
+var shop_last_super_display := ""
 var shop_last_wallet_display := ""
-var shop_backdrop_blur: ColorRect
 var shop_preview_layer: Control
 var shop_preview_status: Label
 var shop_preview_item_id := ""
@@ -215,21 +257,33 @@ var profile_avatar: TextureRect
 var tap_sparks: Control
 var profile_detail_hud: Label
 var profile_player_level_label: Label
+var profile_rank_level_label: Label
+var personal_server_player_level := 0
 var profile_balance_value: Label
-var profile_earned_value: Label
+var profile_super_value: Label
 var rank_filter = 0
-var nav_shell: PanelContainer
+var nav_shell: Panel
 var nav_space: Control
 var overlay_close_button: Button
 var nav_layout_scale := 1.0
+var nav_selection: Panel
+var nav_selection_index := -1
+var nav_selection_target := Rect2()
+var nav_selection_motion: Tween
 var screen_fade: Tween
 var last_click_sound = -1000
+var interface_transition_serial := 0
 var map_marker_layer: Control
 var effects_count = 0
 var paused_at = 0
 var effects_enabled = true
+var snow_enabled := true
 var header_panel: PanelContainer
 var shared_hud: Control
+var panel_snow: Node2D
+var hud_loading_spinner: Control
+var hud_loading_hold: Timer
+var hud_loading_active := 0
 var SAVE_FILE = ""
 var SAVE_BACKUP = ""
 var SAVE_TEMP = ""
@@ -241,34 +295,30 @@ var cloud_sync_clock := 0.0
 var cloud_sync_warning_shown := false
 var cloud_conflict_deferred := false
 var cloud_conflict_dialog: CanvasLayer
+var chat_rules_layer: CanvasLayer
 var home_chat_overlay: CanvasLayer
 var game_unlocked = false
 var server_manager_income_active := false
 var personal_wallet_status := "local"
 var personal_wallet_balance: int = 0
+var personal_attained_rank_index := -1
 var personal_wallet_balance_fresh := false
 var personal_wallet_account_id := ""
 var personal_wallet_request_generation := 0
 var personal_wallet_status_clock := 0.0
 var personal_wallet_status_busy := false
 var personal_wallet_status_label: Label
-var personal_gift_pending_account := ""
-var personal_gift_pending_recipient := ""
-var personal_gift_pending_amount := -1
-var personal_gift_pending_nonce := ""
-var personal_gift_busy := false
-var personal_material_market_fresh := false
-var personal_material_market_busy := false
-var personal_material_quantity := 0
-var personal_material_offers: Array[Dictionary] = []
-var personal_material_market_state: Dictionary = {}
-var personal_material_market_generation := 0
 var personal_coin_cosmetics_fresh := false
 var personal_coin_cosmetics_account_id := ""
 var personal_coin_cosmetics_catalog: Dictionary = {}
 var personal_coin_cosmetics_owned: Dictionary = {}
 var personal_coin_cosmetics_equipped: Dictionary = {"world":"daylight"}
 var personal_coin_cosmetic_busy := false
+var personal_coin_cosmetic_loading := false
+var personal_coin_cosmetic_revision := 0
+var supercoin_shop_owned: Array = []
+var supercoin_shop_account := ""
+var pending_shop_equipment: Dictionary = {}
 var cosmetics_current_group := ""
 var personal_ordinary_manager_account_id := ""
 var personal_ordinary_manager_fresh := false
@@ -288,7 +338,8 @@ var personal_energy_snapshot_revision := 0
 var personal_energy_status_request := 0
 var personal_energy_refill_price := -1
 var personal_server_boost_fresh := false
-var personal_server_boost_cost := -1
+var personal_server_boost_busy := false
+var boost_preview_super_balance := -1
 var personal_server_tap_achievements_fresh := false
 var personal_server_confirmed_taps := 0
 var personal_server_tap_achievements_claimed: Array[int] = []
@@ -296,6 +347,7 @@ var personal_server_tap_achievement_busy := false
 var personal_server_daily_task_fresh := false
 var personal_server_daily_login_claimed := false
 var personal_server_daily_period := ""
+var personal_daily_rollover_busy := false
 var personal_server_daily_period_ends_at := ""
 var personal_server_daily_claim_busy := false
 var personal_server_periodic_tasks_fresh := false
@@ -303,6 +355,7 @@ var personal_server_daily_confirmed_taps := 0
 var personal_server_weekly_confirmed_taps := 0
 var personal_server_daily_boost_count := 0
 var personal_server_daily_taps_claimed := false
+var personal_super_gift_task: Dictionary = {}
 var personal_server_daily_boost_claimed := false
 var personal_server_weekly_taps_claimed := false
 var personal_server_week_start := ""
@@ -329,6 +382,19 @@ var personal_server_reward_multiplier := 1
 var personal_server_reward_source := ""
 var personal_server_reward_amounts: Dictionary = {}
 var personal_upgrade_busy := false
+var pending_upgrade_kind := ""
+var task_reload_busy := false
+var task_read_serial := 0
+var task_read_versions: Dictionary = {}
+
+class TaskBoardMiniReads:
+	signal done
+	var pending := 2
+
+	func finish() -> void:
+		pending -= 1
+		if pending == 0:
+			done.emit()
 var personal_upgrade_nonces: Dictionary = {}
 var personal_upgrade_status_label: Label
 var personal_income_upgrade_level := 0
@@ -337,8 +403,10 @@ var personal_income_upgrade_claimable := 0
 var personal_income_upgrade_price := 3600
 var personal_income_upgrade_fresh := false
 var personal_income_upgrade_busy := false
+var personal_income_purchase_pending := false
 var personal_income_upgrade_status_busy := false
 var personal_income_upgrade_clock := 0.0
+const INCOME_SETTLEMENT_INTERVAL := 1.0
 var personal_income_upgrade_generation := 0
 var pending_local_offline_reward := 0
 var confirmed_tap_nonce := ""
@@ -347,6 +415,9 @@ var confirmed_tap_busy := false
 var login_busy = false
 var city_choice_busy = false
 const ONBOARDING_CITY_CHOICE = preload("res://ui/onboarding_city_choice.gd")
+const FAST_START_PATH := "res://ui/fast_start/fast_start.gd"
+const FAST_START_AVATAR := "m_22_25_1"
+var fast_start: Control
 var wizard_city_page: Control
 var city_name_input: LineEdit
 var server_city_name = ""
@@ -355,6 +426,15 @@ var server_city_points = 0
 var server_progress_ok = false
 var server_progress_busy = false
 var server_progress_clock = 0.0
+var transfer_notice_unread := false
+var owner_bulletins: Array = []
+var owner_bulletin_unread := false
+var owner_bulletin_busy := ""
+var owner_bulletin_claim := 0
+var transfer_notice_busy_account := ""
+var transfer_notice_entries: Array = []
+var transfer_notice_rows: VBoxContainer
+var transfer_notice_clear_button: Button
 var server_progress_label: Label
 var city_archive: Dictionary = {}
 var transfer_busy = false
@@ -381,9 +461,14 @@ var avatar_gender_row: HBoxContainer
 var avatar_age_row: HBoxContainer
 var avatar_status: Label
 var last_haptic_ms = -1000
+var tapper_owner_account := ""
+var tapper_owner_allowed := false
 var energy_refill_button: Button
 var boost_buy_button: Button
 var login_status: Label
+var login_spinner: Control
+var login_retry: Button
+var login_feedback: PanelContainer
 var login_button: Button
 var login_timer: Timer
 var page_back_action = Callable()
@@ -396,11 +481,26 @@ const ACCENTS = [Color("#eac477"),Color("#a8d7ff"),Color("#f4bd9b")]
 func make_online_client() -> Node:
 	return OnlineClient.new()
 
+const DESKTOP_WINDOW_LAYOUT := "user://desktop_window.cfg"
+var remember_desktop_window := false
+var saved_desktop_rect := Rect2i()
+
 func _ready():
+	if OS.get_name() == "Windows":
+		for argument in OS.get_cmdline_user_args():
+			if argument.begins_with("--desktop-checkpoint="):
+				get_window().title = "%s | %s" % [ProjectSettings.get_setting("application/config/name"),argument.get_slice("=",1)]
+				if DisplayServer.get_name() != "headless" and not VisualPreview.active():
+					setup_desktop_window_layout()
+				break
 	get_tree().set_quit_on_go_back(false)
+	get_tree().node_added.connect(wire_global_interface_audio)
+	get_tree().node_added.connect(queue_appearance_node)
 	if ResourceLoader.exists("res://ui/fonts/vozrozhdenie_display.ttf"):
 		display_font = load("res://ui/fonts/vozrozhdenie_display.ttf") as Font
 	online_client = make_online_client()
+	if online_client.has_signal("request_activity_changed"):
+		online_client.connect("request_activity_changed",set_hud_request_activity)
 	add_child(online_client)
 	construction_presence.client = online_client
 	add_child(construction_presence)
@@ -414,10 +514,12 @@ func _ready():
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var shade = ColorRect.new()
 	shade_layer = shade
+	shade.set_meta("appearance_scene_shade",true)
 	shade.color = Color(PALETTES[theme_index].r*0.25,PALETTES[theme_index].g*0.25,PALETTES[theme_index].b*0.25,0.65)
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	GameAppearance.backdrop(self)
 	root = VBoxContainer.new()
 	add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -479,7 +581,7 @@ func _ready():
 	profile_detail_hud.clip_text = true
 	profile_column.add_child(profile_detail_hud)
 	var profile_hit = button("",func(): open_profile(current),1,18)
-	profile_hit.tooltip_text = "Профиль"
+	profile_hit.accessibility_name = "Профиль"
 	for state in ["normal","hover","pressed","hover_pressed"]:
 		profile_hit.add_theme_stylebox_override(state,StyleBoxEmpty.new())
 	identity.add_child(profile_hit)
@@ -558,7 +660,7 @@ func _ready():
 	income_separator.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header_row.add_child(income_separator)
 	chat_shortcut = icon_button("","chat",online_page.bind("chat"),52,20)
-	chat_shortcut.tooltip_text = "Чат города"
+	chat_shortcut.accessibility_name = "Чат города"
 	chat_shortcut.custom_minimum_size = Vector2(44,52)
 	chat_shortcut.size_flags_horizontal = Control.SIZE_SHRINK_END
 	chat_shortcut.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -584,6 +686,7 @@ func _ready():
 	root.add_child(scroll)
 	body = VBoxContainer.new()
 	body.resized.connect(update_shop_layout,CONNECT_DEFERRED)
+	body.minimum_size_changed.connect(sync_upgrade_scroll_extent)
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation",8)
 	scroll.add_child(body)
@@ -592,19 +695,43 @@ func _ready():
 	nav_space = Control.new()
 	nav_space.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(nav_space)
-	nav_shell = PanelContainer.new()
-	nav_shell.add_theme_stylebox_override("panel", NavigationArt.panel())
+	nav_shell = Panel.new()
+	var nav_style := NavigationArt.bottom_bar()
+	nav_shell.add_theme_stylebox_override("panel",nav_style)
 	nav_shell.z_index = 50
 	add_child(nav_shell)
+	TapReference.add_live_reflection(nav_shell,nav_style.corner_radius_top_left)
 	nav_shell.add_child(nav)
+	nav.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]:
+		nav.set_offset(side,nav_style.get_margin(side)*(1 if side < SIDE_RIGHT else -1))
 	for index in range(NAV_TABS.size()):
 		nav.add_child(make_navigation_button(index))
+	nav_selection = Panel.new()
+	nav_selection.name = "NavSelection"
+	nav_selection.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	nav_selection.add_theme_stylebox_override("panel",NavigationArt.selection(true))
+	nav_selection.hide()
+	nav.get_child(0).add_child(nav_selection)
+	nav.sort_children.connect(place_navigation_lens.bind(false),CONNECT_DEFERRED)
 	update_navigation_bounds()
 	resized.connect(update_navigation_bounds)
 	resized.connect(update_shop_layout)
 	click_audio = AudioStreamPlayer.new()
 	add_child(click_audio)
-	click_audio.stream = make_click()
+	page_flip_audio = AudioStreamPlayer.new()
+	page_flip_audio.name = "PageFlipAudio"
+	add_child(page_flip_audio)
+	page_flip_stream = make_interface_sound("slide")
+	window_open_stream = make_interface_sound("open")
+	window_close_stream = make_interface_sound("close")
+	locked_button_stream = make_interface_sound("locked")
+	page_flip_audio.stream = page_flip_stream
+	tap_audio = AudioStreamPlayer.new()
+	tap_audio.name = "MedallionTapAudio"
+	add_child(tap_audio)
+	tap_audio.stream = make_interface_sound("tap")
+	click_audio.stream = tap_audio.stream
 	click_audio.volume_db = -15
 	update_effects_volume()
 	audio = AudioStreamPlayer.new()
@@ -613,6 +740,12 @@ func _ready():
 	setup_music()
 	sync_music()
 	load_gameplay_settings()
+	appearance.apply_tree(self)
+	panel_snow = preload("res://ui/tap_snow.gd").new()
+	panel_snow.name = "PanelSnow"
+	panel_snow.z_index = 4
+	add_child(panel_snow)
+	panel_snow.configure(self)
 	if VisualPreview.active():
 		city = "Урус-Мартан"
 		nickname = "Игрок"
@@ -674,6 +807,11 @@ func bootstrap_clean_owner_wallet(account_id: String) -> void:
 	await online_client.call_rpc("game_bootstrap_clean_owner_wallet_v1")
 
 func start_background():
+	get_node("GameAppearanceVeil").hide()
+	city_art.remove_meta("game_panorama")
+	shade_layer.self_modulate = Color.WHITE
+	city_art.material = null
+	shade_layer.material = null
 	city_art.self_modulate = Color.WHITE
 	city_art.texture = START_ART
 	shade_layer.color = Color(0.01,0.07,0.05,0.08)
@@ -699,46 +837,112 @@ func login_screen():
 	set_header_visible(false)
 	set_navigation_visible(false)
 	start_background()
+	login_backdrop = preload("res://ui/login_slideshow.gd").new()
+	login_backdrop.setup(effects_enabled)
+	city_art.add_child(login_backdrop)
+	login_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade_layer.color = Color("#07142625")
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation",10)
-	start_spacer(18)
-	var logo = texture_view(REDESIGN_ASSETS+"icons/city-silhouette.svg",Vector2(0,150))
+	body.add_theme_constant_override("separation", 10)
+	start_spacer(62)
+	var logo := texture_view(REDESIGN_ASSETS + "icons/city-silhouette.svg", Vector2(0, 94))
+	logo.modulate = Color("#ffe4ac")
 	body.add_child(logo)
-	var title = display_label("ВОЗРОЖДЕНИЕ",45,Color("#ffe1a0"))
+	var title := display_label("Возрождение ЧР", 54, Color("#fff0d6"))
+	title.name = "LoginTitle"
+	title.add_theme_constant_override("outline_size", 4)
 	body.add_child(title)
-	body.add_child(display_label("ЧЕЧЕНСКАЯ РЕСПУБЛИКА",22,Color("#f0d7a3")))
-	var caption = label("Вместе строим будущее",22,Color("#e4ebdf"))
-	caption.add_theme_constant_override("outline_size",3)
-	caption.add_theme_color_override("font_outline_color",Color("#103628"))
+	var caption := label("Восстановим города вместе!", 24, Color("#fff0d6"))
+	caption.name = "LoginSlogan"
+	caption.add_theme_constant_override("outline_size", 4)
+	caption.add_theme_color_override("font_outline_color", Color("#081421"))
 	body.add_child(caption)
-	start_spacer(160,true)
-	var entry = PanelContainer.new()
-	entry.add_theme_stylebox_override("panel",ornate_style())
-	body.add_child(entry)
-	var column = VBoxContainer.new()
-	column.add_theme_constant_override("separation",10)
-	entry.add_child(column)
-	column.add_child(display_label("НАЧНИ СВОЙ ПУТЬ",27,GOLD))
-	column.add_child(label("Выбери город, развивай его вместе с другими игроками и поднимайся в рейтинге.",20))
-	login_button = button("Войти через Google",launch_google,76,25)
-	ChatArt.decorate(login_button,"gold")
-	login_button.icon = IconArt.badge(preload("res://ui/icons/google_signin.svg"))
+	start_spacer(90, true)
+	var footer_inset := MarginContainer.new()
+	footer_inset.add_theme_constant_override("margin_left", 18)
+	footer_inset.add_theme_constant_override("margin_right", 18)
+	body.add_child(footer_inset)
+	var footer := VBoxContainer.new()
+	footer.add_theme_constant_override("separation", 18)
+	footer_inset.add_child(footer)
+	login_feedback = PanelContainer.new()
+	var feedback_style := StyleBoxFlat.new()
+	feedback_style.bg_color = Color("#071421db")
+	feedback_style.set_content_margin_all(10)
+	feedback_style.set_corner_radius_all(16)
+	login_feedback.add_theme_stylebox_override("panel", feedback_style)
+	footer.add_child(login_feedback)
+	var feedback_rows := VBoxContainer.new()
+	login_feedback.add_child(feedback_rows)
+	login_feedback.hide()
+	login_status = label("", 20, Color("#fff0d5"))
+	login_status.name = "LoginStatus"
+	login_status.add_theme_constant_override("outline_size", 4)
+	login_status.add_theme_color_override("font_outline_color", Color("#081421"))
+	var status_row := HBoxContainer.new()
+	status_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	status_row.add_theme_constant_override("separation",10)
+	feedback_rows.add_child(status_row)
+	login_spinner = preload("res://ui/login_spinner.gd").new()
+	login_spinner.name = "LoginSpinner"
+	status_row.add_child(login_spinner)
+	status_row.add_child(login_status)
+	login_status.hide()
+	login_retry = button("Повторить подключение", restore_login, 48, 18)
+	login_retry.name = "LoginRetry"
+	ChatArt.decorate(login_retry, "dark")
+	feedback_rows.add_child(login_retry)
+	login_retry.hide()
+	login_button = button("Войти через Google", launch_google, 86, 31)
+	login_button.name = "LoginGoogle"
+	style_google_entry(login_button)
+	login_button.icon = preload("res://ui/icons/google_signin.svg")
 	login_button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	login_button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 	login_button.expand_icon = true
-	login_button.add_theme_constant_override("icon_max_width",32)
-	column.add_child(login_button)
-	login_status = label("Войдите через Google, чтобы начать игру.",18,Color("#d0dfd5"))
-	column.add_child(login_status)
-	var retry = button("Повторить подключение",restore_login,48,18)
-	ChatArt.decorate(retry,"dark")
-	column.add_child(retry)
-	var privacy = button("Политика конфиденциальности",open_privacy,45,17)
-	for state in ["normal","pressed","hover","focus"]:
-		privacy.add_theme_stylebox_override(state,StyleBoxEmpty.new())
-	column.add_child(privacy)
-	body.add_child(label("Для входа нужен интернет",16,Color("#c1cdbf")))
-	start_spacer(18)
+	login_button.add_theme_constant_override("icon_max_width", 38)
+	footer.add_child(login_button)
+	var privacy := LinkButton.new()
+	privacy.name = "LoginPrivacy"
+	privacy.text = "Политика конфиденциальности"
+	privacy.underline = LinkButton.UNDERLINE_MODE_ALWAYS
+	privacy.custom_minimum_size.y = 56
+	privacy.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	privacy.add_theme_font_size_override("font_size", 20)
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		privacy.add_theme_color_override(state, Color("#e1e9f4"))
+	privacy.pressed.connect(open_privacy, CONNECT_DEFERRED)
+	footer.add_child(privacy)
+	start_spacer(50)
+
+func style_google_entry(action: Button) -> void:
+	var surface := StyleBoxFlat.new()
+	surface.bg_color = Color("#f8faff")
+	surface.set_corner_radius_all(20)
+	surface.set_content_margin(SIDE_LEFT, 38)
+	surface.set_content_margin(SIDE_RIGHT, 32)
+	surface.set_content_margin(SIDE_TOP, 10)
+	surface.set_content_margin(SIDE_BOTTOM, 10)
+	action.add_theme_stylebox_override("normal", surface)
+	var hover := surface.duplicate() as StyleBoxFlat
+	hover.bg_color = Color.WHITE
+	action.add_theme_stylebox_override("hover", hover)
+	var pressed := surface.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color("#e0e7f2")
+	action.add_theme_stylebox_override("pressed", pressed)
+	var disabled := surface.duplicate() as StyleBoxFlat
+	disabled.bg_color = Color("#b8c2d0")
+	action.add_theme_stylebox_override("disabled", disabled)
+	var focus := StyleBoxFlat.new()
+	focus.draw_center = false
+	focus.border_color = Color("#dcb15e")
+	focus.set_border_width_all(3)
+	focus.set_corner_radius_all(20)
+	action.add_theme_stylebox_override("focus", focus)
+	action.add_theme_constant_override("outline_size", 0)
+	for state in ["font_color", "font_hover_color", "font_pressed_color",
+			"font_focus_color", "font_disabled_color", "font_hover_pressed_color"]:
+		action.add_theme_color_override(state, Color("#152235"))
 
 func open_online_google_login() -> void:
 	if VisualPreview.active() or login_busy:
@@ -751,7 +955,6 @@ func open_online_google_login() -> void:
 			notify("Не удалось сохранить игру. Повторите попытку.")
 			return
 	login_screen()
-	login_status.text = "Нажмите «Вход через Google». Откроется браузер."
 	if is_instance_valid(login_timer):
 		login_timer.start()
 
@@ -762,17 +965,31 @@ func launch_google():
 	if game_unlocked or login_busy:
 		return
 	var result = online_client.begin_google()
-	login_status.text = "Завершите вход в браузере. Игра откроется автоматически." if result.ok else str(result.error)
+	if result.ok:
+		set_login_ui(false, "Заверши вход в браузере.")
+	else:
+		set_login_ui(false, str(result.get("error", "Не удалось открыть вход через Google.")), true)
+
 
 func check_login_callback():
 	if not game_unlocked and not login_busy and online_client.has_google_callback():
 		await restore_login()
 
-func set_login_ui(busy: bool, message: String):
+func set_login_ui(busy: bool, message: String, can_retry := false, show_spinner := true):
 	if is_instance_valid(login_button):
 		login_button.disabled = busy
 	if is_instance_valid(login_status):
 		login_status.text = message
+		login_status.visible = not message.is_empty()
+		var connecting := busy and show_spinner and not message.is_empty()
+		login_status.autowrap_mode = TextServer.AUTOWRAP_OFF if connecting else TextServer.AUTOWRAP_WORD_SMART
+		login_status.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if connecting else Control.SIZE_EXPAND_FILL
+	if is_instance_valid(login_spinner):
+		login_spinner.set_running(busy and show_spinner and not message.is_empty())
+	if is_instance_valid(login_retry):
+		login_retry.visible = can_retry and not busy
+	if is_instance_valid(login_feedback):
+		login_feedback.visible = not message.is_empty() or (can_retry and not busy)
 
 func restore_login():
 	if game_unlocked or login_busy:
@@ -782,12 +999,12 @@ func restore_login():
 	var result = await online_client.ensure_session(true)
 	if not result.ok:
 		login_busy = false
-		set_login_ui(false,str(result.get("error","Не удалось войти")))
+		set_login_ui(false,str(result.get("error","Не удалось войти")), true)
 		return
 	var account_id = str(online_client.user_id)
 	if not set_account_save_paths(account_id):
 		login_busy = false
-		set_login_ui(false,"Не удалось определить аккаунт")
+		set_login_ui(false,"Не удалось определить аккаунт", true)
 		return
 	load_server_manager_income_activation(account_id)
 	await bootstrap_clean_owner_wallet(account_id)
@@ -804,13 +1021,13 @@ func restore_login():
 	var membership_result = await online_client.call_rpc("city_my_progress")
 	if not membership_result.ok or not membership_result.data is Array:
 		login_busy = false
-		set_login_ui(false,"Не удалось проверить город. Повторите подключение.")
+		set_login_ui(false,"Не удалось проверить город. Повторите подключение.", true)
 		return
 	if not membership_result.data.is_empty():
 		var saved_city = str(membership_result.data[0].get("city_name",""))
 		if saved_city not in CITIES:
 			login_busy = false
-			set_login_ui(false,"Неизвестный город аккаунта")
+			set_login_ui(false,"Неизвестный город аккаунта", true)
 			return
 		if saved_city != city:
 			archive_and_switch_city(saved_city)
@@ -836,9 +1053,11 @@ func restore_login():
 	load_audio_settings()
 	update_music_volume()
 	sync_music()
-	if city == "" or not Characters.valid(avatar_id):
+	if city.is_empty():
 		onboard()
 	else:
+		if not Characters.valid(avatar_id):
+			avatar_id = FAST_START_AVATAR
 		set_navigation_visible(true)
 		show_screen(3)
 		refresh_server_city()
@@ -918,12 +1137,35 @@ func build_shared_hud():
 	shared_hud.set("placing_header", false)
 	shared_hud.set("header_layer", layer)
 	profile_layer.hide()
+	hud_loading_spinner = preload("res://ui/login_spinner.gd").new()
+	hud_loading_spinner.name = "HudLoadingSpinner"
+	hud_loading_spinner.size = Vector2(34,34)
+	shared_hud.add_child(hud_loading_spinner)
+	hud_loading_hold = Timer.new()
+	hud_loading_hold.one_shot = true
+	hud_loading_hold.wait_time = 0.18
+	add_child(hud_loading_hold)
+	hud_loading_hold.timeout.connect(func():
+		if hud_loading_active == 0:
+			hud_loading_spinner.set_running(false))
+	set_hud_request_activity(hud_loading_active)
 	if header_panel.get_child_count() > 0:
 		header_panel.get_child(0).hide()
 	header_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	resized.connect(update_shared_hud_bounds)
 	update_shared_hud_bounds()
 	update_shared_hud_values()
+
+func set_hud_request_activity(active: int) -> void:
+	hud_loading_active = active
+	if not is_instance_valid(hud_loading_spinner):
+		return
+	if active > 0:
+		if not hud_loading_spinner.visible:
+			hud_loading_spinner.set_running(true)
+			hud_loading_hold.start()
+	elif hud_loading_hold.is_stopped():
+		hud_loading_spinner.set_running(false)
 
 func update_shared_hud_bounds():
 	if not is_instance_valid(shared_hud):
@@ -933,11 +1175,14 @@ func update_shared_hud_bounds():
 		return
 	var viewport_size := shared_hud.size
 	var content_scale := minf(viewport_size.x / 853.0, viewport_size.y / 1672.0)
-	var header_height := 0.0 if shop_screen_open else (83.0 if current == 8 else (310.0 if current == 7 and not rank_page_open else 410.0))
+	var header_height := 0.0 if shop_screen_open else (83.0 if current == 8 else 343.0)
 	header_panel.custom_minimum_size.y = ceilf(header_height * content_scale)
 	layer.scale = Vector2.ONE * content_scale
 	var top_edge := root.offset_top
 	layer.position = Vector2((viewport_size.x - 853.0 * content_scale) * 0.5, top_edge - 20.0 * content_scale)
+	if is_instance_valid(hud_loading_spinner):
+		hud_loading_spinner.scale = Vector2.ONE * content_scale
+		hud_loading_spinner.position = layer.position + Vector2(108,43)*content_scale
 	var profile_layer: Control = shared_hud.get("profile_header_layer")
 	if is_instance_valid(profile_layer):
 		profile_layer.scale = Vector2.ONE * content_scale
@@ -956,23 +1201,18 @@ func update_shared_hud_values():
 	shared_hud.call("fitted_field", "energy", "%s / %s" % [format_number(int(energy)),format_number(capacity)])
 	shared_hud.call("fitted_field", "income", display_hourly_income())
 	var rank := personal_wallet_current_rank()
-	fields.top_rank.add_theme_color_override("font_color",PlayerRanks.COLORS[rank])
-	fields.rank.add_theme_color_override("font_color",PlayerRanks.COLORS[rank])
-	shared_hud.call("fitted_field", "top_rank", PlayerRanks.NAMES[rank])
-	shared_hud.call("fitted_field", "rank", PlayerRanks.NAMES[rank]+" ›")
+	shared_hud.call("fitted_field", "rank", PlayerRanks.NAMES[rank])
 	shared_hud.call("fitted_field", "notice", current_notice())
 	var rank_icon: TextureRect = shared_hud.get("rank_icon")
-	var top_rank_icon: TextureRect = shared_hud.get("top_rank_icon")
 	if is_instance_valid(rank_icon):
-		rank_icon.texture = PlayerRanks.texture(rank)
-	if is_instance_valid(top_rank_icon):
-		top_rank_icon.texture = PlayerRanks.texture(rank)
+		rank_icon.texture = shared_hud.call("compact_rank_texture",rank)
 	var rank_meter: ProgressBar = shared_hud.get("rank_meter")
 	if is_instance_valid(rank_meter):
 		var progress := rank_progress_values(rank)
 		rank_meter.max_value = progress[1]
 		rank_meter.value = progress[0]
-	shared_hud.call("set_coin_wallet_mode", uses_coin_wallet(), current == 7 and not rank_page_open)
+	shared_hud.call("update_compact_balance")
+	shared_hud.call("update_supercoin_card")
 
 func set_header_visible(value: bool):
 	if is_instance_valid(header_panel):
@@ -990,6 +1230,8 @@ func header_separator(parent: HBoxContainer):
 func texture_view(path: String, minimum: Vector2) -> TextureRect:
 	var image = TextureRect.new()
 	image.texture = load(path)
+	if path.begins_with(REDESIGN_ASSETS+"icons/profile/") and not path.ends_with("/coins.svg") or path.ends_with("/shop/cart.svg"):
+		image.set_meta("theme_ink",true)
 	image.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -1083,10 +1325,6 @@ func button_press_feedback(b: Button):
 		var flash_tween = create_tween()
 		flash_tween.tween_property(flash,"modulate:a",0.0,0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		flash_tween.tween_callback(flash.hide)
-	var now_ms = Time.get_ticks_msec()
-	if sound_on and is_instance_valid(click_audio) and click_audio.stream != null and now_ms-last_click_sound >= 55:
-		last_click_sound = now_ms
-		click_audio.play()
 
 func button_release_feedback(b: Button):
 	if not is_instance_valid(b):
@@ -1103,6 +1341,7 @@ func icon_button(t: String, icon_name: String, action: Callable, h: int = 88, sz
 	var b = button(t,action,h,sz)
 	var redesign_names = {"city":"cities","person":"profile","chat":"text-chat","gear":"settings","trophy":"coin-growth","pin":"cities","shield":"build","crown":"city-silhouette","more":"settings"}
 	var redesign_path = REDESIGN_ASSETS+"icons/%s.svg" % redesign_names.get(icon_name,icon_name)
+	b.set_meta("theme_ink",true)
 	b.icon = load(redesign_path) if ResourceLoader.exists(redesign_path) else load(REDESIGN_ASSETS+"icons/build.svg")
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
@@ -1122,23 +1361,28 @@ func card(t: String, detail: String) -> VBoxContainer:
 	return v
 
 func clear():
+	if is_instance_valid(fast_start):
+		fast_start.hide()
+		fast_start.queue_free()
+	fast_start = null
+	if is_instance_valid(tap_chest_window):
+		tap_chest_window.queue_free()
+		tap_chest_window = null
+	if is_instance_valid(login_backdrop):
+		city_art.remove_child(login_backdrop)
+		login_backdrop.queue_free()
+		login_backdrop = null
 	if is_instance_valid(wizard_city_page):
 		shade_layer.material = null
 	close_settings()
 	close_rename_dialog()
 	close_shop_item_preview()
-	if minigame_backdrop_active:
-		if is_instance_valid(city_art):
-			city_art.texture = minigame_backdrop_previous_texture
-			city_art.self_modulate = minigame_backdrop_previous_tint
-		if is_instance_valid(shade_layer):
-			shade_layer.material = null
-			shade_layer.color = minigame_backdrop_previous_shade
-		minigame_backdrop_active = false
 	shop_currency_labels.clear()
 	shop_price_buttons.clear()
+	transfer_notice_rows = null
+	transfer_notice_clear_button = null
 	shop_last_coins = -1
-	shop_last_super_coins = -1
+	shop_last_super_display = ""
 	energy_page_active = false
 	root.offset_top = 30
 	upgrade_stats.clear()
@@ -1146,6 +1390,9 @@ func clear():
 	rank_detail_progress = null
 	rank_detail_percent = null
 	rank_remaining_coins = null
+	profile_rank_card = null
+	profile_rank_card_index = -1
+	rank_path_card = null
 	page_back_action = Callable()
 	active_tap_touches.clear()
 	clear_overlay_close_button()
@@ -1154,6 +1401,8 @@ func clear():
 		shade_layer.color = energy_backdrop_previous_color
 		energy_backdrop_active = false
 	root.show()
+	city_art.show()
+	shade_layer.show()
 	set_header_visible(true)
 	if is_instance_valid(tap_reference):
 		remove_child(tap_reference)
@@ -1163,8 +1412,30 @@ func clear():
 	dedicated_chat_page = false
 	tap_sparks = null
 	profile_balance_value = null
-	profile_earned_value = null
+	profile_super_value = null
 	body.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	if is_instance_valid(upgrade_fixed_header):
+		root.remove_child(upgrade_fixed_header)
+		upgrade_fixed_header.queue_free()
+		upgrade_fixed_header = null
+	if is_instance_valid(task_fixed_header):
+		root.remove_child(task_fixed_header)
+		task_fixed_header.queue_free()
+		task_fixed_header = null
+	upgrade_tab_index = -1
+	upgrade_tab_leaving = false
+	if body.has_meta("slide_tween"):
+		var tween: Tween = body.get_meta("slide_tween")
+		tween.kill()
+		body.remove_meta("slide_tween")
+	if is_instance_valid(upgrade_scroll_content):
+		body.reparent(scroll_view,false)
+		scroll_view.remove_child(upgrade_scroll_content)
+		upgrade_scroll_content.queue_free()
+		upgrade_scroll_content = null
+		body.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	body.position.x = 0.0
+	body.modulate.a = 1.0
 	for c in body.get_children():
 		body.remove_child(c)
 		c.queue_free()
@@ -1172,13 +1443,17 @@ func clear():
 	stage_meter = null
 	stage_label = null
 	upgrade_buttons.clear()
+	upgrade_card_values.clear()
 	development_purchase_buttons.clear()
+	development_rows.clear()
 	refill_price_label = null
 	boost_label = null
 	boost_timer_progress = null
 	critical_level_progress = null
 	critical_buy_button = null
 	critical_price_caption = null
+	critical_price_icon = null
+	critical_status_caption = null
 	manager_hire_button = null
 	manager_training_button = null
 	if is_instance_valid(scroll_view):
@@ -1193,7 +1468,7 @@ func clear_overlay_close_button():
 		overlay_close_button.queue_free()
 	overlay_close_button = null
 
-func show_overlay_close_button(action: Callable):
+func show_overlay_close_button(action: Callable, surface_color: Color = Color("#123a25e8")):
 	clear_overlay_close_button()
 	overlay_close_button = button("×",action,58,32)
 	overlay_close_button.custom_minimum_size = Vector2(58,58)
@@ -1203,7 +1478,7 @@ func show_overlay_close_button(action: Callable):
 	overlay_close_button.z_index = 80
 	overlay_close_button.add_theme_color_override("font_color",Color("#f6fbff"))
 	var close_style := StyleBoxFlat.new()
-	close_style.bg_color = Color("#123a25e8")
+	close_style.bg_color = surface_color
 	close_style.border_color = Color("#e9c85d")
 	close_style.set_border_width_all(2)
 	close_style.set_corner_radius_all(16)
@@ -1214,18 +1489,76 @@ func show_overlay_close_button(action: Callable):
 	add_child(overlay_close_button)
 
 func onboard():
+	if not ResourceLoader.exists("res://ui/fast_start/fast_start.webp") or not ResourceLoader.exists("res://ui/fast_start/fast_confirm.webp"):
+		wizard_active = true
+		wizard_step = 0
+		wizard_name = nickname if nickname != "Предпросмотр" else ""
+		wizard_avatar = avatar_id if Characters.valid(avatar_id) else ""
+		wizard_city = ""
+		wizard_choices = []
+		render_wizard()
+		return
+	var screen := load(FAST_START_PATH) as GDScript
+	if not is_instance_valid(screen) or not screen.can_instantiate():
+		return
+	clear()
 	wizard_active = true
 	wizard_step = 0
-	wizard_name = nickname if nickname != "Предпросмотр" else ""
-	wizard_avatar = avatar_id if Characters.valid(avatar_id) else ""
-	wizard_city = ""
-	wizard_choices = []
-	render_wizard()
+	set_header_visible(false)
+	set_navigation_visible(false)
+	root.hide()
+	start_background()
+	var page: Control = screen.new()
+	page.name = "FastStart"
+	page.configure(CITIES if city.is_empty() else [city],city,nickname if nickname != "Предпросмотр" else "")
+	add_child(page)
+	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fast_start = page
+	page.window_created.connect(register_window_sound)
+	page.submitted.connect(finish_fast_start.bind(page))
+	fetch_fast_start_statistics(page,str(online_client.user_id))
+
+func fetch_fast_start_statistics(page: Control, account: String) -> void:
+	var result: Dictionary = await online_client.call_rpc("city_leaderboard",{},false)
+	if is_instance_valid(page) and page == fast_start and account == str(online_client.user_id) and result.get("ok",false) and result.get("data") is Array:
+		page.set_statistics(result.data)
+
+func finish_fast_start(player_name: String, chosen_city: String, page: Control) -> void:
+	if not wizard_active or page != fast_start or chosen_city not in CITIES or player_name.length() < 2 or player_name.length() > 8:
+		return
+	var account := str(online_client.user_id)
+	if account.is_empty():
+		page.fail("Войди через Google, чтобы начать игру.")
+		return
+	var portrait: String = avatar_id if Characters.valid(avatar_id) else FAST_START_AVATAR
+	var result: Dictionary = await online_client.call_rpc("game_finish_registration",{
+		"p_nickname":player_name,"p_avatar_id":portrait,"p_city_id":city_server_id(chosen_city)})
+	if not is_instance_valid(page) or page != fast_start or account != str(online_client.user_id):
+		return
+	if not result.get("ok",false):
+		page.fail(str(result.get("error","Не удалось сохранить профиль. Попробуй ещё раз.")))
+		return
+	var joined_city := str(result.get("data",""))
+	if joined_city != chosen_city:
+		page.fail("Сервер не подтвердил выбранный город. Попробуй войти снова.")
+		return
+	nickname = player_name
+	avatar_id = portrait
+	archive_and_switch_city(joined_city)
+	server_city_name = city
+	profile_avatar.texture = null
+	wizard_active = false
+	save_game()
+	set_header_visible(true)
+	set_navigation_visible(true)
+	show_screen(3)
+	refresh_server_city()
 
 func render_wizard():
 	clear()
 	wizard_city_page = null
 	start_background()
+	city_art.material = null
 	city_art.texture = redesigned_background(wizard_city if not wizard_city.is_empty() else city)
 	shade_layer.color = Color(0.01,0.07,0.05,0.78)
 	set_header_visible(false)
@@ -1253,12 +1586,12 @@ func render_wizard():
 	wizard_card.add_theme_constant_override("separation",12)
 	match wizard_step:
 		0:
-			wizard_card.add_child(label("Это имя увидят другие игроки. От 2 до 30 символов.",19))
+			wizard_card.add_child(label("Это имя увидят другие игроки. От 2 до 8 символов.",19))
 			var field = LineEdit.new()
 			city_name_input = field
 			field.placeholder_text = "Имя игрока"
 			field.text = wizard_name
-			field.max_length = 30
+			field.max_length = MAX_NICKNAME_LENGTH
 			field.custom_minimum_size.y = 76
 			field.add_theme_stylebox_override("normal",ChatArt.surface("dark"))
 			field.add_theme_stylebox_override("focus",ChatArt.surface("gold"))
@@ -1537,6 +1870,8 @@ func save_avatar_from_profile():
 
 func set_navigation_visible(value: bool):
 	nav_shell.visible = value
+	if not value:
+		place_navigation_lens(false)
 	if is_instance_valid(nav_space):
 		nav_space.visible = value
 
@@ -1544,33 +1879,30 @@ func city_server_id(n: String) -> String:
 	return str(CITY_IDS.get(n,""))
 
 func show_screen(i: int):
-	if wizard_active or transfer_busy or not game_unlocked or city.is_empty() or i < 0 or i >= TABS.size():
+	if wizard_active or transfer_busy or not game_unlocked or city.is_empty() or i < 0 or i >= TABS.size() or TABS[i].is_empty():
 		return
 	if i == 5:
 		settings_page()
 		return
-	remove_shop_backdrop_blur()
 	if i == 3 and i == current and is_instance_valid(tap_reference) and is_instance_valid(tap_btn) and tap_btn.is_inside_tree():
 		return
 	body.add_theme_constant_override("separation",5 if i == 5 else 8)
 	if is_instance_valid(scroll_view):
 		scroll_view.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	header_panel.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+	var changed: bool = i != current or shop_screen_open
 	shop_screen_open = false
 	current = i
 	clear()
+	if changed:
+		play_page_flip()
 	update_shared_hud_bounds()
 	set_header_visible(true)
 	update_navigation_bounds()
 	if i == 1:
 		preview_stage = stage
-	var world_id: String = cosmetic_equipped_id("world")
-	var world_item: Dictionary = Cosmetics.ITEMS.get(world_id,{})
-	city_art.texture = Cosmetics.background_texture(world_id)
-	city_art.visible = true
-	city_art.self_modulate = world_item.get("tint",Color.WHITE)
-	var shade_color: Color = PALETTES[theme_index]*0.25
-	shade_layer.color = Color("#071120a8") if i == 8 else (Color("#091322bf") if i in [2,7] else Color(shade_color.r,shade_color.g,shade_color.b,0.16 if i == 3 else (0.10 if i == 5 else 0.58)))
+	apply_game_backdrop()
+	set_navigation_visible(true)
 	if is_instance_valid(screen_fade):
 		screen_fade.kill()
 	body.modulate.a = 1.0
@@ -1602,43 +1934,90 @@ func show_screen(i: int):
 		3: tap_page()
 		4: ranking_page()
 		5: settings_page()
-		6: more_page()
 		7: upgrades_page()
 		8: open_profile(3)
 	refresh()
 
 func update_navigation_bounds():
 	var viewport_size := get_viewport_rect().size
+	if is_instance_valid(upgrade_fixed_header):
+		upgrade_fixed_header.custom_minimum_size.x = maxf(0.0,size.x-40.0)
+	if is_instance_valid(task_fixed_header):
+		task_fixed_header.custom_minimum_size.x = maxf(0.0,size.x-40.0)
 	nav_layout_scale = viewport_size.x / 853.0
 	var bar_size := Vector2(841.0,120.0) * nav_layout_scale
 	var bar_top := viewport_size.y - 18.0 - bar_size.y
-	nav_shell.add_theme_stylebox_override("panel",NavigationArt.bottom_bar())
 	nav_shell.position = Vector2((viewport_size.x - bar_size.x) * 0.5, bar_top)
 	nav_shell.size = bar_size
 	# Reserve only the navigation bar's actual height; the previous extra inset
 	# left an invisible dead strip that clipped shop cards above the bar.
 	nav_space.custom_minimum_size.y = bar_size.y
+	nav_selection_index = -1
 	for index in range(nav.get_child_count()):
-		var selected: bool = (NAV_TABS[index] == current and (index != NAV_TABS.size()-1 or shop_screen_open)) or (NAV_TABS[index] == 1 and current in [0,4]) or (index == NAV_TABS.size()-1 and current in [5,6])
+		var selected: bool = (NAV_TABS[index] == current and (index != NAV_TABS.size()-1 or shop_screen_open)) or (NAV_TABS[index] == 1 and current in [0,4]) or (index == NAV_TABS.size()-1 and current == 5)
 		set_navigation_selected(nav.get_child(index) as Button, selected)
+		if selected:
+			nav_selection_index = index
+	place_navigation_lens(true)
+
+func place_navigation_lens(animate: bool) -> void:
+	if not is_instance_valid(nav_selection):
+		return
+	if nav_selection_index < 0:
+		if is_instance_valid(nav_selection_motion):
+			nav_selection_motion.kill()
+		nav_selection.hide()
+		return
+	var tab := nav.get_child(nav_selection_index) as Control
+	var first := nav.get_child(0) as Control
+	if tab.size.x <= 1.0 or tab.size.y <= 1.0:
+		return
+	var width_height := Vector2(158.0,116.0)*nav_layout_scale
+	var target := Rect2(tab.position-first.position+(tab.size-width_height)*0.5,width_height)
+	var moving := is_instance_valid(nav_selection_motion) and nav_selection_motion.is_running()
+	if nav_selection.visible and target.is_equal_approx(nav_selection_target):
+		if not moving or (effects_enabled and nav_shell.visible):
+			return
+	if is_instance_valid(nav_selection_motion):
+		nav_selection_motion.kill()
+	var can_roll := animate and effects_enabled and nav_shell.is_visible_in_tree() and nav_selection.visible and nav_selection.size.is_equal_approx(target.size)
+	nav_selection_target = target
+	nav_selection.size = target.size
+	nav_selection.pivot_offset = target.size*0.5
+	nav_selection.show()
+	if not can_roll:
+		nav_selection.position = target.position
+		nav_selection.scale = Vector2.ONE
+		return
+	var start := nav_selection.position
+	var start_scale := nav_selection.scale
+	var duration := lerpf(0.20,0.31,clampf(absf(target.position.x-start.x)/(3.0*target.size.x),0.0,1.0))
+	nav_selection_motion = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	nav_selection_motion.tween_method(func(weight: float):
+		nav_selection.position = start.lerp(target.position,weight)
+		var stretch := sin(PI*weight)*0.075
+		nav_selection.scale = start_scale.lerp(Vector2.ONE,weight)+Vector2(stretch,-stretch*0.3)
+	,0.0,1.0,duration)
 
 func make_navigation_button(index: int) -> Button:
 	var navigation_action: Callable = open_bottom_shop if index == NAV_TABS.size() - 1 else show_screen.bind(NAV_TABS[index])
+	if NAV_TABS[index] == 2:
+		navigation_action = func() -> void: open_quests(quest_filter)
 	var tab := button("", navigation_action, 0, 9)
 	tab.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	tab.tooltip_text = NAV_LABELS[index]
-	tab.add_theme_stylebox_override("focus", NavigationArt.selection(true))
+	tab.accessibility_name = NAV_LABELS[index]
+	var focus := StyleBoxFlat.new()
+	focus.draw_center = false
+	focus.border_color = Color("#ffe4a0b0")
+	focus.set_border_width_all(1)
+	focus.set_corner_radius_all(24)
+	tab.add_theme_stylebox_override("focus",focus)
 	var visual := Control.new()
 	visual.name = "NavVisual"
 	visual.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tab.add_child(visual)
 	visual.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	var lens := Panel.new()
-	lens.name = "SelectionLens"
-	lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lens.add_theme_stylebox_override("panel", NavigationArt.selection(true))
-	visual.add_child(lens)
-	lens.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	visual.z_index = 1
 	var icon := TextureRect.new()
 	icon.name = "TabIcon"
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1662,6 +2041,7 @@ func make_navigation_button(index: int) -> Button:
 func add_reward_dot(parent: Control, shown: bool, dot_size: float = 14.0, inset_right: float = 7.0, inset_top: float = 5.0) -> Panel:
 	var dot := Panel.new()
 	dot.name = "RewardDot"
+	dot.set_meta("keep_original_appearance",true)
 	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var dot_style := StyleBoxFlat.new()
 	dot_style.bg_color = Color("#f04452")
@@ -1687,8 +2067,6 @@ func task_category_has_reward(category: int) -> bool:
 					or (personal_server_daily_boost_count >= 1 and not personal_server_daily_boost_claimed)))
 			return daily_reward_day != day \
 				or (daily_taps >= FEATURED_TASK_GOAL and FEATURED_TASK_ID not in claimed) \
-				or (daily_contributions >= 1 and 9 not in claimed) \
-				or (daily_invites >= 1 and 10 not in claimed) \
 				or (daily_boosts >= 1 and 11 not in claimed)
 		1:
 			if server_manager_income_active:
@@ -1696,6 +2074,8 @@ func task_category_has_reward(category: int) -> bool:
 			return weekly_taps >= 15000 and not weekly_claimed
 		2:
 			if server_manager_income_active:
+				if personal_server_periodic_tasks_fresh and int(personal_super_gift_task.get("progress",0)) >= 1000 and not personal_super_gift_task.get("claimed",false):
+					return true
 				if not personal_server_tap_achievements_fresh:
 					return false
 				for goal in [100,1000,10000,50000,100000]:
@@ -1705,6 +2085,8 @@ func task_category_has_reward(category: int) -> bool:
 			for goal in [100,1000,10000,50000,100000]:
 				if taps >= goal and goal not in achievements:
 					return true
+		MINIGAMES_QUEST_TAB:
+			return personal_wallet_status == "server" and ((personal_server_coin_hunter_status_fresh and personal_server_coin_hunter_enabled and personal_server_coin_hunter_runs_today >= 1 and not personal_server_coin_hunter_claimed) or (personal_server_tower_guard_status_fresh and personal_server_tower_guard_enabled and personal_server_tower_guard_qualified_today >= 1 and not personal_server_tower_guard_claimed))
 	return false
 
 func has_claimable_city_reward() -> bool:
@@ -1727,15 +2109,12 @@ func update_reward_indicators():
 		if index == 2:
 			dot.visible = has_claimable_city_reward()
 		elif index == 3:
-			dot.visible = task_category_has_reward(0) or task_category_has_reward(1) or task_category_has_reward(2)
+			dot.visible = task_category_has_reward(0) or task_category_has_reward(1) or task_category_has_reward(2) or task_category_has_reward(MINIGAMES_QUEST_TAB)
 		else:
 			dot.visible = false
 
 func set_navigation_selected(tab: Button, selected: bool):
 	var visual := tab.get_node("NavVisual") as Control
-	var lens := visual.get_node("SelectionLens") as Panel
-	lens.visible = selected
-	visual.z_index = 1 if selected else 0
 	var half_size := Vector2(79, 58) * nav_layout_scale
 	visual.offset_left = -half_size.x
 	visual.offset_right = half_size.x
@@ -1748,11 +2127,11 @@ func set_navigation_selected(tab: Button, selected: bool):
 	icon.offset_right = 24.0 * nav_layout_scale
 	icon.offset_top = -40.0 * nav_layout_scale
 	icon.offset_bottom = 8.0 * nav_layout_scale
-	icon.modulate = tint
+	icon.modulate = Color.WHITE if selected else Color(1,1,1,0.84)
 	var caption := visual.get_node("Caption") as Label
 	caption.offset_bottom = -25.0 * nav_layout_scale
 	caption.add_theme_font_size_override("font_size", roundi(25.0 * nav_layout_scale))
-	caption.add_theme_color_override("font_color", tint)
+	caption.add_theme_color_override("font_color",appearance.text_color(tint))
 
 func scale_navigation_visual(visual: Control, target: Vector2, duration: float, transition: Tween.TransitionType):
 	if visual.has_meta("nav_scale_tween"):
@@ -1794,11 +2173,15 @@ func game_button(title: String, icon_name: String, action: Callable, height: int
 
 func tap_page():
 	root.hide()
+	# The tap HUD already draws the same panorama; avoid a second full-screen blur.
+	city_art.hide()
+	shade_layer.hide()
 	tap_reference = TapReference.new()
 	add_child(tap_reference)
 	tap_reference.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	tap_reference.configure(self)
 	set_header_visible(false)
+	update_tapper_admin_entry(tap_reference)
 
 func exit_game():
 	save_game()
@@ -1830,7 +2213,7 @@ func copy_game_invite():
 func launch_coin_hunter():
 	open_native_coin_hunter()
 
-func open_native_coin_hunter():
+func open_native_coin_hunter(from_task: bool = false):
 	if is_instance_valid(coin_hunter_overlay):
 		return
 	var game := CoinHunterGame.new() as Control
@@ -1838,18 +2221,26 @@ func open_native_coin_hunter():
 	game.call("configure",self)
 	game.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	game.z_index = 100
-	game.connect("close_requested",close_native_coin_hunter)
+	game.connect("close_requested",close_native_coin_hunter.bind(from_task))
 	get_tree().root.add_child(game)
+	register_window_sound(game)
 	root.hide()
 	set_navigation_visible(false)
 
-func close_native_coin_hunter():
+func close_native_coin_hunter(from_task: bool = false):
 	if is_instance_valid(coin_hunter_overlay):
 		coin_hunter_overlay.queue_free()
 	coin_hunter_overlay = null
 	root.show()
 	set_navigation_visible(true)
-	open_mini_games_page()
+	if from_task:
+		var account_id := str(online_client.user_id)
+		open_quests(MINIGAMES_QUEST_TAB)
+		await refresh_personal_coin_hunter_task_status(account_id,true)
+		if current == 2 and quest_filter == MINIGAMES_QUEST_TAB:
+			redraw_task_board()
+	else:
+		open_mini_games_page()
 
 func new_personal_request_uuid() -> String:
 	var bytes := Crypto.new().generate_random_bytes(16)
@@ -1900,8 +2291,9 @@ func start_personal_tower_guard_task() -> void:
 	game.call("configure_server_task",self,data,account_id,rtt_ms)
 	game.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	game.z_index = 100
-	game.connect("close_requested",close_tower_guard)
+	game.connect("close_requested",close_tower_guard.bind(true))
 	get_tree().root.add_child(game)
+	register_window_sound(game)
 	root.hide()
 	set_navigation_visible(false)
 
@@ -1912,7 +2304,7 @@ func complete_personal_tower_guard_task(data: Dictionary, account_id: String) ->
 		personal_server_tower_guard_status_fresh = false
 		return
 	if data.has("balance"):
-		personal_wallet_balance = int(data.balance)
+		set_verified_personal_balance(int(data.balance))
 		personal_wallet_balance_fresh = true
 		personal_wallet_request_generation += 1
 		update_personal_wallet_hud()
@@ -1943,11 +2335,12 @@ func launch_tower_guard():
 	game.z_index = 100
 	game.connect("close_requested",close_tower_guard)
 	get_tree().root.add_child(game)
+	register_window_sound(game)
 	game.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.hide()
 	set_navigation_visible(false)
 
-func close_tower_guard():
+func close_tower_guard(_from_task: bool = false):
 	if is_instance_valid(tower_guard_overlay):
 		tower_guard_overlay.queue_free()
 	tower_guard_overlay = null
@@ -1956,18 +2349,11 @@ func close_tower_guard():
 	open_mini_games_page()
 
 func open_mini_games_page():
-	clear()
+	open_quests(MINIGAMES_QUEST_TAB)
+
+func mini_games_page():
 	set_header_visible(true)
-	if is_instance_valid(city_art) and is_instance_valid(shade_layer):
-		minigame_backdrop_previous_texture = city_art.texture
-		minigame_backdrop_previous_tint = city_art.self_modulate
-		minigame_backdrop_previous_shade = shade_layer.color
-		city_art.texture = load(REDESIGN_ASSETS+"minigames/tower-guard-night.png") as Texture2D
-		city_art.self_modulate = Color.WHITE
-		city_art.visible = true
-		shade_layer.material = null
-		shade_layer.color = Color(0.015,0.04,0.075,0.43)
-		minigame_backdrop_active = true
+	add_server_task_navigation(true)
 	body.add_theme_constant_override("separation",11)
 	var masthead := PanelContainer.new()
 	masthead.add_theme_stylebox_override("panel",minigame_frame(Color("#b99552"),Color("#101a29")))
@@ -1991,7 +2377,7 @@ func open_mini_games_page():
 	masthead_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	masthead_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	masthead_stage.add_child(masthead_shade)
-	var title := upgrade_heading("МИНИ-ИГРЫ",32)
+	var title := upgrade_heading("ИСПЫТАНИЯ",32)
 	title.name = "MiniGamesPageTitle"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_color_override("font_color",Color("#f4d18a"))
@@ -2020,6 +2406,7 @@ func open_mini_games_page():
 	subtitle.offset_right = 0.0
 	subtitle.offset_bottom = 72.0
 	masthead_stage.add_child(subtitle)
+	mini_game_daily_queue()
 	var ranking_card := PanelContainer.new()
 	ranking_card.add_theme_stylebox_override("panel",minigame_frame(Color("#d6b66e"),Color("#101c2e")))
 	body.add_child(ranking_card)
@@ -2077,6 +2464,7 @@ func _add_minigame_card(title: String, description: String, art_path: String, ic
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel",minigame_frame(accent,Color("#0d1929")))
 	body.add_child(card)
+	TapReference.add_live_reflection(card,20,0.60)
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation",9)
 	card.add_child(content)
@@ -2145,7 +2533,7 @@ func _add_minigame_card(title: String, description: String, art_path: String, ic
 	play.add_theme_color_override("font_color",Color("#09202b") if accent.g > accent.r else Color("#2b2009"))
 	play.add_theme_color_override("font_hover_color",Color("#09202b") if accent.g > accent.r else Color("#2b2009"))
 	play.add_theme_color_override("font_pressed_color",Color("#09202b") if accent.g > accent.r else Color("#2b2009"))
-	play.add_theme_font_override("font",upgrade_bold)
+	play.add_theme_font_override("font",UI_FONT)
 	content.add_child(play)
 
 func _load_minigame_total_ranking(rows: VBoxContainer, status: Label) -> void:
@@ -2222,7 +2610,7 @@ func _load_minigame_total_ranking(rows: VBoxContainer, status: Label) -> void:
 		rows.add_child(panel)
 
 func open_tapper_ranks():
-	profile_return_tab = 3
+	profile_return_tab = current if current in NAV_TABS else 3
 	ranks_page()
 
 func income_page():
@@ -2230,12 +2618,15 @@ func income_page():
 	if server_manager_income_active:
 		if personal_income_upgrade_fresh:
 			card("Автоматический доход", "%s монет в час · уровень %d/20" % [format_number(personal_income_upgrade_rate),personal_income_upgrade_level])
+			if development_ready():
+				card("Строительство", "%s монет в час" % format_number(server_development_rate()))
 			if personal_income_upgrade_level == 0:
-				body.add_child(label("Доход ещё не куплен. Первый уровень за %s монет даёт 3 600 монет в час." % format_number(personal_income_upgrade_price),17,Color("#f0bd72")))
-				if personal_wallet_balance_fresh and personal_wallet_balance < personal_income_upgrade_price:
-					body.add_child(label("Для покупки не хватает %s личных монет." % format_number(personal_income_upgrade_price-personal_wallet_balance),17,Color("#f0bd72")))
-			else:
-				body.add_child(label("Пока игра открыта, сервер переводит доход в кошелёк примерно каждые 30 секунд. Вне игры копится до двух часов.",17,Color("#bfc1cc")))
+				var prefix := "Доход ещё не куплен. " if server_development_rate() == 0 else ""
+				body.add_child(label(prefix + "Первый уровень автоматического дохода за %s монет даёт 3 600 монет в час." % format_number(upgrade_cost("income")),17,Color("#f0bd72")))
+				if personal_wallet_balance_fresh and personal_wallet_balance < upgrade_cost("income"):
+					body.add_child(label("Для покупки не хватает %s личных монет." % format_number(upgrade_cost("income")-personal_wallet_balance),17,Color("#f0bd72")))
+			if personal_income_upgrade_level > 0 or server_development_rate() > 0:
+				body.add_child(label("Пока игра открыта, доход поступает в личный кошелёк каждую секунду. Вне игры копится до двух часов.",17,Color("#bfc1cc")))
 				if personal_income_upgrade_claimable > 0:
 					body.add_child(label("Накоплено к зачислению: %s монет." % format_number(personal_income_upgrade_claimable),17,Color("#bfc1cc")))
 		else:
@@ -2247,114 +2638,285 @@ func income_page():
 
 	card("Доход города","+%s монет/час" % format_number(total_income_per_hour()))
 	body.add_child(game_button("Выбрать стройку","city",show_building_picker,82,21,true))
-	body.add_child(game_button("Менеджеры","person",manager_page,82,21))
+	body.add_child(game_button("Мастерские","person",manager_page,82,21))
 
 func boost_page():
 	set_header_visible(true)
 	clear()
 	body.add_theme_constant_override("separation",13)
-	upgrade_bold.font_names = PackedStringArray(["Segoe UI","Roboto","Noto Sans","DejaVu Sans"])
-	upgrade_bold.font_weight = 700
 	var title := upgrade_heading("Улучшения",40)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.add_child(title)
 	body.add_child(label("Усиливайте нажатия и повышайте шанс критического удара",19,Color("#bfc1cc")))
 	add_upgrade_tabs("Бусты")
 	var remaining := maxi(0,boost_until-int(Time.get_unix_time_from_system()))
-	var boost_disabled := (personal_wallet_status != "server" or not personal_wallet_balance_fresh or not personal_server_boost_fresh or remaining > 0 or personal_wallet_balance < boost_cost()) if server_manager_income_active else (remaining > 0 or coins < boost_cost())
+	var boost_disabled := not can_buy_supercoin_boost()
 	var boost_card := add_boost_card(
 		"Двойная награда","coin-growth","Удваивает награду за нажатие на 60 секунд",
-		"Осталось %d сек" % remaining if remaining > 0 else "Готов к активации",
-		format_number(boost_cost())+" монет","Активен" if remaining > 0 else "Активировать",
-		activate_boost,boost_disabled,remaining,BOOST_DURATION_SECONDS
+		boost_status_text(remaining),
+		format_number(BOOST_SUPER_COST),"Активен" if remaining > 0 else "Активировать",
+		activate_boost,boost_disabled,remaining,BOOST_DURATION_SECONDS,true
 	)
 	boost_label = boost_card["status"]
 	boost_buy_button = boost_card["button"]
 	boost_timer_progress = boost_card["progress"]
-	var critical_cost := upgrade_cost("critical")
-	var critical_chance: int = critical_level*2
 	var critical_card := add_boost_card(
 		"Критический удар","tap","При срабатывании нажатие приносит двойную награду",
-		"Уровень 15 / 15 · шанс 30% · максимум" if critical_level >= 15 else "Уровень %d / 15 · шанс %d%% → %d%%" % [critical_level,critical_chance,mini(30,critical_chance+2)],
-		"МАКСИМУМ" if critical_level >= 15 else format_number(critical_cost)+" монет","Улучшить",buy.bind("critical"),
-		critical_level >= 15 or coins < critical_cost,critical_level,15
+		"","—","Улучшить",buy.bind("critical"),false,0,15
 	)
 	critical_level_progress = critical_card["progress"]
 	critical_buy_button = critical_card["button"]
 	critical_price_caption = critical_card["price"]
+	critical_price_icon = critical_card["coin"]
+	critical_status_caption = critical_card["status"]
+	critical_status_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	refresh()
+	if personal_wallet_blocks_local_economy():
+		sync_critical_upgrade.call_deferred()
 
-func add_boost_card(title: String, icon_name: String, detail: String, status_text: String, price_text: String, action_text: String, callback: Callable, disabled: bool, progress_value: float = -1.0, progress_max: float = 0.0) -> Dictionary:
-	var shell := PanelContainer.new()
-	shell.custom_minimum_size.y = 150
-	shell.add_theme_stylebox_override("panel",NavigationArt.panel(true))
-	body.add_child(shell)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation",10)
-	shell.add_child(row)
-	var icon := texture_view(REDESIGN_ASSETS+"icons/%s.svg" % icon_name,Vector2(66,66))
-	icon.modulate = Color("#f1cb75")
-	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(icon)
-	var divider := ColorRect.new()
-	divider.color = Color("#756845")
-	divider.custom_minimum_size.x = 1
-	divider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(divider)
-	var info := VBoxContainer.new()
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(info)
-	info.add_theme_constant_override("separation",3)
-	info.add_child(upgrade_heading(title,22))
-	var description := label(detail,16,Color("#cbd2dc"))
+func add_boost_card(title: String, icon_name: String, detail: String, status_text: String, price_text: String, action_text: String, callback: Callable, disabled: bool, progress_value: float = -1.0, progress_max: float = 0.0, supercoin := false) -> Dictionary:
+	var icon := texture_view(REDESIGN_ASSETS+"icons/%s.svg" % icon_name,Vector2(100,91))
+	icon.name = "BoostArt_"+icon_name
+	if icon_name != "coin-growth":
+		icon.set_meta("theme_ink",true)
+	var columns := upgrade_card_columns(icon)
+	var info: VBoxContainer = columns.info
+	info.add_child(upgrade_heading(title,24))
+	var description := label(detail,18,Color("#dbe7f3"))
 	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info.add_child(description)
-	var status := label(status_text,16,Color("#e8c86c"))
+	var status := label(status_text,16,Color("#fff0b5"))
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	status.autowrap_mode = TextServer.AUTOWRAP_OFF
 	info.add_child(status)
-	var progress := ProgressBar.new()
-	progress.custom_minimum_size.y = 8
-	progress.show_percentage = false
-	progress.max_value = maxf(progress_max,1.0)
-	progress.value = maxf(progress_value,0.0)
+	var progress := upgrade_card_meter(progress_value,progress_max)
 	progress.visible = progress_max > 0 and (progress_value > 0 or progress_max == 15)
-	progress.add_theme_stylebox_override("background",profile_progress_style(Color("#343841"),5))
-	progress.add_theme_stylebox_override("fill",profile_progress_style(Color("#e0b448"),5))
 	info.add_child(progress)
-	var action_column := VBoxContainer.new()
-	action_column.custom_minimum_size.x = 150
-	action_column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	action_column.alignment = BoxContainer.ALIGNMENT_CENTER
-	action_column.add_theme_constant_override("separation",5)
-	row.add_child(action_column)
-	var price := upgrade_heading(price_text,16)
+	var action: VBoxContainer = columns.action
+	var cost := upgrade_card_price(action,price_text,supercoin,20,supercoin)
+	var price: Label = cost.price
 	price.name = "BoostPrice"
-	price.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	price.autowrap_mode = TextServer.AUTOWRAP_OFF
-	price.add_theme_color_override("font_color",Color("#f1cb75"))
-	action_column.add_child(price)
-	var action_button := button(action_text,callback,46,16)
-	action_button.custom_minimum_size.x = 142
-	action_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	price.accessibility_name = ("%s супермонет" % price_text) if supercoin else ""
+	var action_button := workshop_style_button(action_text,callback,"upgrade",18)
 	action_button.disabled = disabled
-	action_button.add_theme_font_override("font",upgrade_bold)
-	action_button.add_theme_stylebox_override("normal",upgrade_gold_button())
-	action_button.add_theme_color_override("font_color",Color("#251a05"))
-	action_column.add_child(action_button)
-	return {"status":status,"button":action_button,"progress":progress,"price":price}
+	action.add_child(action_button)
+	return {"status":status,"button":action_button,"progress":progress,"price":price,"coin":cost.coin}
 
 func notifications_page():
-	if city == "":
+	if city.is_empty():
 		return
 	check_day()
 	clear()
-	card("Уведомления","Локальные события")
-	card("Город","Этап %d / 20" % stage)
-	card("Ежедневный подарок","Уже получен" if daily_reward_day == day else "Доступен")
-	body.add_child(button("Открыть задания",open_quests.bind(0)))
+	var title_row := Control.new()
+	title_row.custom_minimum_size.y = 54
+	body.add_child(title_row)
+	var heading := upgrade_heading("Уведомления",27)
+	heading.name = "NotificationsTitle"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_row.add_child(heading)
+	heading.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	heading.offset_left = 132
+	heading.offset_right = -132
+	transfer_notice_clear_button = workshop_style_button("Очистить\nуведомления",refresh_transfer_notices.bind(true),"bronze",14)
+	transfer_notice_clear_button.name = "ClearNotifications"
+	transfer_notice_clear_button.custom_minimum_size.x = 124
+	title_row.add_child(transfer_notice_clear_button)
+	transfer_notice_clear_button.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+	transfer_notice_clear_button.offset_left = -124
+	transfer_notice_rows = VBoxContainer.new()
+	transfer_notice_rows.name = "TransferNotices"
+	transfer_notice_rows.add_theme_constant_override("separation",7)
+	body.add_child(transfer_notice_rows)
+	var bridge := gift_notification_bridge()
+	if is_instance_valid(bridge) and not bridge.giftNotificationsEnabled():
+		body.add_child(workshop_style_button("Разрешить уведомления Android",request_gift_notification_permission,"bronze",17))
+	draw_transfer_notices()
+	refresh_transfer_notices()
+	refresh_owner_bulletins()
+
+func gift_notification_bridge() -> Object:
+	if OS.get_name() == "Android" and Engine.has_singleton("CityVoice"):
+		var bridge := Engine.get_singleton("CityVoice")
+		if bridge.has_method("postGiftNotification") and bridge.has_method("giftNotificationsEnabled") and bridge.has_method("requestGiftNotificationPermission"):
+			return bridge
+	return null
+
+func request_gift_notification_permission() -> void:
+	var bridge := gift_notification_bridge()
+	if is_instance_valid(bridge):
+		bridge.requestGiftNotificationPermission()
+
+func update_transfer_notice_dot() -> void:
+	for header in [tap_reference,shared_hud]:
+		if is_instance_valid(header):
+			header.set_transfer_notice_dot(transfer_notice_unread or owner_bulletin_unread)
+
+func draw_transfer_notices() -> void:
+	if not is_instance_valid(transfer_notice_rows) or not transfer_notice_rows.is_inside_tree():
+		return
+	update_clear_notification_button()
+	for entry in transfer_notice_rows.get_children():
+		transfer_notice_rows.remove_child(entry)
+		entry.queue_free()
+	for bulletin in owner_bulletins:
+		if bulletin is Dictionary:
+			_draw_owner_bulletin(bulletin)
+	if transfer_notice_entries.is_empty() and owner_bulletins.is_empty():
+		transfer_notice_rows.add_child(label("Нет новых уведомлений",16,Color("#bfcee0")))
+		return
+	for entry in transfer_notice_entries:
+		if not entry is Dictionary:
+			continue
+		var shell := PanelContainer.new()
+		shell.add_theme_stylebox_override("panel",task_panel_style(false,false))
+		transfer_notice_rows.add_child(shell)
+		TapReference.add_live_reflection(shell,26,0.62)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation",9)
+		shell.add_child(row)
+		row.add_child(price_currency_icon(true,28))
+		var sender := str(entry.get("sender_nickname","Игрок"))
+		var message := label("%s перевёл: +%s супермонет" % [sender,format_number(int(entry.get("amount",0)))],17)
+		message.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		message.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		row.add_child(message)
+
+func update_clear_notification_button() -> void:
+	if is_instance_valid(transfer_notice_clear_button):
+		transfer_notice_clear_button.disabled = (transfer_notice_entries.is_empty() and not _has_owner_notices()) or not transfer_notice_busy_account.is_empty() or not owner_bulletin_busy.is_empty()
+
+func _has_owner_notices() -> bool:
+	for item in owner_bulletins:
+		if item is Dictionary and item.get("kind") == "notice":
+			return true
+	return false
+
+func _draw_owner_bulletin(item: Dictionary) -> void:
+	var shell := PanelContainer.new()
+	shell.add_theme_stylebox_override("panel",task_panel_style(false,false))
+	transfer_notice_rows.add_child(shell)
+	TapReference.add_live_reflection(shell,26,0.62)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation",7)
+	shell.add_child(column)
+	column.add_child(label(str(item.get("title","Объявление")).left(120),24))
+	var message := label(str(item.get("body","")).left(2000),19)
+	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(message)
+	var reward := int(item.get("reward_coins",0))
+	if item.get("kind") == "event" and reward>0:
+		if item.get("claimed",false):
+			column.add_child(label("Награда получена",17))
+		else:
+			var id := int(item.get("id",0))
+			var claim := workshop_style_button("Получить · "+format_number(reward)+" монет × звание",_claim_owner_event.bind(id),"bronze",18)
+			claim.disabled = owner_bulletin_claim != 0
+			column.add_child(claim)
+
+func _update_owner_bulletin_badge() -> void:
+	owner_bulletin_unread = false
+	for item in owner_bulletins:
+		if item is Dictionary and not item.get("read",false):
+			owner_bulletin_unread = true
+			break
+	update_transfer_notice_dot()
+
+func refresh_owner_bulletins(dismiss: bool = false) -> void:
+	var actor := str(online_client.user_id)
+	if not game_unlocked or VisualPreview.active() or not OnlineClient.valid_account_id(actor) or owner_bulletin_busy == actor:
+		return
+	owner_bulletin_busy = actor
+	var shown := is_instance_valid(transfer_notice_rows) and transfer_notice_rows.is_inside_tree()
+	var ids: Array[int] = []
+	if shown or dismiss:
+		for item in owner_bulletins:
+			if item is Dictionary and int(item.get("id",0))>0 and (not item.get("read",false) or (dismiss and item.get("kind")=="notice")):
+				ids.append(int(item["id"]))
+	var payload := {"p_read_ids":ids,"p_dismiss":dismiss} if not ids.is_empty() else {}
+	var result := await OnlineClient.request_rpc(online_client,"game_player_bulletins_v1",payload,true,true)
+	if str(online_client.user_id)!=actor or owner_bulletin_busy!=actor or not game_unlocked:
+		return
+	owner_bulletin_busy = ""
+	var changed := false
+	if result.get("ok",false) and result.get("data") is Dictionary and result.data.get("rows") is Array:
+		changed = owner_bulletins != result.data.rows
+		owner_bulletins = result.data.rows
+		_update_owner_bulletin_badge()
+	if changed:
+		draw_transfer_notices()
+	update_clear_notification_button()
+
+func _claim_owner_event(id: int) -> void:
+	var actor := str(online_client.user_id)
+	if not game_unlocked or owner_bulletin_claim!=0 or id<=0 or not OnlineClient.valid_account_id(actor):
+		return
+	owner_bulletin_claim=id
+	draw_transfer_notices()
+	var result := await OnlineClient.request_rpc(online_client,"game_player_owner_event_claim_v1",{"p_event":id})
+	if actor!=str(online_client.user_id) or not game_unlocked or owner_bulletin_claim!=id:
+		return
+	owner_bulletin_claim=0
+	if not result.get("ok",false) or not result.get("data") is Dictionary or not result.data.get("ok",false):
+		notify("Награда не подтверждена сервером.")
+		draw_transfer_notices()
+		return
+	if result.data.has("balance"):
+		set_verified_personal_balance(str(result.data["balance"]).to_int())
+	for item in owner_bulletins:
+		if item is Dictionary and int(item.get("id",0))==id:
+			item["claimed"]=true
+			item["read"]=true
+	_update_owner_bulletin_badge()
+	notify("Награда события получена")
+	refresh()
+	draw_transfer_notices()
+	refresh_owner_bulletins()
+
+func refresh_transfer_notices(clear_inbox: bool = false) -> void:
+	if clear_inbox:
+		refresh_owner_bulletins(true)
+	var actor := str(online_client.user_id)
+	if not game_unlocked or VisualPreview.active() or not OnlineClient.valid_account_id(actor) or transfer_notice_busy_account == actor:
+		return
+	transfer_notice_busy_account = actor
+	update_clear_notification_button()
+	var method := "game_super_gift_inbox_clear_v1" if clear_inbox else "game_super_gift_inbox_v1"
+	var result := await OnlineClient.request_rpc(online_client,method,{},true,true)
+	if actor != str(online_client.user_id) or not game_unlocked or transfer_notice_busy_account != actor:
+		return
+	if not result.get("ok",false) or not result.get("data") is Dictionary or not result.data.get("entries") is Array:
+		transfer_notice_busy_account = ""
+		if clear_inbox and is_instance_valid(transfer_notice_rows):
+			draw_transfer_notices()
+			transfer_notice_rows.add_child(label("Не удалось очистить уведомления. Попробуй ещё раз.",15,Color("#e8c86c")))
+		update_clear_notification_button()
+		return
+	transfer_notice_entries = result.data.entries
+	transfer_notice_unread = bool(result.data.get("has_unread",false))
+	update_transfer_notice_dot()
+	var bridge := gift_notification_bridge()
+	var read_ids: Array[int] = []
+	for entry in transfer_notice_entries:
+		if not entry is Dictionary or not entry.get("unread",false):
+			continue
+		var id := str(entry.get("id","")).to_int()
+		if id <= 0:
+			continue
+		read_ids.append(id)
+		if is_instance_valid(bridge):
+			bridge.postGiftNotification(str(id),int(entry.get("amount",0)))
+	if is_instance_valid(transfer_notice_rows) and transfer_notice_rows.is_inside_tree():
+		draw_transfer_notices()
+		if not read_ids.is_empty():
+			var ack := await OnlineClient.request_rpc(online_client,"game_super_gift_inbox_v1",{"p_read_ids":read_ids},true,true)
+			if actor != str(online_client.user_id) or transfer_notice_busy_account != actor:
+				return
+			if ack.get("ok",false) and ack.get("data") is Dictionary:
+				transfer_notice_unread = bool(ack.data.get("has_unread",true))
+				update_transfer_notice_dot()
+	transfer_notice_busy_account = ""
+	update_clear_notification_button()
 
 
 func energy_regen_per_second() -> float:
@@ -2365,8 +2927,6 @@ func energy_rate_text(rate: float) -> String:
 
 func energy_page():
 	set_header_visible(true)
-	upgrade_bold.font_names = PackedStringArray(["Segoe UI","Roboto","Noto Sans","DejaVu Sans"])
-	upgrade_bold.font_weight = 700
 	clear()
 	energy_page_active = true
 	if is_instance_valid(shade_layer):
@@ -2484,7 +3044,7 @@ func refill_personal_server_energy() -> void:
 		personal_wallet_status = "offline_active"
 		refresh()
 		return
-	personal_wallet_balance = int(data.balance)
+	set_verified_personal_balance(int(data.balance))
 	personal_wallet_balance_fresh = true
 	personal_wallet_status = "server"
 	clear_personal_upgrade_nonce(account_id, "energy_refill", nonce)
@@ -2494,146 +3054,190 @@ func refill_personal_server_energy() -> void:
 func upgrades_page():
 	set_header_visible(true)
 	body.add_theme_constant_override("separation",13)
-	upgrade_bold.font_names = PackedStringArray(["Segoe UI","Roboto","Noto Sans","DejaVu Sans"])
-	upgrade_bold.font_weight = 700
 	var title := upgrade_heading("Улучшения",40)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.add_child(title)
 	body.add_child(label("Прокачивайте параметры и увеличивайте доход",21,Color("#bfc1cc")))
-	add_upgrade_rank_progress()
 	add_upgrade_tabs("Основные")
-	var projects_button := button("Проекты возрождения  ›", restoration_page, 52, 20)
-	projects_button.add_theme_stylebox_override("normal", NavigationArt.panel(true))
-	body.add_child(projects_button)
-
 	add_upgrade_card("Доход в час","coin-growth",upgrade_preview("income"),"income")
 	add_upgrade_card("Монеты за нажатие","tap",upgrade_preview("power"),"power")
 	add_upgrade_card("Максимум энергии","energy",upgrade_preview("energy"),"energy")
 	add_upgrade_card("Скорость восстановления","boost",upgrade_preview("regen"),"regen")
 
-func restoration_page():
-	set_header_visible(true)
-	clear()
-	body.add_theme_constant_override("separation", 12)
-	upgrade_bold.font_names = PackedStringArray(["Segoe UI", "Roboto", "Noto Sans", "DejaVu Sans"])
-	upgrade_bold.font_weight = 700
-	var heading := upgrade_heading("Улучшения", 40)
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	body.add_child(heading)
-	add_upgrade_tabs("")
-	var title := upgrade_heading("Проекты возрождения", 30)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	body.add_child(title)
-	var art := texture_view("res://assets/redesign/project-tower.jpg", Vector2(0, 170))
-	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	body.add_child(art)
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", NavigationArt.panel(true))
-	body.add_child(panel)
-	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 10)
-	panel.add_child(content)
-	content.add_child(upgrade_heading("Возрождение башни", 27))
-	if earned_rank < 6:
-		content.add_child(label("Откроется после звания «Предприниматель»", 19, Color("#dbe7f3")))
-		return
-	if restoration_stage >= RESTORATION_GOALS.size():
-		content.add_child(label("Башня восстановлена! Все награды получены.", 20, Color("#f4cb70")))
-		return
-	var goal: int = RESTORATION_GOALS[restoration_stage]
-	content.add_child(label("Этап %d / %d · %s" % [restoration_stage + 1, RESTORATION_GOALS.size(), RESTORATION_STAGE_NAMES[restoration_stage]], 19, Color("#e9dfbf")))
-	content.add_child(label("Выполнено работ: %d / %d" % [restoration_work, goal], 18, Color("#dbe7f3")))
-	var bar := ProgressBar.new()
-	bar.max_value = goal
-	bar.value = restoration_work
-	bar.show_percentage = false
-	bar.custom_minimum_size.y = 16
-	bar.add_theme_stylebox_override("fill", style(Color("#d6a440"), 8, 0))
-	bar.add_theme_stylebox_override("background", style(Color("#39404d"), 8, 0))
-	content.add_child(bar)
-	content.add_child(label("Награда за этап: %d супермонет" % ((restoration_stage + 1) * 10), 18, Color("#dbe7f3")))
-	var work_button := button("Работать  ·  100 энергии  ·  +1 работа", restoration_do_work.bind(false), 54, 19)
-	work_button.add_theme_stylebox_override("normal", upgrade_gold_button())
-	content.add_child(work_button)
-	if goal - restoration_work >= 4:
-		var team_button := button("Бригада  ·  350 энергии  ·  +4 работы", restoration_do_work.bind(true), 54, 19)
-		team_button.add_theme_stylebox_override("normal", NavigationArt.panel(true))
-		content.add_child(team_button)
-	body.add_child(label("Работы расходуют энергию; монеты сохраняются.", 17, Color("#bfc1cc")))
+var task_fixed_header: VBoxContainer
+var upgrade_reference_surfaces: Dictionary = {}
 
-func restoration_do_work(team: bool = false):
-	if earned_rank < 6 or restoration_stage >= RESTORATION_GOALS.size():
-		return
-	if team and RESTORATION_GOALS[restoration_stage] - restoration_work < 4:
-		return
-	var cost := 350 if team else 100
-	if energy < cost:
-		notify("Недостаточно энергии для работы")
-		return
-	energy -= cost
-	restoration_work += 4 if team else 1
-	if restoration_work >= RESTORATION_GOALS[restoration_stage]:
-		super_coins += (restoration_stage + 1) * 10
-		notify("Этап завершён! Получено %d супермонет" % ((restoration_stage + 1) * 10))
-		restoration_stage += 1
-		restoration_work = 0
-	save_game()
-	var previous_scroll := scroll_view.scroll_vertical if is_instance_valid(scroll_view) else 0
-	restoration_page()
-	if is_instance_valid(scroll_view):
-		scroll_view.set_deferred("scroll_vertical", previous_scroll)
-	refresh()
+const UPGRADE_TAB_NAMES := ["Основные","Строительство","Мастерские","Бусты"]
+var upgrade_art_light: ShaderMaterial
+const WORKSHOP_CYCLE_ACTIVE_FILL := Color("#20cbb9")
+const WORKSHOP_CYCLE_ACTIVE_BORDER := Color("#80ebdd")
 
-func add_upgrade_rank_progress():
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation",12)
-	row.custom_minimum_size.y = 75
-	body.add_child(row)
-	upgrades_rank_badge = PlayerRanks.badge(personal_wallet_current_rank(),66)
-	row.add_child(upgrades_rank_badge)
-	var details := VBoxContainer.new()
-	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	details.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	details.add_theme_constant_override("separation",5)
-	row.add_child(details)
-	upgrades_rank_title = upgrade_heading("",23)
-	upgrades_rank_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	details.add_child(upgrades_rank_title)
-	upgrades_rank_progress = ProgressBar.new()
-	upgrades_rank_progress.custom_minimum_size.y = 18
-	upgrades_rank_progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	upgrades_rank_progress.show_percentage = false
-	upgrades_rank_progress.add_theme_stylebox_override("fill",style(Color("#9b69eb"),9,0))
-	upgrades_rank_progress.add_theme_stylebox_override("background",style(Color("#39404d"),9,0))
-	details.add_child(upgrades_rank_progress)
-	update_upgrade_rank_progress()
+func open_upgrade_tab(index: int) -> void:
+	if index < 0 or index >= UPGRADE_TAB_NAMES.size() or index == upgrade_tab_index or upgrade_tab_leaving:
+		return
+	var direction := 1 if index > upgrade_tab_index else -1
+	var header := upgrade_fixed_header
+	if not is_instance_valid(header):
+		return
+	if body.has_meta("slide_tween"):
+		var previous: Tween = body.get_meta("slide_tween")
+		previous.kill()
+	upgrade_tab_leaving = true
+	play_page_flip()
+	var distance := minf(scroll_view.size.x*0.68,360.0)
+	var end_x := -direction*maxf(distance,absf(body.position.x))
+	var tween := body.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	body.set_meta("slide_tween",tween)
+	tween.tween_property(body,"position:x",end_x,0.12)
+	tween.parallel().tween_property(body,"modulate:a",0.30,0.12)
+	tween.tween_callback(finish_upgrade_tab_leave.bind(header,index,direction))
 
-func update_upgrade_rank_progress():
-	if not is_instance_valid(upgrades_rank_progress) or not is_instance_valid(upgrades_rank_title) or not is_instance_valid(upgrades_rank_badge):
+func finish_upgrade_tab_leave(header: Control, index: int, direction: int) -> void:
+	if not is_instance_valid(header) or header != upgrade_fixed_header:
 		return
-	var index := personal_wallet_current_rank()
-	upgrades_rank_badge.texture = PlayerRanks.texture(index)
-	upgrades_rank_title.text = PlayerRanks.NAMES[index]+" ›"
-	if index + 1 >= PlayerRanks.THRESHOLDS.size():
-		upgrades_rank_progress.max_value = 1
-		upgrades_rank_progress.value = 1
+	body.remove_meta("slide_tween")
+	upgrade_tab_leaving = false
+	match index:
+		0: show_screen(7)
+		1: development_building_page()
+		2: manager_page()
+		3: boost_page()
+	if is_instance_valid(upgrade_fixed_header) and upgrade_tab_index == index:
+		if is_instance_valid(screen_fade):
+			screen_fade.kill()
+		body.modulate.a = 1.0
+		slide_upgrade_content.call_deferred(upgrade_fixed_header,direction)
+
+func slide_upgrade_content(header: Control, direction: int) -> void:
+	if not is_instance_valid(header) or (header != upgrade_fixed_header and header != task_fixed_header):
 		return
-	var values := rank_progress_values(index)
-	upgrades_rank_progress.max_value = values[1]
-	upgrades_rank_progress.value = values[0]
+	body.modulate.a = 1.0
+	if not effects_enabled:
+		body.position.x = 0.0
+		return
+	var short_slide := header == task_fixed_header or upgrade_tab_index == 3
+	var fraction := 0.19 if short_slide else 0.46
+	body.position.x = direction*minf(scroll_view.size.x*fraction,260.0)
+	if not short_slide:
+		body.modulate.a = 0.55
+	var tween := body.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	body.set_meta("slide_tween",tween)
+	tween.tween_property(body,"position:x",0.0,0.22)
+	if not short_slide:
+		tween.parallel().tween_property(body,"modulate:a",1.0,0.22)
+
+func install_section_scroll_wrapper(node_name: String) -> void:
+	upgrade_scroll_content = Control.new()
+	upgrade_scroll_content.name = node_name
+	upgrade_scroll_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	upgrade_scroll_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll_view.add_child(upgrade_scroll_content)
+	body.reparent(upgrade_scroll_content,false)
+	body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	sync_upgrade_scroll_extent()
+
+func sync_upgrade_scroll_extent() -> void:
+	if is_instance_valid(upgrade_scroll_content):
+		upgrade_scroll_content.custom_minimum_size = body.get_combined_minimum_size()
 
 func add_upgrade_tabs(selected: String):
+	upgrade_tab_index = UPGRADE_TAB_NAMES.find(selected)
+	# Move only the static page heading and its navigation out of the scroll area.
+	upgrade_fixed_header = VBoxContainer.new()
+	upgrade_fixed_header.name = "UpgradeFixedHeader"
+	upgrade_fixed_header.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	upgrade_fixed_header.custom_minimum_size.x = maxf(0.0,size.x-40.0)
+	upgrade_fixed_header.add_theme_constant_override("separation",8)
+	root.add_child(upgrade_fixed_header)
+	root.move_child(upgrade_fixed_header,scroll_view.get_index())
+	# The heading and subtitle reserve the same space on every upgrade page.
+	var title_region := PanelContainer.new()
+	title_region.name = "UpgradeFixedTitle"
+	title_region.custom_minimum_size.y = 105
+	title_region.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+	upgrade_fixed_header.add_child(title_region)
+	var titles := VBoxContainer.new()
+	titles.alignment = BoxContainer.ALIGNMENT_CENTER
+	titles.add_theme_constant_override("separation",5)
+	title_region.add_child(titles)
+	for heading in body.get_children():
+		if heading is Label:
+			heading.autowrap_mode = TextServer.AUTOWRAP_OFF
+			heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			heading.reparent(titles,false)
 	var sections := HBoxContainer.new()
-	sections.add_theme_constant_override("separation",7)
-	body.add_child(sections)
-	for entry in [["Основные",show_screen.bind(7)],["Строительство",development_building_page],["Менеджеры",manager_page],["Бусты",boost_page]]:
-		sections.add_child(upgrade_section_button(entry[0],entry[1],entry[0] == selected,17 if entry[0] == "Строительство" else 19))
+	sections.name = "UpgradeSectionTabs"
+	sections.add_theme_constant_override("separation",4)
+	upgrade_fixed_header.add_child(sections)
+	# The scrolling container owns its direct child position. Slide the
+	# nested body so scroll relayout cannot reset the animated offset.
+	install_section_scroll_wrapper("UpgradeScrollContent")
+	for index in range(UPGRADE_TAB_NAMES.size()):
+		var active := index == upgrade_tab_index
+		var tab := workshop_style_button(UPGRADE_TAB_NAMES[index],open_upgrade_tab.bind(index),"amber" if active else "navy",14 if index == 1 else 16)
+		tab.set_meta("selected",active)
+		tab.size_flags_stretch_ratio = 1.24 if index == 1 else 1.0
+		var text_width := UI_FONT.get_string_size(tab.text,HORIZONTAL_ALIGNMENT_LEFT,-1,tab.get_theme_font_size("font_size")).x
+		tab.custom_minimum_size = Vector2(ceilf(text_width)+10.0,56)
+		sections.add_child(tab)
+
+func workshop_style_button(caption: String, action: Callable, palette := "bronze", font_size := 18) -> Button:
+	var control := button(caption,action,54,font_size)
+	apply_upgrade_reference_button(control,palette)
+	return control
+
+func apply_upgrade_reference_button(control: Button, palette: String) -> void:
+	control.clip_text = true
+	control.add_theme_font_override("font",UI_FONT)
+	control.add_theme_stylebox_override("normal",upgrade_reference_surface(palette))
+	var hover := "upgrade_hover" if palette == "upgrade" else ("bronze" if palette == "navy" else "amber_hover")
+	control.add_theme_stylebox_override("hover",upgrade_reference_surface(hover))
+	control.add_theme_stylebox_override("pressed",upgrade_reference_surface("upgrade_pressed" if palette == "upgrade" else "pressed"))
+	control.add_theme_stylebox_override("disabled",upgrade_reference_surface("disabled"))
+	for color_name in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
+		control.add_theme_color_override(color_name,Color("#fff2db"))
+	control.add_theme_color_override("font_disabled_color",Color("#94a6ba"))
+	control.add_theme_color_override("font_outline_color",Color("#101722"))
+	control.add_theme_constant_override("outline_size",1)
+	var focus := StyleBoxFlat.new()
+	focus.draw_center = false
+	focus.set_border_width_all(1)
+	focus.border_color = Color("#ffde8a")
+	focus.set_corner_radius_all(7)
+	control.add_theme_stylebox_override("focus",focus)
+
+func upgrade_reference_surface(palette: String) -> StyleBoxTexture:
+	if upgrade_reference_surfaces.has(palette):
+		return upgrade_reference_surfaces[palette]
+	var colors: Array = {
+		"navy":["#395067","#101c30","#22344b","#9a7850","#3b5167"],
+		"amber":["#cc8c31","#713e11","#a86620","#ffdc87","#efa746"],
+		"amber_hover":["#dd9b3b","#875016","#bb7926","#ffe5a0","#f8b85a"],
+		"bronze":["#765d43","#30251f","#58432f","#e1bb79","#99764e"],
+		"upgrade":["#e69923","#855014","#ae6512","#ffe59a","#f6b74e"],
+		"upgrade_hover":["#ffc253","#a86717","#c77b18","#fff1b7","#ffd271"],
+		"upgrade_pressed":["#b87519","#654114","#8b5518","#ffd881","#d89b44"],
+		"pressed":["#594531","#251d19","#433327","#d8ab61","#886541"],
+		"disabled":["#233245","#142032","#1c293c","#52657c","#394b60"],
+		"workshop":["#152333","#0b151f","#152533","#e2b665","#3b4c5c"]
+	}[palette]
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="60" viewBox="0 0 100 60"><defs><linearGradient id="stone" x2="0%%" y2="100%%"><stop stop-color="%s"/><stop offset=".54" stop-color="%s"/><stop offset="1" stop-color="%s"/></linearGradient></defs><path d="M10 1h80l9 9v40l-9 9H10l-9-9V10Z" fill="url(#stone)" stroke="%s" stroke-width="2"/><path d="M11 5h78l6 6v38l-6 6H11l-6-6V11Z" fill="none" stroke="%s" stroke-width="1"/></svg>' % colors
+	var image := Image.new()
+	if palette == "workshop":
+		svg = svg.replace('fill="url(#stone)"','fill="url(#stone)" fill-opacity=".79"')
+	image.load_svg_from_string(svg)
+	var surface := StyleBoxTexture.new()
+	surface.texture = ImageTexture.create_from_image(image)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]:
+		surface.set_texture_margin(side,13)
+		surface.set_content_margin(side,5)
+	upgrade_reference_surfaces[palette] = surface
+	return surface
 
 func upgrade_section_button(caption: String, action: Callable, active: bool, font_size: int = 19) -> Button:
 	var tab := button(caption,action,54,font_size)
 	tab.clip_text = true
-	tab.add_theme_font_override("font",upgrade_bold)
+	tab.add_theme_font_override("font",UI_FONT)
 	tab.add_theme_stylebox_override("normal",upgrade_gold_button() if active else NavigationArt.panel(true))
 	tab.add_theme_color_override("font_color",Color("#251a05") if active else Color("#d7d4df"))
 	return tab
@@ -2699,11 +3303,8 @@ func add_upgrades_header():
 		upgrade_stats.append(value)
 
 func upgrade_heading(text: String, font_size: int) -> Label:
-	if upgrade_bold.font_names.is_empty():
-		upgrade_bold.font_names = PackedStringArray(["Roboto","Noto Sans","Segoe UI","Arial","DejaVu Sans"])
-		upgrade_bold.font_weight = 700
 	var heading := label(text,font_size,Color("#f6fbff"))
-	heading.add_theme_font_override("font",upgrade_bold)
+	heading.add_theme_font_override("font",UI_FONT)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	return heading
 
@@ -2726,7 +3327,7 @@ func upgrade_gold_button() -> StyleBoxFlat:
 	return surface
 
 func upgrade_level(kind: String) -> int:
-	if server_manager_income_active and kind in ["energy", "regen"]:
+	if server_manager_income_active and kind in ["energy", "regen", "power"]:
 		return int(personal_upgrade_levels.get(kind, 1))
 	if server_manager_income_active and kind == "income":
 		return personal_income_upgrade_level
@@ -2751,6 +3352,8 @@ func value_preview(before: int, after: int, unit: String) -> String:
 func upgrade_preview(kind: String) -> String:
 	var level := upgrade_level(kind)
 	var next := maxi(level, mini(UPGRADE_LIMITS[kind], level + 1))
+	if kind == "power" and server_manager_income_active:
+		return value_preview(server_power_reward(level),server_power_reward(next),"за нажатие")
 	if kind == "income" and server_manager_income_active:
 		var current_rate := Economy.stepped_reward(level,5) * 3600
 		var next_rate := Economy.stepped_reward(next,5) * 3600
@@ -2768,27 +3371,93 @@ func upgrade_preview(kind: String) -> String:
 			return rate + " энергии/с"
 	return ""
 
-func add_upgrade_card(title: String, icon_name: String, detail: String, kind: String):
+func upgrade_glass_card_style() -> StyleBoxFlat:
+	var glass := NavigationArt.panel(true)
+	glass.bg_color = Color("#132337c5")
+	glass.border_color = Color("#6a819582")
+	glass.set_border_width_all(1)
+	glass.set_border_width(SIDE_TOP,2)
+	return glass
+
+func upgrade_card_columns(art: TextureRect, face: StyleBox = null) -> Dictionary:
 	var shell := PanelContainer.new()
+	shell.name = "UpgradeCard"
 	shell.custom_minimum_size.y = 140
-	shell.add_theme_stylebox_override("panel",NavigationArt.panel(true))
+	shell.add_theme_stylebox_override("panel",upgrade_glass_card_style() if face == null else face)
 	body.add_child(shell)
+	TapReference.add_live_reflection(shell,26,0.66)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation",12)
 	shell.add_child(row)
-	var icon := texture_view(REDESIGN_ASSETS+"icons/%s.svg" % icon_name,Vector2(100,91))
-	icon.modulate = Color("#f1cb75")
-	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(icon)
+	if not is_instance_valid(upgrade_art_light):
+		var shader := Shader.new()
+		shader.code = "shader_type canvas_item; void fragment() { COLOR.rgb = min(pow(COLOR.rgb, vec3(0.74)) * 1.10, vec3(1.0)); }"
+		upgrade_art_light = ShaderMaterial.new()
+		upgrade_art_light.shader = shader
+	art.material = upgrade_art_light
+	art.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(art)
 	var divider := ColorRect.new()
-	divider.color = Color("#655a77")
+	divider.color = Color("#d0aa61")
 	divider.custom_minimum_size = Vector2(1,92)
 	divider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(divider)
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(info)
+	var action := VBoxContainer.new()
+	action.name = "UpgradeCardActions"
+	action.custom_minimum_size.x = 166
+	action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(action)
+	return {"info":info,"action":action,"card":shell}
+
+func upgrade_card_meter(current_value: float, maximum: float) -> ProgressBar:
+	var meter := ProgressBar.new()
+	meter.max_value = maxf(1.0,maximum)
+	meter.value = maxf(0.0,current_value)
+	meter.custom_minimum_size.y = 14
+	meter.show_percentage = false
+	meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	meter.add_theme_stylebox_override("fill",workshop_cycle_surface(true))
+	meter.add_theme_stylebox_override("background",workshop_cycle_surface(false))
+	return meter
+
+func price_currency_icon(supercoin: bool, icon_size: int) -> TextureRect:
+	var coin := resource_icon(REDESIGN_ASSETS+"icons/coin.svg",Vector2(icon_size,icon_size))
+	coin.name = "PriceCoin"
+	if supercoin:
+		var atlas := AtlasTexture.new()
+		atlas.atlas = preload("res://assets/ui/compact_hud/resources.svg")
+		atlas.region = Rect2(82,81,51,54)
+		coin.texture = atlas
+	return coin
+
+func upgrade_card_price(action: Container, amount: String, show_coin: bool, font_size := 21, supercoin := false) -> Dictionary:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation",4)
+	row.custom_minimum_size.y = 25
+	action.add_child(row)
+	var coin := price_currency_icon(supercoin,22)
+	coin.visible = show_coin
+	row.add_child(coin)
+	var price := upgrade_heading(amount,font_size)
+	price.autowrap_mode = TextServer.AUTOWRAP_OFF
+	price.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	price.add_theme_color_override("font_color",Color("#fff0b5"))
+	row.add_child(price)
+	return {"price":price,"coin":coin}
+
+func add_upgrade_card(title: String, icon_name: String, detail: String, kind: String):
+	var icon := texture_view(REDESIGN_ASSETS+"icons/%s.svg" % icon_name,Vector2(100,91))
+	icon.name = "UpgradeArt_"+kind
+	if icon_name != "coin-growth":
+		icon.set_meta("theme_ink",true)
+	var columns := upgrade_card_columns(icon)
+	var info: VBoxContainer = columns.info
 	info.add_child(upgrade_heading(title,24))
 	var description := label(detail,18,Color("#dbe7f3"))
 	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -2798,35 +3467,16 @@ func add_upgrade_card(title: String, icon_name: String, detail: String, kind: St
 	var level_caption := label("Ур. %d / %d" % [level,limit],18,Color("#edf7ff"))
 	level_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	info.add_child(level_caption)
-	var progress := ProgressBar.new()
-	progress.max_value = limit
-	progress.value = level
-	progress.custom_minimum_size.y = 12
-	progress.show_percentage = false
-	progress.add_theme_stylebox_override("fill",style(Color("#9b69eb"),7,0))
-	progress.add_theme_stylebox_override("background",style(Color("#39404d"),7,0))
+	var progress := upgrade_card_meter(level,limit)
 	info.add_child(progress)
-
-	var action := VBoxContainer.new()
-	action.custom_minimum_size.x = 166
-	action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(action)
+	var action: VBoxContainer = columns.action
 	var maxed := level >= limit
-	var price_row := HBoxContainer.new()
-	price_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	action.add_child(price_row)
-	if not maxed:
-		price_row.add_child(texture_view(REDESIGN_ASSETS+"icons/coin.svg",Vector2(29,29)))
-	var price := upgrade_heading("Максимум" if maxed else format_number(upgrade_cost(kind)),23)
-	price.autowrap_mode = TextServer.AUTOWRAP_OFF
-	price_row.add_child(price)
-	var purchase := button("Улучшить",buy.bind(kind,true),50,21)
+	var price := upgrade_card_price(action,"Максимум" if maxed else format_number(upgrade_cost(kind)),not maxed)
+	var purchase := workshop_style_button("Улучшить",buy.bind(kind,true),"upgrade")
 	purchase.name = "Upgrade_"+kind
 	purchase.disabled = not upgrade_available(kind)
 	upgrade_buttons[kind] = purchase
-	purchase.add_theme_font_override("font",upgrade_bold)
-	purchase.add_theme_stylebox_override("normal",upgrade_gold_button())
-	purchase.add_theme_color_override("font_color",Color("#251a05"))
+	upgrade_card_values[kind] = {"description":description,"level":level_caption,"bar":progress,"price":price.price,"coin":price.coin}
 	action.add_child(purchase)
 
 func upgrade_back():
@@ -2834,6 +3484,18 @@ func upgrade_back():
 
 func player_level() -> int:
 	return clampi(maxi(level_rewarded,earned_level()),1,MAX_PLAYER_LEVEL)
+
+func profile_level_text(show_max := false) -> String:
+	var level := personal_server_player_level if personal_wallet_status == "server" else player_level()
+	if level == 0:
+		return "Уровень —"
+	return "Уровень %d из %d" % [level,MAX_PLAYER_LEVEL] if show_max else "Уровень %d" % level
+
+func update_profile_level_labels() -> void:
+	if is_instance_valid(profile_player_level_label):
+		profile_player_level_label.text = profile_level_text()
+	if is_instance_valid(profile_rank_level_label):
+		profile_rank_level_label.text = profile_level_text(true)
 
 func earned_level() -> int:
 	return clampi(1 + int(sqrt(float(maxi(0,earned_coins))/10000.0)),1,MAX_PLAYER_LEVEL)
@@ -2866,18 +3528,127 @@ func award_level_rewards():
 	if level_rewarded < earned_level():
 		award_level_rewards()
 
-func make_click() -> AudioStreamWAV:
-	var stream = AudioStreamWAV.new()
+func make_interface_sound(kind: String) -> AudioStreamWAV:
+	const RATE := 24000
+	var duration := 0.075 if kind == "tap" else (0.16 if kind == "slide" else 0.19)
+	var samples := roundi(RATE*duration)
+	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = 22050
-	var bytes = PackedByteArray()
-	bytes.resize(2200)
-	for i in range(1100):
-		var t = float(i)/22050.0
-		var sample = int(sin(TAU*180.0*t)*exp(-t*85.0)*10000.0)
-		bytes.encode_s16(i*2,sample)
-	stream.data = bytes
+	stream.mix_rate = RATE
+	var data := PackedByteArray()
+	data.resize(2*samples)
+	var random := RandomNumberGenerator.new()
+	random.seed = 2309
+	var phase := 0.0
+	for i in range(samples):
+		var progress := float(i)/float(samples-1)
+		var seconds := float(i)/RATE
+		var grain := random.randf_range(-1.0,1.0)
+		var sample := 0.0
+		match kind:
+			"tap":
+				phase += TAU*lerpf(420.0,205.0,smoothstep(0.0,0.42,progress))/RATE
+				var attack := smoothstep(0.0,0.045,progress)*pow(1.0-progress,3.8)
+				sample = (sin(phase)*0.74 + sin(phase*2.7)*0.18 + grain*0.08)*attack
+			"slide":
+				phase += TAU*lerpf(280.0,570.0,progress)/RATE
+				var wave := pow(sin(PI*progress),2.2)
+				sample = sin(phase+0.14*sin(phase*2.0))*wave*0.52
+			"locked":
+				var next_knock := maxf(0.0, seconds-0.058)
+				var first := smoothstep(0.0,0.003,seconds)*exp(-seconds*57.0)*(sin(TAU*462.0*seconds)*0.84 + sin(TAU*910.0*seconds)*0.16)
+				var second := smoothstep(0.0,0.003,next_knock)*exp(-next_knock*57.0)*(sin(TAU*341.0*next_knock)*0.84 + sin(TAU*750.0*next_knock)*0.16)
+				sample = first + second*0.87
+			"open":
+				phase += TAU*lerpf(330.0,500.0,smoothstep(0.0,0.56,progress))/RATE
+				var lift := smoothstep(0.0,0.11,progress)*pow(1.0-progress,2.1)
+				sample = (sin(phase)*0.64+sin(phase*2.0)*0.10)*lift
+			_:
+				phase += TAU*lerpf(360.0,170.0,smoothstep(0.0,0.64,progress))/RATE
+				var fall := smoothstep(0.0,0.08,progress)*pow(1.0-progress,2.8)
+				sample = (sin(phase)*0.62+sin(phase*2.0)*0.08)*fall
+		data.encode_s16(i*2,roundi(sample*(1.0-smoothstep(0.91,1.0,progress))*9800.0))
+	stream.data = data
 	return stream
+
+func wire_global_interface_audio(node: Node) -> void:
+	if not (node is BaseButton or node is Window) or not is_ancestor_of(node) or node.has_meta("global_interface_audio"):
+		return
+	node.set_meta("global_interface_audio",true)
+	if node is BaseButton:
+		var item := node as BaseButton
+		item.pressed.connect(play_button_sound.bind(item))
+	else:
+		var popup := node as Window
+		popup.visibility_changed.connect(func(): play_window_sound(popup.visible))
+
+func play_button_sound(item: BaseButton) -> void:
+	if item == tap_btn or item.disabled or not sound_on or effects_volume <= 0 or not is_instance_valid(click_audio):
+		return
+	if item.get_meta("locked_ui_sound",false):
+		play_interface_sound(locked_button_stream)
+		return
+	if item.has_node("NavVisual") or (is_instance_valid(upgrade_fixed_header) and upgrade_fixed_header.is_ancestor_of(item)) or (is_instance_valid(task_fixed_header) and task_fixed_header.is_ancestor_of(item)):
+		return
+	# Deferred screen actions get first choice of sound for this press.
+	var before := interface_transition_serial
+	await get_tree().process_frame
+	if before != interface_transition_serial or not sound_on or effects_volume <= 0:
+		return
+	var now := Time.get_ticks_msec()
+	if now-last_click_sound >= 55:
+		last_click_sound = now
+		click_audio.play()
+
+func play_tap_haptic() -> void:
+	var now := Time.get_ticks_msec()
+	if not vibration or now - last_haptic_ms < 55:
+		return
+	last_haptic_ms = now
+	vibrate_tap_device()
+
+func vibrate_tap_device() -> void:
+	if OS.get_name() == "Android":
+		Input.vibrate_handheld(24)
+
+func play_tap_sound() -> void:
+	if not sound_on or effects_volume <= 0 or not is_instance_valid(tap_audio):
+		return
+	var now := Time.get_ticks_msec()
+	if now-last_tap_sound_ms < 44:
+		return
+	last_tap_sound_ms = now
+	tap_audio.play()
+
+func play_interface_sound(stream: AudioStreamWAV) -> void:
+	if sound_on and effects_volume > 0 and is_instance_valid(page_flip_audio):
+		interface_transition_serial += 1
+		if is_instance_valid(click_audio):
+			click_audio.stop()
+		page_flip_audio.stream = stream
+		page_flip_audio.volume_db = interface_sound_volume_db()
+		page_flip_audio.play()
+
+func interface_sound_volume_db() -> float:
+	if effects_volume == 0:
+		return -80.0
+	return linear_to_db(effects_volume/100.0) - (3.0 if page_flip_audio.stream == locked_button_stream else 16.0)
+
+func play_page_flip() -> void:
+	play_interface_sound(page_flip_stream)
+
+func play_window_sound(opening: bool) -> void:
+	play_interface_sound(window_open_stream if opening else window_close_stream)
+
+func register_window_sound(window: Node, play_open := true) -> void:
+	if not is_instance_valid(window) or window is Window or not window.is_inside_tree() or window.has_meta("window_sound"):
+		return
+	window.set_meta("window_sound",true)
+	window.tree_exiting.connect(func():
+		if is_inside_tree() and not is_queued_for_deletion():
+			play_window_sound(false),CONNECT_ONE_SHOT)
+	if play_open:
+		play_window_sound(true)
 
 func passive_income() -> int:
 	return manager_income_per_second() + building_income + Economy.stepped_reward(passive_upgrade_level, 5)
@@ -2891,24 +3662,41 @@ func manager_income_per_second(count: int = -1, training: int = -1) -> int:
 	return manager_count * Economy.manager_rate(training_level) + specialists
 
 func load_server_manager_income_activation(account_id: String) -> void:
+	transfer_notice_busy_account = ""
+	transfer_notice_entries.clear()
+	transfer_notice_unread = false
+	owner_bulletins.clear()
+	owner_bulletin_unread = false
+	owner_bulletin_busy = ""
+	owner_bulletin_claim = 0
+	update_transfer_notice_dot()
+	server_progress_clock = 15.0
+	tapper_owner_account = ""
+	tapper_owner_allowed = false
+	load_server_celebration_state(account_id)
+	task_read_versions.clear()
+	task_reload_busy = false
+	personal_server_coin_hunter_status_fresh = false
+	personal_server_tower_guard_status_fresh = false
+	server_super_ready = false
+	server_super_balance = 0
+	server_super_snapshot_revision += 1
+	legacy_super_retired = false
 	server_manager_income_active = false
 	personal_wallet_account_id = account_id
-	personal_material_market_fresh = false
-	personal_material_market_busy = false
-	personal_material_quantity = 0
-	personal_material_offers.clear()
-	personal_material_market_state.clear()
-	personal_material_market_generation += 1
 	clear_personal_coin_cosmetics(account_id)
 	clear_personal_ordinary_manager_state(account_id)
 	personal_wallet_balance = 0
+	personal_attained_rank_index = -1
 	personal_wallet_balance_fresh = false
 	personal_energy_fresh = false
 	personal_energy_refill_price = -1
 	personal_server_boost_fresh = false
-	personal_server_boost_cost = -1
+	personal_server_boost_busy = false
+	boost_preview_super_balance = -1
 	personal_server_tap_achievements_fresh = false
 	personal_server_confirmed_taps = 0
+	personal_server_player_level = 0
 	personal_server_tap_achievements_claimed.clear()
 	personal_server_tap_achievement_busy = false
 	personal_server_daily_task_fresh = false
@@ -2921,6 +3709,7 @@ func load_server_manager_income_activation(account_id: String) -> void:
 	personal_server_weekly_confirmed_taps = 0
 	personal_server_daily_boost_count = 0
 	personal_server_daily_taps_claimed = false
+	personal_super_gift_task.clear()
 	personal_server_daily_boost_claimed = false
 	personal_server_weekly_taps_claimed = false
 	personal_server_week_start = ""
@@ -2931,15 +3720,20 @@ func load_server_manager_income_activation(account_id: String) -> void:
 	personal_server_reward_source = ""
 	personal_server_reward_amounts.clear()
 	personal_server_periodic_task_claim_busy = false
-	personal_upgrade_levels = {"energy": 1, "regen": 1}
+	personal_upgrade_levels = {"energy": 1, "regen": 1, "power": 1}
 	personal_upgrade_levels_fresh = false
 	personal_upgrade_busy = false
+	pending_upgrade_kind = ""
 	personal_income_upgrade_level = 0
 	personal_income_upgrade_rate = 0
 	personal_income_upgrade_claimable = 0
 	personal_income_upgrade_price = 3600
+	income_price_multiplier = 0
 	personal_income_upgrade_fresh = false
+	server_development = {}
+	development_pending.clear()
 	personal_income_upgrade_busy = false
+	personal_income_purchase_pending = false
 	personal_income_upgrade_status_busy = false
 	personal_income_upgrade_clock = 0.0
 	personal_income_upgrade_generation += 1
@@ -2988,14 +3782,13 @@ func apply_personal_energy_state(data: Dictionary) -> bool:
 	personal_energy_refill_price = next_price
 	energy_refills = maxi(0, int(data.refill_count))
 	personal_energy_fresh = true
-	if data.has("boost_seconds_remaining") and data.has("boost_cost"):
+	if data.has("boost_seconds_remaining"):
 		var boost_seconds := maxi(0, int(data.boost_seconds_remaining))
-		personal_server_boost_cost = int(data.boost_cost)
-		personal_server_boost_fresh = personal_server_boost_cost >= 0
+		personal_server_boost_fresh = int(data.get("boost_super_cost", -1)) == BOOST_SUPER_COST
 		boost_until = int(Time.get_unix_time_from_system()) + boost_seconds
-		var boost_nonce_key := str(online_client.user_id) + ":tap_boost"
+		var boost_nonce_key := str(online_client.user_id) + ":tap_boost_super"
 		if bool(data.get("boost_active", false)) and personal_upgrade_nonces.has(boost_nonce_key):
-			clear_personal_upgrade_nonce(str(online_client.user_id), "tap_boost", str(personal_upgrade_nonces[boost_nonce_key]))
+			clear_personal_upgrade_nonce(str(online_client.user_id), "tap_boost_super", str(personal_upgrade_nonces[boost_nonce_key]))
 	return true
 
 func reject_local_personal_transaction(action: String) -> bool:
@@ -3040,7 +3833,7 @@ func cosmetic_is_owned(id: String) -> bool:
 		return true
 	if cosmetic_uses_personal_coins(id) and personal_wallet_blocks_local_economy():
 		return personal_coin_cosmetics_ready() and personal_coin_cosmetics_owned.has(id)
-	return owned_cosmetics.has(id)
+	return owned_cosmetics.has(id) or (supercoin_shop_account == str(online_client.user_id) and id in supercoin_shop_owned)
 
 func cosmetic_equipped_id(group: String) -> String:
 	var local_id := str(equipped_cosmetics.get(group,Cosmetics.DEFAULTS.get(group,"")))
@@ -3062,6 +3855,9 @@ func cosmetic_is_equipped(id: String) -> bool:
 	return cosmetic_equipped_id(group) == id
 
 func clear_personal_coin_cosmetics(account_id: String) -> void:
+	personal_coin_cosmetic_revision += 1
+	personal_coin_cosmetic_loading = false
+	personal_coin_cosmetic_busy = false
 	personal_coin_cosmetics_fresh = false
 	personal_coin_cosmetics_account_id = account_id
 	personal_coin_cosmetics_catalog.clear()
@@ -3086,12 +3882,12 @@ func personal_ordinary_manager_ready() -> bool:
 		and personal_ordinary_manager_fresh and not account_id.is_empty() \
 		and personal_ordinary_manager_account_id == account_id and personal_wallet_account_id == account_id
 
-func refresh_personal_ordinary_manager_status(account_id: String) -> void:
+func refresh_personal_ordinary_manager_status(account_id: String, background: bool = false) -> void:
 	if account_id.is_empty() or account_id != str(online_client.user_id) or account_id != personal_wallet_account_id \
 		or personal_wallet_status != "server" or not server_manager_income_active:
 		return
 	var request_generation := personal_wallet_request_generation
-	var response: Dictionary = await online_client.call_rpc("game_personal_ordinary_managers_status_v1")
+	var response: Dictionary = await OnlineClient.request_rpc(online_client,"game_personal_ordinary_managers_status_v1",{},true,background)
 	if request_generation != personal_wallet_request_generation or account_id != str(online_client.user_id) \
 		or account_id != personal_wallet_account_id or personal_wallet_status != "server":
 		return
@@ -3126,7 +3922,7 @@ func refresh_personal_ordinary_manager_status(account_id: String) -> void:
 	personal_ordinary_manager_next_price = price
 	personal_ordinary_manager_hourly_rate = rate
 	personal_ordinary_manager_claimable = claimable
-	personal_wallet_balance = int(balance)
+	set_verified_personal_balance(int(balance))
 	personal_wallet_balance_fresh = true
 	personal_ordinary_manager_fresh = true
 	personal_ordinary_manager_status = "ready"
@@ -3249,7 +4045,7 @@ func perform_personal_ordinary_manager_action(action: String) -> void:
 	personal_ordinary_manager_next_price = (count+1)*(count+1)*10000 if count < 10 else 0
 	personal_ordinary_manager_hourly_rate = rate
 	personal_ordinary_manager_claimable = claimable
-	personal_wallet_balance = int(balance)
+	set_verified_personal_balance(int(balance))
 	personal_wallet_balance_fresh = true
 	personal_wallet_status = "server"
 	personal_ordinary_manager_fresh = true
@@ -3299,26 +4095,27 @@ func apply_personal_coin_cosmetics_data(data: Dictionary, account_id: String) ->
 	personal_coin_cosmetics_owned = owned
 	personal_coin_cosmetics_equipped = {"world":equipped_id}
 	personal_coin_cosmetics_account_id = account_id
-	personal_wallet_balance = int(balance_value)
+	set_verified_personal_balance(int(balance_value))
 	personal_wallet_balance_fresh = true
 	personal_coin_cosmetics_fresh = true
 	update_personal_wallet_hud()
 	refresh()
 	return true
 
-func refresh_personal_coin_cosmetics_status(account_id: String) -> void:
-	clear_personal_coin_cosmetics(account_id)
-	if account_id.is_empty() or account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or personal_wallet_status != "server":
+func refresh_personal_coin_cosmetics_status(account_id: String, background: bool = false) -> void:
+	if personal_coin_cosmetic_loading or personal_coin_cosmetic_busy or account_id.is_empty() or account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or personal_wallet_status != "server":
 		return
-	var request_generation := personal_wallet_request_generation
-	var response: Dictionary = await online_client.call_rpc("game_personal_coin_cosmetics_status_v1")
-	if request_generation != personal_wallet_request_generation or account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or personal_wallet_status != "server":
+	personal_coin_cosmetic_loading = true
+	var revision := personal_coin_cosmetic_revision
+	update_shop_purchase_controls()
+	var response: Dictionary = await OnlineClient.request_rpc(online_client,"game_personal_coin_cosmetics_status_v1",{},true,background)
+	if revision != personal_coin_cosmetic_revision:
 		return
-	if not response.get("ok",false) or not response.get("data") is Dictionary:
-		return
-	apply_personal_coin_cosmetics_data(response.data,account_id)
-	if shop_screen_open:
-		call_deferred("refresh_open_cosmetic_page")
+	personal_coin_cosmetic_loading = false
+	if account_id == str(online_client.user_id) and account_id == personal_wallet_account_id and personal_wallet_status == "server":
+		if response.get("ok",false) and response.get("data") is Dictionary:
+			apply_personal_coin_cosmetics_data(response.data,account_id)
+	update_shop_purchase_controls()
 
 func personal_coin_cosmetic_request_nonce(account_id: String, action: String, id: String) -> String:
 	var config := ConfigFile.new()
@@ -3362,12 +4159,18 @@ func perform_personal_coin_cosmetic_action(action: String, id: String) -> Dictio
 		notify("Не удалось сохранить ключ безопасного повтора. Покупка не отправлена.")
 		return {"ok":false,"error":"request nonce could not be saved"}
 	personal_coin_cosmetic_busy = true
-	var request_generation := personal_wallet_request_generation
+	personal_coin_cosmetic_loading = false
+	personal_coin_cosmetic_revision += 1
+	var revision := personal_coin_cosmetic_revision
+	update_shop_purchase_controls()
 	var response: Dictionary = await online_client.call_rpc("game_personal_coin_cosmetic_action_v1",{
 		"p_action":action,"p_item":id,"p_request":nonce
 	})
+	if revision != personal_coin_cosmetic_revision:
+		return {"ok":false,"error":"account changed"}
 	personal_coin_cosmetic_busy = false
-	if request_generation != personal_wallet_request_generation or account_id != str(online_client.user_id) or account_id != personal_wallet_account_id:
+	update_shop_purchase_controls()
+	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id:
 		return {"ok":false,"error":"account changed"}
 	if not response.get("ok",false) or not response.get("data") is Dictionary:
 		notify("Сервер не подтвердил действие с оформлением. Проверьте связь и повторите тот же запрос.")
@@ -3377,13 +4180,67 @@ func perform_personal_coin_cosmetic_action(action: String, id: String) -> Dictio
 		notify("Ответ сервера не совпал с запросом. Данные оформления не обновлены.")
 		return {"ok":false,"error":"invalid server cosmetic response"}
 	clear_personal_coin_cosmetic_request(account_id,action,id)
+	update_shop_purchase_controls()
 	return {"ok":true,"data":result}
 
-func refresh_open_cosmetic_page() -> void:
-	if shop_screen_open and not cosmetics_current_group.is_empty():
-		cosmetics_page(cosmetics_current_group)
+func server_shop_supercoins() -> bool:
+	return personal_wallet_status == "server" or personal_wallet_blocks_local_economy() or server_super_ready or legacy_super_retired
 
-func apply_personal_wallet_status(response: Dictionary, account_id: String) -> void:
+func shop_wallet_amount(uses_coins: bool) -> int:
+	if uses_coins:
+		return personal_wallet_current_balance()
+	if server_shop_supercoins():
+		return server_super_balance if server_super_ready else 0
+	return super_coins
+
+func update_shop_purchase_controls() -> void:
+	for price in shop_price_buttons:
+		if is_instance_valid(price) and not price.is_queued_for_deletion():
+			update_shop_price_state(price)
+	update_shop_preview_status()
+
+func read_supercoin_shop(id: String = "") -> bool:
+	var account_id := str(online_client.user_id)
+	if personal_wallet_status != "server" or account_id.is_empty() or account_id != personal_wallet_account_id:
+		return false
+	var revision := server_super_snapshot_revision
+	var payload := {} if id.is_empty() else {"p_item":id,"p_shown_price":int(Cosmetics.ITEMS[id].price)}
+	var response := await OnlineClient.request_rpc(online_client,"game_supercoin_shop_v1",payload,true,id.is_empty())
+	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id:
+		return false
+	if not response.get("ok",false) or not response.get("data") is Dictionary:
+		if not id.is_empty():
+			notify("Покупка не подтверждена. Повтори попытку: повторного списания не будет.")
+		return false
+	var data: Dictionary = response.data
+	if not data.get("owned") is Array:
+		if not id.is_empty():
+			notify("Сервер покупок пока недоступен.")
+		return false
+	if not id.is_empty() or supercoin_shop_account != account_id:
+		supercoin_shop_account = account_id
+		supercoin_shop_owned = data.owned
+	else:
+		for item in data.owned:
+			if item not in supercoin_shop_owned:
+				supercoin_shop_owned.append(item)
+	if revision == server_super_snapshot_revision:
+		read_confirmed_super_balance(data.get("super_balance",""),account_id)
+	elif not id.is_empty():
+		refresh_server_super_coins(account_id,true)
+	restore_verified_shop_equipment()
+	update_shop_purchase_controls()
+	if id.is_empty():
+		return bool(data.get("ok",false))
+	if data.get("ok",false) and data.get("item") == id and id in supercoin_shop_owned:
+		return true
+	match str(data.get("error","")):
+		"insufficient_funds": notify("Недостаточно супермонет")
+		"price_changed": notify("Цена изменилась. Покупка не списана.")
+		_: notify("Предмет пока недоступен.")
+	return false
+
+func apply_personal_wallet_status(response: Dictionary, account_id: String, background: bool = false) -> void:
 	if account_id.is_empty() or str(online_client.user_id) != account_id or personal_wallet_account_id != account_id:
 		return
 	if response.get("ok", false) and response.get("data") is Dictionary:
@@ -3393,16 +4250,20 @@ func apply_personal_wallet_status(response: Dictionary, account_id: String) -> v
 		personal_wallet_status = "server" if enabled else "local"
 		personal_wallet_balance_fresh = enabled and data.has("balance")
 		if personal_wallet_balance_fresh:
-			personal_wallet_balance = int(data.balance)
+			set_verified_personal_balance(int(data.balance))
 		if enabled:
 			pending_local_offline_reward = 0
-			await refresh_personal_energy_upgrade_status(account_id)
-			await refresh_server_super_coins(account_id)
-			await refresh_personal_coin_cosmetics_status(account_id)
-			await refresh_personal_ordinary_manager_status(account_id)
-			await refresh_personal_income_upgrade_status(account_id)
-			await refresh_personal_tap_achievements_status(account_id)
-			await refresh_personal_daily_tasks_status(account_id)
+			if tap_chest_account != account_id or tap_chest_data.is_empty():
+				fetch_tap_chest.call_deferred(false,background)
+			await refresh_personal_energy_upgrade_status(account_id,background)
+			await refresh_server_super_coins(account_id,background)
+			await refresh_personal_coin_cosmetics_status(account_id,background)
+			if not pending_shop_equipment.is_empty():
+				read_supercoin_shop.call_deferred()
+			await refresh_personal_ordinary_manager_status(account_id,background)
+			await refresh_personal_income_upgrade_status(account_id,background)
+			await refresh_personal_tap_achievements_status(account_id,background)
+			await refresh_personal_daily_tasks_status(account_id,background)
 		elif pending_local_offline_reward > 0:
 			var deferred_reward := pending_local_offline_reward
 			pending_local_offline_reward = 0
@@ -3420,25 +4281,49 @@ func apply_personal_wallet_status(response: Dictionary, account_id: String) -> v
 var legacy_super_retired := false
 var server_super_ready := false
 var server_super_balance: int = 0
+var server_super_snapshot_revision := 0
 
 func display_super_balance() -> String:
-	if server_super_ready or legacy_super_retired:
+	if boost_preview_super_balance >= 0:
+		return format_number(boost_preview_super_balance)
+	if personal_wallet_status == "server" or server_manager_income_active or server_super_ready or legacy_super_retired:
 		return format_number(server_super_balance) if server_super_ready else "—"
 	return format_number(super_coins)
 
-func refresh_server_super_coins(account_id: String) -> void:
+func refresh_server_super_coins(account_id: String, background: bool = false) -> void:
 	if VisualPreview.active() or not server_manager_income_active or account_id != str(online_client.user_id):
 		return
-	var response: Dictionary = await online_client.call_rpc("game_city_super_exchange_status_v1")
-	if response.get("ok",false) and response.get("data") is Dictionary:
+	var revision := server_super_snapshot_revision
+	var response: Dictionary = await OnlineClient.request_rpc(online_client,"game_city_super_exchange_status_v1",{},true,background)
+	if revision == server_super_snapshot_revision and response.get("ok",false) and response.get("data") is Dictionary:
 		apply_server_super_coins(response.data,account_id)
+
+func read_confirmed_super_balance(value: Variant, account_id: String) -> bool:
+	if account_id.is_empty() or account_id != str(online_client.user_id) or account_id != personal_wallet_account_id:
+		return false
+	var amount := str(value)
+	if not amount.is_valid_int() or amount.to_int() < 0:
+		return false
+	server_super_balance = amount.to_int()
+	server_super_ready = true
+	server_super_snapshot_revision += 1
+	update_boost_buy_button()
+	update_supercoin_displays()
+	return true
+
+func update_supercoin_displays() -> void:
+	refresh_shop_values()
+	set_profile_balance(profile_super_value,display_super_balance())
+	if is_instance_valid(tap_reference):
+		tap_reference.update_supercoin_card()
+	if is_instance_valid(shared_hud):
+		shared_hud.call("update_supercoin_card")
 
 func apply_server_super_coins(data: Dictionary, account_id: String) -> void:
 	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or not data.get("enabled",false):
 		return
 	if data.has("super_balance"):
-		server_super_balance = str(data.super_balance).to_int()
-		server_super_ready = true
+		read_confirmed_super_balance(data.super_balance,account_id)
 	if data.get("legacy_retired",false) and not legacy_super_retired:
 		var old_save := read_save(SAVE_FILE)
 		var filename: String = SAVE_FILE + ".legacy-super-before-reset.json"
@@ -3453,17 +4338,22 @@ func apply_server_super_coins(data: Dictionary, account_id: String) -> void:
 		super_hud.text = display_super_balance()
 
 
-func refresh_personal_wallet_status(expected_account: String = "") -> void:
+func refresh_personal_wallet_status(expected_account: String = "", background: bool = false) -> void:
 	var account_id := expected_account if not expected_account.is_empty() else str(online_client.user_id)
 	if account_id.is_empty() or not OnlineClient.valid_account_id(account_id):
 		personal_wallet_status = "local"
 		personal_wallet_account_id = ""
+		personal_attained_rank_index = -1
+		personal_server_reward_rank_index = -1
 		clear_personal_coin_cosmetics("")
 		clear_personal_ordinary_manager_state("")
 		personal_wallet_balance_fresh = false
 		personal_upgrade_levels_fresh = false
 		update_personal_wallet_hud()
 		return
+	if personal_wallet_account_id != account_id:
+		personal_attained_rank_index = -1
+		personal_server_reward_rank_index = -1
 	if personal_wallet_account_id != account_id or personal_coin_cosmetics_account_id != account_id:
 		clear_personal_coin_cosmetics(account_id)
 		clear_personal_ordinary_manager_state(account_id)
@@ -3477,19 +4367,42 @@ func refresh_personal_wallet_status(expected_account: String = "") -> void:
 		personal_wallet_status = "checking" if not server_manager_income_active else "offline_active"
 		personal_wallet_balance_fresh = false
 	update_personal_wallet_hud()
-	var response: Dictionary = await online_client.call_rpc("game_personal_manager_income_status_v1")
+	var response: Dictionary = await OnlineClient.request_rpc(online_client,"game_personal_manager_income_status_v1",{},true,background)
 	if request_generation != personal_wallet_request_generation or account_id != str(online_client.user_id):
 		return
 	personal_wallet_status_busy = false
-	await apply_personal_wallet_status(response, account_id)
+	await apply_personal_wallet_status(response, account_id, background)
 
-func refresh_personal_tap_achievements_status(account_id: String) -> void:
-	personal_server_tap_achievements_fresh = false
+func next_task_read(kind: String) -> int:
+	task_read_serial += 1
+	task_read_versions[kind] = task_read_serial
+	return task_read_serial
+
+func task_read_is_current(kind: String, request: int, account_id: String) -> bool:
+	return task_read_versions.get(kind,0) == request and not account_id.is_empty() and account_id == str(online_client.user_id) and account_id == personal_wallet_account_id and personal_wallet_status == "server"
+
+func redraw_task_board() -> void:
+	if current != 2:
+		return
+	var position := scroll_view.scroll_vertical if is_instance_valid(scroll_view) else 0
+	show_screen(2)
+	if is_instance_valid(scroll_view):
+		scroll_view.set_deferred("scroll_vertical",position)
+
+func task_connection_notice() -> void:
+	if task_reload_busy or personal_wallet_status_busy:
+		body.add_child(label("Обновляем задания…",16,Color("#cbd2dc")))
+		return
+	body.add_child(label("Нет ответа сервера. Попробуй ещё раз.",16,Color("#e8c86c")))
+	body.add_child(upgrade_section_button("Повторить",reload_task_board,false,17))
+
+func refresh_personal_tap_achievements_status(account_id: String, background: bool = false) -> void:
 	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or personal_wallet_status != "server":
 		return
+	var request := next_task_read("achievements")
 	var request_generation := personal_wallet_request_generation
-	var response: Dictionary = await online_client.call_rpc("game_personal_tap_achievements_status_v1")
-	if request_generation != personal_wallet_request_generation or account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or personal_wallet_status != "server":
+	var response: Dictionary = await OnlineClient.request_rpc(online_client,"game_personal_tap_achievements_status_v1",{},true,background)
+	if not task_read_is_current("achievements",request,account_id):
 		return
 	if not response.get("ok", false) or not response.get("data") is Dictionary:
 		return
@@ -3497,6 +4410,7 @@ func refresh_personal_tap_achievements_status(account_id: String) -> void:
 	if not bool(data.get("enabled", false)) or not data.has("balance") or not data.has("confirmed_taps") or not data.get("claimed_goals") is Array or not data.has("attained_rank_index") or not data.has("current_rank_index") or not data.has("reward_multiplier"):
 		return
 	personal_server_reward_rank_index = clampi(int(data.attained_rank_index),0,10)
+	remember_verified_personal_rank(personal_server_reward_rank_index)
 	personal_server_current_rank_index = clampi(int(data.current_rank_index),0,10)
 	personal_server_reward_multiplier = clampi(int(data.reward_multiplier),1,11)
 	personal_server_reward_source = str(data.get("reward_source","highest_server_attained_rank"))
@@ -3505,27 +4419,52 @@ func refresh_personal_tap_achievements_status(account_id: String) -> void:
 		var goal := int(goal_value)
 		if goal in [100, 1000, 10000, 50000, 100000] and goal not in goals:
 			goals.append(goal)
-	personal_wallet_balance = int(data.balance)
-	personal_wallet_balance_fresh = true
-	personal_server_confirmed_taps = maxi(0, int(data.confirmed_taps))
+	if request_generation == personal_wallet_request_generation:
+		set_verified_personal_balance(int(data.balance))
+		personal_wallet_balance_fresh = true
+	personal_server_confirmed_taps = maxi(personal_server_confirmed_taps, int(data.confirmed_taps))
+	if data.has("player_level"):
+		personal_server_player_level = clampi(int(data.player_level),1,MAX_PLAYER_LEVEL)
+		update_profile_level_labels()
 	personal_server_tap_achievements_claimed = goals
 	personal_server_tap_achievements_fresh = true
-	update_personal_wallet_hud()
+	refresh()
 
-func refresh_personal_daily_tasks_status(account_id: String) -> void:
-	personal_server_daily_task_fresh = false
-	personal_server_periodic_tasks_fresh = false
+func refresh_personal_daily_tasks_status(account_id: String, background: bool = false) -> void:
+	await load_daily_task_snapshot(account_id,background)
 	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or personal_wallet_status != "server":
 		return
+	if current == 2 and not task_reload_busy and account_id == str(online_client.user_id) and account_id == personal_wallet_account_id:
+		redraw_task_board()
+
+func finish_task_board_mini_read(read: Callable, group: TaskBoardMiniReads) -> void:
+	await read.call()
+	group.finish()
+
+func load_daily_task_snapshot(account_id: String, background: bool = false) -> void:
+	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or personal_wallet_status != "server":
+		return
+	if not personal_server_daily_period.is_empty() and personal_server_daily_period < Time.get_date_string_from_system(true):
+		personal_server_daily_task_fresh = false
+		personal_server_periodic_tasks_fresh = false
+		personal_server_coin_hunter_status_fresh = false
+		personal_server_tower_guard_status_fresh = false
 	var request_generation := personal_wallet_request_generation
-	await refresh_personal_coin_hunter_task_status(account_id,request_generation)
-	if request_generation != personal_wallet_request_generation or account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or personal_wallet_status != "server":
+	var mini := TaskBoardMiniReads.new()
+	finish_task_board_mini_read(refresh_personal_coin_hunter_task_status.bind(account_id,request_generation,background),mini)
+	finish_task_board_mini_read(refresh_personal_tower_guard_task_status.bind(account_id,request_generation,background),mini)
+	await load_periodic_tasks_status(account_id,request_generation,background)
+	if mini.pending > 0:
+		if current == 2 and quest_filter != 2 and account_id == str(online_client.user_id) and account_id == personal_wallet_account_id and personal_server_periodic_tasks_fresh:
+			redraw_task_board()
+		await mini.done
+
+func load_periodic_tasks_status(account_id: String, request_generation: int, background: bool = false) -> void:
+	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or personal_wallet_status != "server":
 		return
-	await refresh_personal_tower_guard_task_status(account_id,request_generation)
-	if request_generation != personal_wallet_request_generation or account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or personal_wallet_status != "server":
-		return
-	var response: Dictionary = await online_client.call_rpc("game_personal_periodic_tap_tasks_status_v1")
-	if request_generation != personal_wallet_request_generation or account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or personal_wallet_status != "server":
+	var request := next_task_read("periodic")
+	var response: Dictionary = await OnlineClient.request_rpc(online_client,"game_personal_periodic_tap_tasks_status_v1",{},true,background)
+	if not task_read_is_current("periodic",request,account_id):
 		return
 	if not response.get("ok", false) or not response.get("data") is Dictionary:
 		return
@@ -3537,12 +4476,14 @@ func refresh_personal_daily_tasks_status(account_id: String) -> void:
 		if not data.has(field):
 			return
 	personal_server_reward_rank_index = clampi(int(data.attained_rank_index),0,10)
+	remember_verified_personal_rank(personal_server_reward_rank_index)
 	personal_server_current_rank_index = clampi(int(data.current_rank_index),0,10)
 	personal_server_reward_multiplier = clampi(int(data.reward_multiplier),1,11)
 	personal_server_reward_source = str(data.reward_source)
-	personal_server_reward_amounts = {"daily_login":int(data.daily_login_reward),"daily_confirmed_taps_1000":int(data.daily_taps_reward),"daily_boost":int(data.daily_boost_reward),"weekly_confirmed_taps_15000":int(data.weekly_taps_reward)}
-	personal_wallet_balance = int(data.balance)
-	personal_wallet_balance_fresh = true
+	personal_server_reward_amounts.merge({"daily_login":int(data.daily_login_reward),"daily_confirmed_taps_1000":int(data.daily_taps_reward),"daily_boost":int(data.daily_boost_reward),"weekly_confirmed_taps_15000":int(data.weekly_taps_reward)},true)
+	if request_generation == personal_wallet_request_generation:
+		set_verified_personal_balance(int(data.balance))
+		personal_wallet_balance_fresh = true
 	personal_server_daily_period = str(data.day_start)
 	personal_server_daily_period_ends_at = str(data.day_ends_at)
 	personal_server_daily_login_claimed = bool(data.daily_login_claimed)
@@ -3553,18 +4494,25 @@ func refresh_personal_daily_tasks_status(account_id: String) -> void:
 	personal_server_weekly_confirmed_taps = maxi(0,int(data.confirmed_taps_week))
 	personal_server_daily_boost_count = maxi(0,int(data.boosts_today))
 	personal_server_daily_taps_claimed = bool(data.daily_taps_claimed)
+	personal_super_gift_task.clear()
+	if data.has("gift_supercoins_progress") and data.has("gift_supercoins_claimed") and data.has("gift_supercoins_reward"):
+		personal_super_gift_task = {"progress":clampi(int(data.gift_supercoins_progress),0,1000),
+			"claimed":bool(data.gift_supercoins_claimed),"reward":int(data.gift_supercoins_reward)}
+		personal_server_reward_amounts["gift_supercoins_1000"] = int(data.gift_supercoins_reward)
 	personal_server_daily_boost_claimed = bool(data.daily_boost_claimed)
 	personal_server_weekly_taps_claimed = bool(data.weekly_taps_claimed)
 	personal_server_periodic_tasks_fresh = true
 	update_personal_wallet_hud()
+	if current == 2 and quest_filter == 2:
+		redraw_task_board.call_deferred()
 
-func refresh_personal_tower_guard_task_status(account_id: String, request_generation: int = -1) -> void:
-	personal_server_tower_guard_status_fresh = false
+func refresh_personal_tower_guard_task_status(account_id: String, request_generation: int = -1, background: bool = false) -> void:
 	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or personal_wallet_status != "server":
 		return
 	var generation := personal_wallet_request_generation if request_generation < 0 else request_generation
-	var response: Dictionary = await online_client.call_rpc("game_personal_tower_guard_task_status_v2")
-	if generation != personal_wallet_request_generation or account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or personal_wallet_status != "server":
+	var request := next_task_read("tower")
+	var response: Dictionary = await OnlineClient.request_rpc(online_client,"game_personal_tower_guard_task_status_v2",{},true,background)
+	if not task_read_is_current("tower",request,account_id):
 		return
 	if not response.get("ok",false) or not response.get("data") is Dictionary:
 		return
@@ -3576,22 +4524,24 @@ func refresh_personal_tower_guard_task_status(account_id: String, request_genera
 	personal_server_tower_guard_claimed = bool(data.claimed)
 	personal_server_tower_guard_qualified_today = maxi(0,int(data.qualified_waves_today))
 	personal_server_tower_guard_reward = maxi(0,int(data.reward))
-	personal_server_reward_rank_index = clampi(int(data.attained_rank_index),0,10)
-	personal_server_reward_multiplier = clampi(int(data.reward_multiplier),1,11)
-	personal_server_reward_source = str(data.get("reward_source","highest_server_attained_rank"))
 	personal_server_reward_amounts["tower_guard_daily_wave"] = personal_server_tower_guard_reward
-	personal_wallet_balance = int(data.balance)
-	personal_wallet_balance_fresh = true
 	personal_server_tower_guard_status_fresh = true
-	update_personal_wallet_hud()
+	if request_generation < 0 and generation == personal_wallet_request_generation:
+		personal_server_reward_rank_index = clampi(int(data.attained_rank_index),0,10)
+		remember_verified_personal_rank(personal_server_reward_rank_index)
+		personal_server_reward_multiplier = clampi(int(data.reward_multiplier),1,11)
+		personal_server_reward_source = str(data.get("reward_source","highest_server_attained_rank"))
+		set_verified_personal_balance(int(data.balance))
+		personal_wallet_balance_fresh = true
+		update_personal_wallet_hud()
 
-func refresh_personal_coin_hunter_task_status(account_id: String, request_generation: int = -1) -> void:
-	personal_server_coin_hunter_status_fresh = false
+func refresh_personal_coin_hunter_task_status(account_id: String, request_generation: int = -1, background: bool = false) -> void:
 	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or personal_wallet_status != "server":
 		return
 	var generation := personal_wallet_request_generation if request_generation < 0 else request_generation
-	var response: Dictionary = await online_client.call_rpc("game_personal_coin_hunter_tasks_status_v2")
-	if generation != personal_wallet_request_generation or account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or personal_wallet_status != "server":
+	var request := next_task_read("hunter")
+	var response: Dictionary = await OnlineClient.request_rpc(online_client,"game_personal_coin_hunter_tasks_status_v2",{},true,background)
+	if not task_read_is_current("hunter",request,account_id):
 		return
 	if not response.get("ok",false) or not response.get("data") is Dictionary:
 		return
@@ -3602,23 +4552,28 @@ func refresh_personal_coin_hunter_task_status(account_id: String, request_genera
 	personal_server_coin_hunter_runs_today = maxi(0,int(data.get("qualified_runs_today",0)))
 	personal_server_coin_hunter_claimed = bool(data.get("claimed",false))
 	personal_server_coin_hunter_reward = maxi(0,int(data.get("reward",0)))
-	if data.has("attained_rank_index"):
-		personal_server_reward_rank_index = clampi(int(data.attained_rank_index),0,10)
-		personal_server_reward_multiplier = clampi(int(data.get("reward_multiplier",personal_server_reward_rank_index+1)),1,11)
-		personal_server_reward_amounts["coin_hunter_daily_run"] = personal_server_coin_hunter_reward
-	personal_wallet_balance = int(data.balance)
-	personal_wallet_balance_fresh = true
+	personal_server_reward_amounts["coin_hunter_daily_run"] = personal_server_coin_hunter_reward
 	personal_server_coin_hunter_status_fresh = true
-	update_personal_wallet_hud()
+	if request_generation < 0 and generation == personal_wallet_request_generation:
+		if data.has("attained_rank_index"):
+			personal_server_reward_rank_index = clampi(int(data.attained_rank_index),0,10)
+			remember_verified_personal_rank(personal_server_reward_rank_index)
+			personal_server_reward_multiplier = clampi(int(data.get("reward_multiplier",personal_server_reward_rank_index+1)),1,11)
+		set_verified_personal_balance(int(data.balance))
+		personal_wallet_balance_fresh = true
+		update_personal_wallet_hud()
 
 func apply_personal_energy_upgrade_levels(levels: Dictionary) -> bool:
 	if not levels.has("energy") or not levels.has("regen"):
 		return false
 	var energy_level := int(levels.energy)
 	var regen_level := int(levels.regen)
+	var power_level := int(levels.get("power",1))
+	if power_level < 1 or power_level > UPGRADE_LIMITS.power:
+		return false
 	if energy_level < 1 or energy_level > UPGRADE_LIMITS.energy or regen_level < 1 or regen_level > UPGRADE_LIMITS.regen:
 		return false
-	personal_upgrade_levels = {"energy": energy_level, "regen": regen_level}
+	personal_upgrade_levels = {"energy": energy_level, "regen": regen_level, "power": power_level}
 	personal_upgrade_levels_fresh = true
 	# These are a runtime cache of server-owned levels, never an input to purchase authorization.
 	reserve_level = energy_level
@@ -3626,13 +4581,16 @@ func apply_personal_energy_upgrade_levels(levels: Dictionary) -> bool:
 	energy = minf(energy, capacity)
 	return true
 
-func refresh_personal_energy_upgrade_status(account_id: String) -> void:
+var energy_price_multiplier := 0
+var income_price_multiplier := 0
+
+func refresh_personal_energy_upgrade_status(account_id: String, background: bool = false) -> void:
 	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or personal_wallet_status != "server":
 		return
 	personal_energy_status_request += 1
 	var status_request := personal_energy_status_request
 	var snapshot_revision := personal_energy_snapshot_revision
-	var response: Dictionary = await online_client.call_rpc("game_personal_energy_upgrade_status_v1")
+	var response: Dictionary = await OnlineClient.request_rpc(online_client,"game_personal_energy_upgrade_status_v1",{},true,background)
 	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or status_request != personal_energy_status_request or snapshot_revision != personal_energy_snapshot_revision:
 		return
 	if not response.get("ok", false) or not response.get("data") is Dictionary:
@@ -3648,8 +4606,9 @@ func refresh_personal_energy_upgrade_status(account_id: String) -> void:
 			personal_upgrade_status_label.text = "Серверные уровни недоступны; покупки отключены"
 		refresh()
 		return
+	energy_price_multiplier = clampi(int(data.get("price_multiplier",0)),0,11)
 	if apply_personal_energy_upgrade_levels(data.levels):
-		var energy_response: Dictionary = await online_client.call_rpc("game_personal_energy_status_v1")
+		var energy_response: Dictionary = await OnlineClient.request_rpc(online_client,"game_personal_energy_status_v1",{},true,background)
 		if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or status_request != personal_energy_status_request or snapshot_revision != personal_energy_snapshot_revision:
 			return
 		if not energy_response.get("ok", false) or not energy_response.get("data") is Dictionary:
@@ -3665,7 +4624,7 @@ func refresh_personal_energy_upgrade_status(account_id: String) -> void:
 			personal_wallet_status = "offline_active"
 			refresh()
 			return
-		personal_wallet_balance = int(energy_data.balance)
+		set_verified_personal_balance(int(energy_data.balance))
 		personal_wallet_balance_fresh = true
 		personal_wallet_status = "server"
 		if is_instance_valid(personal_upgrade_status_label):
@@ -3677,7 +4636,7 @@ func refresh_personal_energy_upgrade_status(account_id: String) -> void:
 			refresh()
 	refresh()
 
-func refresh_personal_income_upgrade_status(account_id: String) -> void:
+func refresh_personal_income_upgrade_status(account_id: String, background: bool = false) -> void:
 	if personal_income_upgrade_busy or personal_income_upgrade_status_busy:
 		return
 	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or personal_wallet_status != "server":
@@ -3685,7 +4644,8 @@ func refresh_personal_income_upgrade_status(account_id: String) -> void:
 	personal_income_upgrade_status_busy = true
 	personal_income_upgrade_generation += 1
 	var request_generation := personal_income_upgrade_generation
-	var response: Dictionary = await online_client.call_rpc("game_personal_income_upgrade_status_v1")
+	var wallet_generation := personal_wallet_request_generation
+	var response: Dictionary = await OnlineClient.request_rpc(online_client,"game_personal_income_upgrade_status_v1",{},true,background)
 	if request_generation == personal_income_upgrade_generation:
 		personal_income_upgrade_status_busy = false
 	if request_generation != personal_income_upgrade_generation or account_id != str(online_client.user_id) or account_id != personal_wallet_account_id or personal_wallet_status != "server":
@@ -3709,43 +4669,61 @@ func refresh_personal_income_upgrade_status(account_id: String) -> void:
 		personal_income_upgrade_fresh = false
 		update_personal_wallet_hud()
 		return
+	income_price_multiplier = clampi(int(data.get("price_multiplier",0)),0,11)
+	accept_development_catalog(data,account_id)
 	personal_income_upgrade_level = level
 	personal_income_upgrade_rate = rate
 	personal_income_upgrade_claimable = claimable
 	personal_income_upgrade_price = price
 	personal_income_upgrade_fresh = true
-	personal_wallet_balance = balance
-	personal_wallet_balance_fresh = true
-	if claimable > 0 and level > 0:
-		personal_income_upgrade_clock = maxf(personal_income_upgrade_clock,30.0)
+	if wallet_generation == personal_wallet_request_generation:
+		set_verified_personal_balance(balance)
+		personal_wallet_balance_fresh = true
+	if claimable > 0 and (level > 0 or server_development_rate() > 0):
+		personal_income_upgrade_clock = maxf(personal_income_upgrade_clock,INCOME_SETTLEMENT_INTERVAL)
 	update_personal_wallet_hud()
 	if current == 7 or current == 3:
 		refresh()
 
-func perform_personal_income_upgrade_action(action: String) -> void:
+func perform_personal_income_upgrade_action(action: String, quoted_price: int = 0) -> void:
 	var account_id := str(online_client.user_id)
-	if action not in ["purchase","settle"] or not server_manager_income_active:
+	var is_development := action.begins_with("dev:")
+	if (action not in ["purchase","settle"] and not is_development) or not server_manager_income_active:
 		return
 	if personal_income_upgrade_busy or personal_income_upgrade_status_busy or not personal_income_upgrade_fresh or personal_wallet_status != "server" or not personal_wallet_balance_fresh or not personal_upgrade_account_current():
 		return
-	if action == "purchase" and (personal_income_upgrade_level >= UPGRADE_LIMITS.income or personal_wallet_balance < personal_income_upgrade_price):
+	if action == "purchase" and (personal_income_upgrade_level >= UPGRADE_LIMITS.income or personal_wallet_balance < upgrade_cost("income")):
 		return
 	personal_income_upgrade_busy = true
 	personal_income_upgrade_generation += 1
 	var request_generation := personal_income_upgrade_generation
+	var wallet_generation := personal_wallet_request_generation
 	var nonce_kind := "income_upgrade_purchase" if action == "purchase" else "income_upgrade_settle"
+	if is_development:
+		nonce_kind = action
 	var nonce := ensure_personal_upgrade_nonce(account_id,nonce_kind)
 	if nonce.is_empty():
 		personal_income_upgrade_busy = false
 		return
-	var response: Dictionary = await online_client.call_rpc("game_personal_income_upgrade_action_v1",{"p_action":action,"p_request":nonce})
+	var rpc := "game_personal_income_upgrade_action_v1"
+	var payload := {"p_action":action,"p_request":nonce}
+	if income_price_multiplier > 0 and action != "settle":
+		rpc = "game_personal_income_upgrade_action_v2"
+		payload.p_quoted_price = quoted_price
+	var response: Dictionary = await online_client.call_rpc(rpc,payload)
 	if request_generation != personal_income_upgrade_generation or account_id != str(online_client.user_id) or account_id != personal_wallet_account_id:
 		return
 	personal_income_upgrade_busy = false
 	if not response.get("ok",false) or not response.get("data") is Dictionary:
 		personal_income_upgrade_fresh = false
-		personal_wallet_balance_fresh = false
-		personal_wallet_status = "offline_active"
+		if income_price_multiplier > 0 and action != "settle":
+			refresh()
+			notify("Покупка не подтверждена. Проверяем актуальную цену.")
+			refresh_personal_income_upgrade_status.call_deferred(account_id)
+			return
+		if action == "purchase":
+			personal_wallet_balance_fresh = false
+			personal_wallet_status = "offline_active"
 		update_personal_wallet_hud()
 		refresh()
 		return
@@ -3756,33 +4734,49 @@ func perform_personal_income_upgrade_action(action: String) -> void:
 	var claimable := int(data.get("claimable",-1))
 	var price := int(data.get("next_price",-1))
 	var expected_price := Economy.price(Economy.BASE_PRICES.income,level) if level >= 0 and level < UPGRADE_LIMITS.income else 0
-	if not bool(data.get("enabled",false)) or str(data.get("source","")) != "server_personal_income_upgrade_v1" or level < 0 or level > UPGRADE_LIMITS.income or rate != Economy.stepped_reward(level,5)*3600 or balance < 0 or claimable < 0 or price != expected_price:
+	var wrong_receipt := is_development and (str(data.get("action","")) != action or str(data.get("request","")) != nonce)
+	if wrong_receipt or not bool(data.get("enabled",false)) or str(data.get("source","")) != "server_personal_income_upgrade_v1" or level < 0 or level > UPGRADE_LIMITS.income or rate != Economy.stepped_reward(level,5)*3600 or balance < 0 or claimable < 0 or price != expected_price:
 		personal_income_upgrade_fresh = false
-		personal_wallet_balance_fresh = false
-		personal_wallet_status = "offline_active"
+		if action == "purchase":
+			personal_wallet_balance_fresh = false
+			personal_wallet_status = "offline_active"
 		update_personal_wallet_hud()
 		refresh()
 		return
+	income_price_multiplier = clampi(int(data.get("price_multiplier",0)),0,11)
+	accept_development_catalog(data,account_id)
 	personal_income_upgrade_level = level
 	personal_income_upgrade_rate = rate
 	personal_income_upgrade_claimable = claimable
 	personal_income_upgrade_price = price
 	personal_income_upgrade_fresh = true
-	personal_wallet_balance = balance
-	personal_wallet_balance_fresh = true
-	personal_wallet_status = "server"
-	personal_income_upgrade_clock = 0.0
+	if wallet_generation == personal_wallet_request_generation:
+		set_verified_personal_balance(balance)
+		personal_wallet_balance_fresh = true
+		personal_wallet_status = "server"
+		personal_wallet_request_generation += 1
+		personal_wallet_status_busy = false
+	else:
+		call_deferred("refresh_personal_wallet_status",account_id)
+	if action == "purchase":
+		personal_income_upgrade_clock = 0.0
 	clear_personal_upgrade_nonce(account_id,nonce_kind,nonce)
 	update_personal_wallet_hud()
 	refresh()
 
 func update_personal_income_upgrade_tick(delta: float) -> void:
-	if not server_manager_income_active or personal_wallet_status != "server" or not personal_income_upgrade_fresh or personal_income_upgrade_level <= 0 or personal_income_upgrade_busy or personal_income_upgrade_status_busy:
+	if not server_manager_income_active or personal_wallet_status != "server":
+		return
+	if personal_income_upgrade_fresh and personal_income_upgrade_level <= 0 and server_development_rate() <= 0:
 		return
 	personal_income_upgrade_clock += delta
-	if personal_income_upgrade_clock >= 30.0:
-		personal_income_upgrade_clock = 0.0
+	if not development_pending.is_empty() or personal_income_purchase_pending or personal_income_upgrade_busy or personal_income_upgrade_status_busy or personal_income_upgrade_clock < INCOME_SETTLEMENT_INTERVAL:
+		return
+	personal_income_upgrade_clock = fmod(personal_income_upgrade_clock,INCOME_SETTLEMENT_INTERVAL)
+	if personal_income_upgrade_fresh:
 		call_deferred("perform_personal_income_upgrade_action","settle")
+	else:
+		call_deferred("refresh_personal_income_upgrade_status",str(online_client.user_id),true)
 
 func update_personal_wallet_hud() -> void:
 	if is_instance_valid(hud):
@@ -3795,12 +4789,21 @@ func update_personal_wallet_hud() -> void:
 
 func load_confirmed_tap_nonce(account_id: String) -> void:
 	confirmed_tap_nonce_account = account_id
+	confirmed_tap_rate_hold_until_ms = 0
 	confirmed_tap_nonce = ""
+	confirmed_tap_batch_ids.clear()
+	confirmed_tap_batch_city = ""
 	if account_id.is_empty() or VisualPreview.active():
 		return
 	var config := ConfigFile.new()
 	if config.load("user://confirmed_tap_nonce.cfg") == OK:
 		confirmed_tap_nonce = str(config.get_value("accounts", account_id, ""))
+		var pending: Variant = config.get_value("batches",account_id,{})
+		if pending is Dictionary and pending.get("ids") is Array and pending.ids.size() <= CONFIRMED_TAP_BATCH_LIMIT:
+			confirmed_tap_batch_city = str(pending.get("city",""))
+			for id in pending.ids:
+				if id is String:
+					confirmed_tap_batch_ids.append(id)
 
 func save_confirmed_tap_nonce(value: String) -> void:
 	if VisualPreview.active() or confirmed_tap_nonce_account.is_empty():
@@ -3822,24 +4825,63 @@ func ensure_confirmed_tap_nonce(account_id: String) -> String:
 		save_confirmed_tap_nonce(confirmed_tap_nonce)
 	return confirmed_tap_nonce
 
-const CONFIRMED_TAP_QUEUE_LIMIT := 8
+const CONFIRMED_TAP_BATCH_LIMIT := 50
+const CONFIRMED_TAP_QUEUE_LIMIT := 2 * CONFIRMED_TAP_BATCH_LIMIT
+var confirmed_tap_batch_available := true
+var confirmed_tap_batch_ids: Array[String] = []
+var confirmed_tap_batch_city := ""
 const CONFIRMED_TAP_MIN_SEND_GAP_MS := 225
-var confirmed_tap_queue: Array[Vector2] = []
+const CONFIRMED_TAP_BATCH_SEND_GAP_MS := 105
+const TAP_PREVIEW_COINS := 20
+var tap_preview_base := 0
+var tap_preview_account := ""
+var tap_single_preview_pending := false
+var confirmed_tap_queue: Array[int] = []
 var confirmed_tap_draining := false
 var confirmed_tap_next_send_ms := 0
+var confirmed_tap_rate_hold_until_ms := 0
+
+func tap_preview_count() -> int:
+	if current != 3 or personal_wallet_status != "server" or not personal_wallet_balance_fresh or tap_preview_account != personal_wallet_account_id or tap_preview_account != str(online_client.user_id):
+		return 0
+	return confirmed_tap_queue.size() + int(tap_single_preview_pending)
+
+func tapper_balance_display_text() -> String:
+	var pending_coins := tap_reward() * tap_preview_count()
+	if pending_coins <= 0:
+		return personal_wallet_display_text()
+	return format_number(mini(tap_preview_base, 9223372036854775807 - pending_coins) + pending_coins)
+
+func update_tapper_balance_preview() -> void:
+	if current == 3 and is_instance_valid(tap_reference):
+		tap_reference.update_balance_values()
 
 func queue_confirmed_tap(viewport_position: Vector2) -> void:
 	if not personal_energy_fresh or personal_wallet_status != "server" or not personal_wallet_balance_fresh:
 		notify("Сначала восстановите связь с серверным кошельком.")
 		return
-	if confirmed_tap_queue.size() >= CONFIRMED_TAP_QUEUE_LIMIT:
+	if Time.get_ticks_msec() < confirmed_tap_rate_hold_until_ms:
 		return
-	if effects_enabled and is_instance_valid(tap_reference) and is_instance_valid(tap_btn):
-		var hit := viewport_position
-		if hit == Vector2.INF:
-			hit = tap_btn.get_global_transform_with_canvas()*(tap_btn.size*0.5)
-		tap_reference.pulse_medallion(hit)
-	confirmed_tap_queue.append(viewport_position)
+	if confirmed_tap_queue.size() >= CONFIRMED_TAP_QUEUE_LIMIT:
+		if current_notice().is_empty():
+			notify("Слишком много нажатий подряд. Попробуй чуть медленнее.")
+		return
+	if tap_preview_count() == 0:
+		tap_preview_account = str(online_client.user_id)
+		tap_preview_base = personal_wallet_balance
+	var reward: Label
+	if is_instance_valid(tap_reference):
+		tap_reference.combo_meter.register_press()
+		if effects_enabled:
+			# Predict the floating number only; the wallet still settles from the server.
+			var series: int = tap_reference.combo_meter.series if confirmed_tap_batch_available else 0
+			reward = tap_reference.show_tap_feedback(viewport_position, tap_reward(series), false, true)
+	if effects_enabled and is_instance_valid(tap_sparks):
+		tap_sparks.burst(false)
+	confirmed_tap_queue.append(reward.get_instance_id() if is_instance_valid(reward) else 0)
+	play_tap_sound()
+	play_tap_haptic()
+	update_tapper_balance_preview()
 	if confirmed_tap_draining:
 		return
 	confirmed_tap_draining = true
@@ -3849,37 +4891,199 @@ func queue_confirmed_tap(viewport_position: Vector2) -> void:
 		var delay := confirmed_tap_next_send_ms - Time.get_ticks_msec()
 		if delay > 0:
 			await get_tree().create_timer(float(delay)/1000.0).timeout
-		if account != str(online_client.user_id) or city != city_before or not game_unlocked or paused_at > 0 or current != 3:
+		# Taps made on this tab still count if the player switches tabs.
+		if account != str(online_client.user_id) or city != city_before or not game_unlocked or paused_at > 0 or transfer_busy:
 			break
 		if not personal_energy_fresh or personal_wallet_status != "server" or not personal_wallet_balance_fresh:
 			break
-		var point: Vector2 = confirmed_tap_queue.pop_front()
+		if confirmed_tap_batch_available and confirmed_tap_nonce.is_empty():
+			confirmed_tap_next_send_ms = Time.get_ticks_msec() + CONFIRMED_TAP_BATCH_SEND_GAP_MS
+			var batch_status := await submit_confirmed_tap_batch(account,city_server_id(city_before))
+			if batch_status < 0:
+				break
+			if batch_status > 0:
+				continue
+		var feedback_id: int = confirmed_tap_queue.pop_front()
+		tap_single_preview_pending = true
 		confirmed_tap_next_send_ms = Time.get_ticks_msec() + CONFIRMED_TAP_MIN_SEND_GAP_MS
-		await submit_confirmed_tap(point, true)
+		var accepted := await submit_confirmed_tap()
+		tap_single_preview_pending = false
+		if account == personal_wallet_account_id:
+			tap_preview_base = personal_wallet_balance
+		update_tapper_balance_preview()
+		settle_tap_preview(feedback_id,accepted)
 		# An uncertain response keeps its original nonce; wait for another deliberate tap.
-		if not confirmed_tap_nonce.is_empty():
+		if not confirmed_tap_nonce.is_empty() or Time.get_ticks_msec() < confirmed_tap_rate_hold_until_ms:
 			break
+	for feedback_id in confirmed_tap_queue:
+		if is_instance_id_valid(feedback_id):
+			instance_from_id(feedback_id).queue_free()
 	confirmed_tap_queue.clear()
 	confirmed_tap_draining = false
+	update_tapper_balance_preview()
 
 
-func submit_confirmed_tap(viewport_position: Vector2 = Vector2.INF, already_pulsed := false) -> void:
+func save_confirmed_tap_batch() -> bool:
+	if VisualPreview.active():
+		return true
+	var config := ConfigFile.new()
+	config.load("user://confirmed_tap_nonce.cfg")
+	config.set_value("batches", confirmed_tap_nonce_account, {"city":confirmed_tap_batch_city,"ids":confirmed_tap_batch_ids})
+	return config.save("user://confirmed_tap_nonce.cfg") == OK
+
+func settle_tap_preview(feedback_id: int, accepted: bool, confirmed_amount: int = 0, critical := false) -> void:
+	var feedback := instance_from_id(feedback_id) as Label if is_instance_id_valid(feedback_id) else null
+	if is_instance_valid(feedback):
+		if accepted:
+			if confirmed_amount > 0:
+				feedback.text = "+" + format_number(confirmed_amount)
+			if critical:
+				feedback.add_theme_font_size_override("font_size",52)
+			feedback.self_modulate.a = 1.0
+		else:
+			feedback.queue_free()
+
+# Result: -1 stops draining safely; 0 falls through to the legacy RPC; 1 handled a batch.
+func submit_confirmed_tap_batch(account: String, city_id: String) -> int:
+	if not confirmed_tap_batch_ids.is_empty() and confirmed_tap_batch_city != city_id:
+		confirmed_tap_batch_ids.clear()
+		if not save_confirmed_tap_batch():
+			return -1
+	var sending_new := confirmed_tap_batch_ids.is_empty()
+	var take := mini(CONFIRMED_TAP_BATCH_LIMIT, confirmed_tap_queue.size()) if sending_new else 0
+	if sending_new:
+		if take == 0:
+			return 0
+		confirmed_tap_batch_city = city_id
+		for i in range(take):
+			confirmed_tap_batch_ids.append(new_personal_request_uuid())
+		if not save_confirmed_tap_batch():
+			confirmed_tap_batch_ids.clear()
+			notify("Не удалось сохранить ожидающие тапы. Попробуй ещё раз.")
+			return -1
+	var sent := confirmed_tap_batch_ids.duplicate()
+	var super_revision := server_super_snapshot_revision
+	var response: Dictionary = await online_client.call_rpc("city_record_confirmed_taps_v4", {"p_city_id":city_id,"p_requests":sent})
+	if account != str(online_client.user_id) or account != personal_wallet_account_id or account != confirmed_tap_nonce_account:
+		return -1
+	if not response.get("ok",false) and int(response.get("http_status",0)) == 404 and response.get("error_code","") == "PGRST202" and sending_new:
+		# This specific error proves PostgREST never ran the RPC. Do not fall back on ambiguous replies.
+		confirmed_tap_batch_available = false
+		confirmed_tap_batch_ids.clear()
+		return 0 if save_confirmed_tap_batch() else -1
+	if not response.get("ok",false) or not response.get("data") is Dictionary:
+		if int(response.get("http_status",0)) > 0:
+			notify("Сервер не подтвердил тапы. Они сохранены для повтора.")
+		else:
+			notify("Связь прервалась. Тапы сохранены и отправятся, когда связь вернётся.")
+		return -1
+	var data: Dictionary = response.data
+	if not data.get("confirmed") is Array or not data.has_all(["accepted","taps","wallet_path","wallet_balance","energy","capacity","energy_rate","refill_count","refill_price"]) or data.wallet_path != "bigint":
+		return -1
+	var acknowledged: Array = data.confirmed
+	var unique := {}
+	for item in acknowledged:
+		if not item is String or not sent.has(item) or unique.has(item):
+			return -1
+		unique[item] = true
+	var accepted := int(data.accepted)
+	if accepted < 0 or accepted > acknowledged.size():
+		return -1
+	var reason := str(data.get("reason",""))
+	# Commit the new wallet and energy together only after a checked server reply.
+	if not apply_personal_energy_state({"energy":data.energy,"capacity":data.capacity,"rate":data.energy_rate,"refill_count":data.refill_count,"refill_price":data.refill_price}):
+		return -1
+	set_verified_personal_balance(int(data.wallet_balance))
+	personal_wallet_balance_fresh = true
+	personal_wallet_status = "server"
+	personal_wallet_request_generation += 1
+	personal_wallet_status_busy = false
+	if data.has("super_balance"):
+		if super_revision != server_super_snapshot_revision or not read_confirmed_super_balance(data.super_balance,account):
+			refresh_server_super_coins.call_deferred(account)
+	elif server_super_ready and accepted == acknowledged.size():
+		server_super_balance += accepted
+		server_super_snapshot_revision += 1
+	elif not server_super_ready or acknowledged.size() > accepted:
+		refresh_server_super_coins.call_deferred(account)
+	check_day()
+	taps = maxi(taps,int(data.taps))
+	personal_server_confirmed_taps = maxi(personal_server_confirmed_taps,taps)
+	personal_ordinary_manager_confirmed_taps = maxi(personal_ordinary_manager_confirmed_taps,taps)
+	if not personal_server_tap_achievements_fresh:
+		call_deferred("refresh_personal_tap_achievements_status",account)
+	daily_taps += accepted
+	weekly_taps += accepted
+	var critical_ids: Array = data.tap_critical if data.get("tap_critical") is Array else []
+	critical_hits += critical_ids.size()
+	if accepted > 0:
+		combo = mini(50,(combo if Time.get_ticks_msec()-last_tap_ms < 700 else 0) + accepted)
+		last_tap_ms = Time.get_ticks_msec()
+	var unconfirmed: Array[int] = []
+	for index in range(take):
+		if confirmed_tap_queue.is_empty():
+			break
+		var preview: int = confirmed_tap_queue.pop_front()
+		if reason == "rate" and not unique.has(sent[index]):
+			unconfirmed.append(preview)
+		else:
+			var rewards: Variant = data.get("tap_rewards")
+			var actual := int(rewards.get(sent[index],0)) if rewards is Dictionary else 0
+			settle_tap_preview(preview,unique.has(sent[index]),actual,critical_ids.has(sent[index]))
+	for index in range(unconfirmed.size()-1,-1,-1):
+		confirmed_tap_queue.push_front(unconfirmed[index])
+	tap_preview_base = personal_wallet_balance
+	update_tapper_balance_preview()
+	confirmed_tap_batch_ids.clear()
+	if not save_confirmed_tap_batch():
+		return -1
+	refresh()
+	if reason == "energy" or reason == "daily_limit":
+		notify("На сервере закончилась энергия." if reason == "energy" else "Достигнут дневной лимит тапов.")
+		return -1
+	return 1
+
+func is_tap_rate_guard(response: Dictionary) -> bool:
+	return not response.get("ok", false) and response.get("error_code", "") == "22023" and response.get("error", "") == "Tap cooldown or daily limit reached"
+
+func submit_confirmed_tap() -> bool:
 	if confirmed_tap_busy:
-		return
+		return false
 	var account_id := str(online_client.user_id)
 	var city_id := city_server_id(city)
 	if not server_manager_income_active or personal_wallet_status != "server" or not personal_wallet_balance_fresh or not personal_energy_fresh:
 		notify("Серверный личный кошелёк недоступен. Повторите подключение; локальный баланс не используется.")
-		return
+		return false
 	if city_id.is_empty() or account_id != personal_wallet_account_id:
 		notify("Не удалось проверить аккаунт и город для серверного тапа.")
-		return
+		return false
 	confirmed_tap_busy = true
 	var nonce := ensure_confirmed_tap_nonce(account_id)
-	var response: Dictionary = await online_client.call_rpc("city_record_confirmed_tap_v3", {"p_city_id":city_id,"p_request":nonce})
+	var payload := {"p_city_id":city_id,"p_request":nonce}
+	var response: Dictionary = await online_client.call_rpc("city_record_confirmed_tap_v3", payload)
+	if is_tap_rate_guard(response):
+		# A definitive rate rejection rolled back the operation. Retry once with the same nonce.
+		await get_tree().create_timer(0.25).timeout
+		if account_id == str(online_client.user_id) and account_id == personal_wallet_account_id and confirmed_tap_nonce == nonce and city_server_id(city) == city_id and game_unlocked and paused_at <= 0 and not transfer_busy:
+			confirmed_tap_next_send_ms = Time.get_ticks_msec() + CONFIRMED_TAP_MIN_SEND_GAP_MS
+			response = await online_client.call_rpc("city_record_confirmed_tap_v3", payload)
 	confirmed_tap_busy = false
 	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id:
-		return
+		return false
+	if is_tap_rate_guard(response):
+		confirmed_tap_nonce = ""
+		save_confirmed_tap_nonce("")
+		confirmed_tap_rate_hold_until_ms = Time.get_ticks_msec() + 1000
+		notify("Сервер ограничил темп или дневной лимит тапов.")
+		return false
+	if not response.get("ok", false) and response.get("error_code", "") == "23514" and response.get("error", "") == "Insufficient server energy":
+		confirmed_tap_nonce = ""
+		save_confirmed_tap_nonce("")
+		confirmed_tap_rate_hold_until_ms = Time.get_ticks_msec() + 1000
+		personal_energy_fresh = false
+		await refresh_personal_wallet_status(account_id)
+		notify("На сервере не хватило энергии. Запас обновлён." if personal_energy_fresh else "На сервере не хватило энергии. Текущий запас пока не подтверждён.")
+		return false
 	if not response.get("ok", false) or not response.get("data") is Array or response.data.is_empty() or not response.data[0] is Dictionary:
 		personal_wallet_status = "offline_active"
 		personal_wallet_balance_fresh = false
@@ -3887,7 +5091,7 @@ func submit_confirmed_tap(viewport_position: Vector2 = Vector2.INF, already_puls
 		await refresh_personal_wallet_status(account_id)
 		update_personal_wallet_hud()
 		notify("Тап не подтверждён сервером. Повторите: запрос сохранён, старый баланс не показан.")
-		return
+		return false
 	var result: Dictionary = response.data[0]
 	if str(result.get("wallet_path", "")) != "bigint" or not result.has("wallet_balance"):
 		personal_wallet_status = "offline_active"
@@ -3896,18 +5100,19 @@ func submit_confirmed_tap(viewport_position: Vector2 = Vector2.INF, already_puls
 		await refresh_personal_wallet_status(account_id)
 		update_personal_wallet_hud()
 		notify("Сервер не подтвердил bigint-кошелёк. Личные монеты не начислены локально.")
-		return
+		return false
 	if not result.has("energy") or not result.has("capacity") or not result.has("energy_rate") or not result.has("refill_count") or not result.has("refill_price"):
 		personal_wallet_status = "offline_active"
 		personal_wallet_balance_fresh = false
 		personal_energy_fresh = false
 		update_personal_wallet_hud()
 		call_deferred("refresh_personal_wallet_status", account_id)
-		return
-	personal_wallet_balance = int(result.wallet_balance)
+		return false
+	set_verified_personal_balance(int(result.wallet_balance))
 	if server_super_ready and not result.get("replayed",false):
 		server_super_balance += 1
-	elif result.get("replayed",false):
+		server_super_snapshot_revision += 1
+	else:
 		refresh_server_super_coins.call_deferred(account_id)
 	personal_wallet_balance_fresh = true
 	personal_wallet_status = "server"
@@ -3919,7 +5124,7 @@ func submit_confirmed_tap(viewport_position: Vector2 = Vector2.INF, already_puls
 		personal_energy_fresh = false
 		personal_wallet_status = "offline_active"
 		personal_wallet_balance_fresh = false
-		return
+		return false
 	check_day()
 	taps = int(result.get("taps", taps+1))
 	personal_server_confirmed_taps = maxi(personal_server_confirmed_taps, taps)
@@ -3932,15 +5137,8 @@ func submit_confirmed_tap(viewport_position: Vector2 = Vector2.INF, already_puls
 	last_tap_ms = Time.get_ticks_msec()
 	confirmed_tap_nonce = ""
 	save_confirmed_tap_nonce("")
-	if effects_enabled:
-		var tap_position := viewport_position
-		if tap_position == Vector2.INF and is_instance_valid(tap_btn):
-			tap_position = tap_btn.get_global_transform_with_canvas()*(tap_btn.size*0.5)
-		if is_instance_valid(tap_reference):
-			tap_reference.show_tap_feedback(tap_position, 20, false, not already_pulsed)
-		if is_instance_valid(tap_sparks):
-			tap_sparks.burst(false)
 	refresh()
+	return not bool(result.get("replayed", false))
 
 func manager_hire_cost() -> int:
 	if managers == 0:
@@ -3960,9 +5158,13 @@ func development_income_per_hour() -> int:
 func display_hourly_income() -> String:
 	if not personal_wallet_blocks_local_economy():
 		return "+"+format_number(total_income_per_hour())
-	if personal_wallet_status != "server" or not personal_income_upgrade_fresh or not personal_ordinary_manager_fresh:
+	if personal_wallet_status != "server" or not (personal_income_upgrade_fresh or personal_ordinary_manager_fresh):
 		return "—"
-	return "+"+format_number(personal_income_upgrade_rate+personal_ordinary_manager_hourly_rate)
+	var verified_income := personal_income_upgrade_rate if personal_income_upgrade_fresh else 0
+	verified_income += server_development_rate()
+	if personal_ordinary_manager_fresh:
+		verified_income += personal_ordinary_manager_hourly_rate
+	return "+"+format_number(verified_income)
 
 func total_income_per_hour() -> int:
 	return passive_income() * 3600 + development_income_per_hour()
@@ -3980,10 +5182,20 @@ func personal_wallet_current_balance() -> int:
 		return personal_wallet_balance
 	return 0
 
+func remember_verified_personal_rank(index: int) -> void:
+	if not personal_wallet_account_id.is_empty() and personal_wallet_account_id == str(online_client.user_id):
+		personal_attained_rank_index = maxi(personal_attained_rank_index,index)
+
+func set_verified_personal_balance(amount: int) -> void:
+	personal_wallet_balance = amount
+	remember_verified_personal_rank(PlayerRanks.index_for(amount))
+
 func personal_wallet_current_rank() -> int:
 	var current_rank := PlayerRanks.index_for(personal_wallet_current_balance())
 	if personal_wallet_status == "local":
 		return maxi(current_rank, earned_rank)
+	if not personal_wallet_account_id.is_empty() and personal_wallet_account_id == str(online_client.user_id):
+		return maxi(current_rank,personal_attained_rank_index)
 	return current_rank
 
 func offline_development_reward(seconds: int) -> int:
@@ -3992,65 +5204,137 @@ func offline_development_reward(seconds: int) -> int:
 func stage_goal() -> int:
 	return stage*stage*2500
 
-func boost_cost() -> int:
-	if server_manager_income_active:
-		return personal_server_boost_cost
-	return Economy.tap_value(power) * 24
+func can_buy_supercoin_boost() -> bool:
+	return server_manager_income_active and personal_wallet_status == "server" and personal_wallet_balance_fresh and personal_energy_fresh and personal_server_boost_fresh and not personal_server_boost_busy and server_super_ready and server_super_balance >= BOOST_SUPER_COST and boost_until <= int(Time.get_unix_time_from_system())
 
-func activate_boost():
-	if server_manager_income_active:
-		await activate_personal_server_tap_boost()
+func update_critical_upgrade_card() -> void:
+	if not is_instance_valid(critical_buy_button):
 		return
-	if reject_local_personal_transaction("Покупка ускорения за локальные монеты"):
+	var account := str(online_client.user_id)
+	var server := personal_wallet_blocks_local_economy()
+	var ready := not server or (not account.is_empty() and account == critical_quote_account)
+	var busy := not account.is_empty() and account == critical_busy_account
+	var level := critical_server_level if server else int(critical_level)
+	var price := critical_server_price if server else upgrade_cost("critical")
+	var balance: int = personal_wallet_balance if server else coins
+	var maxed := ready and level >= 15
+	critical_level_progress.value = level if ready else 0
+	critical_price_caption.text = "Максимум" if maxed else (format_number(price) if ready and price > 0 else "—")
+	critical_price_caption.accessibility_name = "%s монет" % format_number(price) if ready and price > 0 else critical_price_caption.text
+	critical_price_icon.visible = ready and not maxed and price > 0
+	critical_status_caption.text = ("Ур. %d / 15 · шанс %d%%" % [level,level*2]) if ready else "Серверная цена ещё не получена"
+	if ready and not maxed and price > balance:
+		critical_status_caption.text += " · не хватает монет"
+	critical_buy_button.text = "Подождите…" if busy else ("Максимум" if maxed else ("Улучшить" if ready else "Проверить цену"))
+	critical_buy_button.disabled = busy or maxed or (ready and (price <= 0 or price > balance)) or (server and not personal_upgrade_account_current())
+
+func sync_critical_upgrade(purchase := false) -> void:
+	var account := str(online_client.user_id)
+	if not personal_wallet_blocks_local_economy() or not personal_upgrade_account_current() or critical_busy_account == account:
 		return
-	if int(Time.get_unix_time_from_system()) < boost_until:
-		notify("Ускорение уже активно")
+	var payload := {}
+	var nonce := ""
+	var key := ""
+	if purchase and critical_quote_account == account:
+		if critical_server_level >= 15 or critical_server_price <= 0 or critical_server_price > personal_wallet_balance:
+			return
+		key = "critical:%d:%d" % [critical_server_level,critical_server_price]
+		nonce = ensure_personal_upgrade_nonce(account,key)
+		payload = {"p_request":nonce,"p_expected_level":critical_server_level,"p_quoted_price":critical_server_price}
+	critical_busy_account = account
+	update_critical_upgrade_card()
+	var generation := personal_wallet_request_generation
+	var response: Dictionary = await online_client.call_rpc("game_personal_critical_v1",payload)
+	if critical_busy_account == account:
+		critical_busy_account = ""
+	if account != str(online_client.user_id) or account != personal_wallet_account_id:
 		return
-	var cost := boost_cost()
-	if coins < cost:
-		notify("Нужно %s монет" % format_number(cost))
+	var data: Dictionary = response.get("data") if response.get("data") is Dictionary else {}
+	if not response.get("ok",false) or not data.get("enabled",false) or not data.has_all(["level","next_price","balance","purchased"]):
+		if not payload.is_empty():
+			notify("Покупка не подтверждена. Нажми ещё раз: повтор не спишет монеты дважды.")
+		update_critical_upgrade_card()
 		return
-	check_day()
-	coins -= cost
-	daily_spent += cost
-	total_spent += cost
-	boost_until = int(Time.get_unix_time_from_system())+BOOST_DURATION_SECONDS
-	daily_boosts += 1
-	save_game()
-	notify("Двойная награда активирована")
+	var level := int(data.level)
+	var price := int(data.next_price)
+	if level < 0 or level > 15 or (price <= 0 and level < 15) or int(data.balance) < 0:
+		update_critical_upgrade_card()
+		return
+	critical_quote_account = account
+	critical_server_level = level
+	critical_server_price = price
+	if generation == personal_wallet_request_generation:
+		set_verified_personal_balance(int(data.balance))
+		personal_wallet_balance_fresh = true
+		personal_wallet_status = "server"
+		personal_wallet_request_generation += 1
+		personal_wallet_status_busy = false
+	elif not payload.is_empty():
+		refresh_personal_wallet_status.call_deferred(account,true)
+	if not payload.is_empty():
+		clear_personal_upgrade_nonce(account,key,nonce)
+		if data.purchased:
+			notify("Шанс критического удара: %d%%" % (level*2))
+		elif data.get("error") == "stale_quote":
+			notify("Цена обновилась. Проверь её перед покупкой.")
+		elif data.get("error") == "insufficient_balance":
+			notify("Не хватает обычных монет.")
 	refresh()
 
-func activate_personal_server_tap_boost() -> void:
+func boost_status_text(remaining: int) -> String:
+	if remaining > 0:
+		return "Действует ещё %d сек" % remaining
+	if personal_server_boost_busy:
+		return "Подтверждаем активацию…"
+	if not personal_server_boost_fresh or not personal_energy_fresh or not server_super_ready:
+		return "Проверяем доступность"
+	if server_super_balance < BOOST_SUPER_COST:
+		return "Нужно %d супермонет" % BOOST_SUPER_COST
+	return "Готов к активации"
+
+func update_boost_buy_button() -> void:
+	if is_instance_valid(boost_buy_button):
+		boost_buy_button.disabled = not can_buy_supercoin_boost()
+		boost_buy_button.text = "Активно" if boost_until > int(Time.get_unix_time_from_system()) else "Активировать"
+
+func activate_boost() -> void:
 	var account_id := str(online_client.user_id)
-	if personal_wallet_status != "server" or not personal_wallet_balance_fresh or not personal_energy_fresh or not personal_server_boost_fresh or account_id != personal_wallet_account_id:
+	if account_id.is_empty() or account_id != personal_wallet_account_id or not can_buy_supercoin_boost():
 		return
-	if boost_until > int(Time.get_unix_time_from_system()) or personal_server_boost_cost <= 0 or personal_wallet_balance < personal_server_boost_cost:
+	var nonce := ensure_personal_upgrade_nonce(account_id, "tap_boost_super")
+	if nonce.is_empty():
 		return
-	var nonce := ensure_personal_upgrade_nonce(account_id, "tap_boost")
-	var response: Dictionary = await online_client.call_rpc("game_personal_tap_boost_v1", {"p_request":nonce})
+	personal_server_boost_busy = true
+	boost_preview_super_balance = server_super_balance - BOOST_SUPER_COST
+	update_supercoin_displays()
+	update_boost_buy_button()
+	var revision := server_super_snapshot_revision
+	var response: Dictionary = await online_client.call_rpc("game_personal_tap_boost_v2", {"p_request":nonce})
 	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id:
 		return
-	if not response.get("ok", false) or not response.get("data") is Dictionary:
-		personal_wallet_status = "offline_active"
-		personal_wallet_balance_fresh = false
-		personal_energy_fresh = false
-		personal_server_boost_fresh = false
-		update_personal_wallet_hud()
-		refresh()
-		await refresh_personal_wallet_status(account_id)
+	personal_server_boost_busy = false
+	boost_preview_super_balance = -1
+	var data: Dictionary = response.get("data") if response.get("data") is Dictionary else {}
+	if not response.get("ok",false) or not bool(data.get("enabled",false)) or not data.has("boost_active") or not apply_personal_energy_state(data):
+		notify("Не удалось подтвердить активацию. Попробуйте ещё раз.")
+		update_supercoin_displays()
+		update_boost_buy_button()
+		refresh_server_super_coins.call_deferred(account_id)
 		return
-	var data: Dictionary = response.data
-	if not bool(data.get("enabled", false)) or not data.has("balance") or not data.has("boost_active") or not apply_personal_energy_state(data):
-		personal_wallet_status = "offline_active"
-		personal_wallet_balance_fresh = false
-		personal_energy_fresh = false
-		personal_server_boost_fresh = false
-		refresh()
-		return
-	personal_wallet_balance = int(data.balance)
-	personal_wallet_balance_fresh = true
-	personal_wallet_status = "server"
-	clear_personal_upgrade_nonce(account_id, "tap_boost", nonce)
+	if data.has("super_balance"):
+		var overlapping_update := revision != server_super_snapshot_revision
+		read_confirmed_super_balance(data.super_balance, account_id)
+		if overlapping_update:
+			refresh_server_super_coins.call_deferred(account_id)
+	else:
+		update_supercoin_displays()
+	match str(data.get("boost_error","")):
+		"insufficient_supercoins":
+			notify("Недостаточно супермонет.")
+		"already_active":
+			notify("Двойная награда уже активна.")
+		_:
+			clear_personal_upgrade_nonce(account_id, "tap_boost_super", nonce)
 	update_personal_wallet_hud()
 	refresh()
 
@@ -4067,6 +5351,9 @@ func stage_texture(index: int = 0, target_city: String = "") -> Texture2D:
 	return ImageTexture.create_from_image(scene)
 
 func city_page():
+	if city_coming_soon():
+		show_city_coming_soon()
+		return
 	if preview_stage < 1:
 		preview_stage = stage
 	var title_panel = PanelContainer.new()
@@ -4200,17 +5487,23 @@ func development_building_page():
 	set_header_visible(true)
 	clear()
 	body.add_theme_constant_override("separation",13)
-	upgrade_bold.font_names = PackedStringArray(["Segoe UI","Roboto","Noto Sans","DejaVu Sans"])
-	upgrade_bold.font_weight = 700
-	var title := upgrade_heading("Улучшения",40)
+	var title := upgrade_heading("Строительство",40)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.add_child(title)
-	body.add_child(label("Прокачивайте параметры и увеличивайте доход",21,Color("#bfc1cc")))
+	var subtitle := "Доход поступает в личный кошелёк" if server_manager_income_active else "Прокачивайте параметры и увеличивайте доход"
+	body.add_child(label(subtitle,21,Color("#bfc1cc")))
 	add_upgrade_tabs("Строительство")
 	development_upgrade_cards()
 
 
 var city_snapshots = preload("res://online/read_snapshots.gd").new()
+
+func city_wallet_text(snapshot: Dictionary) -> String:
+	if not snapshot.has("city_balance"):
+		return "—"
+	var whole := format_number(int(snapshot.city_balance))
+	var hundredths := clampi(roundi(float(snapshot.get("city_fraction",0))*100.0),0,99)
+	return "%s,%02d" % [whole,hundredths] if hundredths > 0 else whole
 
 func city_snapshot_scope() -> String:
 	var account := str(online_client.user_id)
@@ -4234,7 +5527,44 @@ func clear_city_snapshots() -> void:
 	city_snapshots.invalidate()
 
 
+func city_coming_soon() -> bool:
+	return OS.has_feature("city_coming_soon")
+
+func show_city_coming_soon() -> void:
+	clear()
+	set_header_visible(true)
+	set_navigation_visible(true)
+	page_back_action = show_screen.bind(3)
+	var frame := PanelContainer.new()
+	frame.name = "CityComingSoon"
+	frame.add_theme_stylebox_override("panel",ornate_style())
+	frame.custom_minimum_size.y = 255
+	body.add_child(frame)
+	var column := VBoxContainer.new()
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_theme_constant_override("separation",13)
+	frame.add_child(column)
+	var icon := resource_icon(REDESIGN_ASSETS+"icons/cities.svg",Vector2(66,66))
+	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	column.add_child(icon)
+	var title := display_label("Город скоро откроется",30,GOLD)
+	title.name = "CityComingSoonTitle"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(title)
+	var details := label("Строительство пока закрыто в этой версии игры.",17)
+	details.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(details)
+	var back := game_button("На главный экран","tap",show_screen.bind(3),52,18)
+	back.name = "CityComingSoonBack"
+	column.add_child(back)
+	appearance.apply_tree(frame)
+
 func open_construction_page(initial: String = "shift") -> void:
+	if city_coming_soon():
+		show_city_coming_soon()
+		return
 	set_header_visible(true)
 	clear()
 	body.add_theme_constant_override("separation", 10)
@@ -4245,8 +5575,71 @@ func open_construction_page(initial: String = "shift") -> void:
 	page_back_action = page.back_to_plan
 	page.render()
 
+func tap_chest_progress() -> int:
+	if tap_chest_account != str(online_client.user_id) or tap_chest_data.is_empty() or tap_chest_data.get("next_reward") == null:
+		return -1
+	return clampi(maxi(personal_server_confirmed_taps,int(tap_chest_data.confirmed_taps)) - int(tap_chest_data.used_taps),0,1000)
+
+func pending_tap_chest_nonce(account: String) -> String:
+	var key := account + ":tap_chest"
+	if personal_upgrade_nonces.has(key):
+		return str(personal_upgrade_nonces[key])
+	var config := ConfigFile.new()
+	if not VisualPreview.active() and config.load("user://personal_upgrade_requests.cfg") == OK:
+		return str(config.get_value("requests",key,""))
+	return ""
+
+func fetch_tap_chest(claim: bool = false, background: bool = false) -> Dictionary:
+	if online_client == null:
+		return {}
+	var account := str(online_client.user_id)
+	if not server_manager_income_active or not OnlineClient.valid_account_id(account) or tap_chest_busy:
+		return {}
+	tap_chest_busy = true
+	var generation := personal_wallet_request_generation
+	var nonce := ensure_personal_upgrade_nonce(account,"tap_chest") if claim else ""
+	var arguments := {"p_request":nonce} if claim else {}
+	var response: Dictionary = await OnlineClient.request_rpc(online_client,"game_personal_tap_chest_v2",arguments,true,background)
+	tap_chest_busy = false
+	if account != str(online_client.user_id) or not server_manager_income_active:
+		return {}
+	var status: Variant = response.get("data")
+	if not response.get("ok",false) or not status is Dictionary:
+		return {}
+	if not bool(status.get("enabled",false)) or int(status.get("goal",0)) != 1000 or not status.has("next_reward") or not status.has("used_taps") or not status.has("confirmed_taps"):
+		return {}
+	tap_chest_account = account
+	tap_chest_data = status
+	if claim:
+		clear_personal_upgrade_nonce(account,"tap_chest",nonce)
+	if bool(status.get("opened",false)):
+		if generation == personal_wallet_request_generation:
+			set_verified_personal_balance(int(status.wallet_balance))
+			personal_wallet_balance_fresh = true
+			personal_wallet_status = "server"
+			personal_wallet_request_generation += 1
+			personal_wallet_status_busy = false
+			if confirmed_tap_queue.is_empty():
+				tap_preview_base = personal_wallet_balance
+			update_personal_wallet_hud()
+		else:
+			refresh_personal_wallet_status.call_deferred(account)
+	update_tapper_balance_preview()
+	return status
+
+func close_tap_chest_window() -> void:
+	if not tap_chest_busy and is_instance_valid(tap_chest_window):
+		tap_chest_window.queue_free()
+		tap_chest_window = null
+
 func open_chest_page() -> void:
-	remove_shop_backdrop_blur()
+	if server_manager_income_active:
+		if not is_instance_valid(tap_chest_window):
+			var dialog := preload("res://ui/tap_chest_page.gd").new()
+			tap_chest_window = dialog.display(self)
+			register_window_sound(tap_chest_window)
+		return
+	var return_screen := 3 if current == 3 else 2
 	shop_screen_open = false
 	current = 2
 	clear()
@@ -4257,7 +5650,7 @@ func open_chest_page() -> void:
 	page.name = "PersonalChestPage"
 	page.game = self
 	body.add_child(page)
-	page_back_action = show_screen.bind(2)
+	page_back_action = show_screen.bind(return_screen)
 
 func purchase_construction_specialist(id: int, expected_level: int, expected_price: int) -> void:
 	if not game_unlocked or transfer_busy or ConstructionRules.manager_stage(id) < 0:
@@ -4299,7 +5692,7 @@ func building_page_legacy(from_upgrades: bool = false):
 	set_header_visible(true)
 	clear()
 	body.add_theme_constant_override("separation",10)
-	var page_title := upgrade_heading("Улучшения" if from_upgrades else "Строительство",40 if from_upgrades else 38)
+	var page_title := upgrade_heading("Строительство",40 if from_upgrades else 38)
 	page_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.add_child(page_title)
 	if from_upgrades:
@@ -4408,108 +5801,115 @@ func building_page_legacy(from_upgrades: bool = false):
 
 func development_upgrade_cards():
 	var names := ["Строительная база", "Восстановление мечети", "Инфраструктура", "Благоустройство"]
-	var details := ["Ускоряет восстановление городских объектов", "Главный символ города", "Дороги, связь и благоустройство", "Парки, освещение и зоны отдыха"]
-	var atlas_cells := [0, 5, 4, 2]
+	var details := ["Строительная техника и материалы", "Главный символ города", "Дороги и связь", "Парки, освещение и зоны отдыха"]
+	var atlas_cells := [0,5,4,2]
 	for index in range(names.size()):
-		var level := development_levels[index]
-		var panel := PanelContainer.new()
-		panel.custom_minimum_size.y = 178
-		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		panel.add_theme_stylebox_override("panel", NavigationArt.panel(true))
-		body.add_child(panel)
-		var content := VBoxContainer.new()
-		content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		content.add_theme_constant_override("separation", 5)
-		panel.add_child(content)
-		var main_row := HBoxContainer.new()
-		main_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		main_row.add_theme_constant_override("separation", 9)
-		content.add_child(main_row)
+		var level := development_level(index)
 		var image := TextureRect.new()
 		var thumbnail := AtlasTexture.new()
 		thumbnail.atlas = CONSTRUCTION_ART
-		thumbnail.region = Rect2(Vector2(CONSTRUCTION_CELLS[atlas_cells[index]]) * 192, Vector2(192, 192))
+		thumbnail.region = Rect2(Vector2(CONSTRUCTION_CELLS[atlas_cells[index]])*192,Vector2(192,192))
 		thumbnail.filter_clip = true
 		image.texture = thumbnail
-		image.custom_minimum_size = Vector2(76, 76)
+		image.custom_minimum_size = Vector2(100,91)
 		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		image.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		main_row.add_child(image)
-		var info := VBoxContainer.new()
-		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		main_row.add_child(info)
-		info.add_child(upgrade_heading(names[index], 27))
-		var detail := label(details[index], 20, Color("#dbe3eb"))
+		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var columns := upgrade_card_columns(image)
+		var info: VBoxContainer = columns.info
+		info.add_child(upgrade_heading(names[index],24))
+		var detail := label(details[index],18,Color("#dbe7f3"))
 		detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		info.add_child(detail)
-		var income_row := HBoxContainer.new()
-		income_row.add_theme_constant_override("separation", 5)
-		info.add_child(income_row)
-		var income_icon := texture_view(REDESIGN_ASSETS + "icons/income.svg", Vector2(24, 24))
-		income_icon.modulate = Color("#42ec69")
-		income_row.add_child(income_icon)
-		var income_preview := value_preview(Economy.development_rate(index, level), Economy.development_rate(index, mini(10, level + 1)), "монет/ч")
-		var income_text := label(income_preview, 21, Color("#82f493"))
-		income_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var income_text := label("",18,Color("#fff0b5"))
 		income_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		income_text.autowrap_mode = TextServer.AUTOWRAP_OFF
-		income_text.clip_text = true
-		income_row.add_child(income_text)
-		var progress_row := HBoxContainer.new()
-		progress_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		progress_row.add_theme_constant_override("separation", 7)
-		content.add_child(progress_row)
-		var level_label := label("Ур. %d" % level, 18, Color.WHITE)
-		level_label.custom_minimum_size.x = 62
-		progress_row.add_child(level_label)
-		var progress := ProgressBar.new()
-		progress.max_value = 10
-		progress.value = level
-		progress.show_percentage = false
-		progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		progress.custom_minimum_size.y = 13
-		progress.add_theme_stylebox_override("fill", style(Color("#36e75c"), 6, 0))
-		progress.add_theme_stylebox_override("background", style(Color("#39404d"), 6, 0))
-		progress_row.add_child(progress)
-		var action_row := HBoxContainer.new()
-		action_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		action_row.add_theme_constant_override("separation", 8)
-		content.add_child(action_row)
-		var next_cost := development_cost(index)
-		var price := HBoxContainer.new()
-		price.alignment = BoxContainer.ALIGNMENT_BEGIN
-		price.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		action_row.add_child(price)
-		if level < 10:
-			price.add_child(texture_view(REDESIGN_ASSETS + "icons/coin.svg", Vector2(24, 24)))
-		var amount := upgrade_heading("Максимум" if level >= 10 else format_number(next_cost), 23)
-		amount.autowrap_mode = TextServer.AUTOWRAP_OFF
-		price.add_child(amount)
-		var purchase := button("Улучшить", purchase_development.bind(index), 48, 21)
+		info.add_child(income_text)
+		var level_label := label("Ур. %d" % level,18,Color("#edf7ff"))
+		level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		info.add_child(level_label)
+		var progress := upgrade_card_meter(level,10)
+		info.add_child(progress)
+		var action: VBoxContainer = columns.action
+		var price := upgrade_card_price(action,"",true)
+		var purchase := workshop_style_button("Улучшить",purchase_development.bind(index,personal_wallet_account_id),"upgrade")
 		purchase.name = "DevelopmentPurchase%d" % index
 		development_purchase_buttons[index] = purchase
-		purchase.size_flags_horizontal = Control.SIZE_SHRINK_END
-		purchase.custom_minimum_size.x = 150
-		var green := StyleBoxFlat.new()
-		green.bg_color = Color("#39e75b")
-		green.border_color = Color("#8aff93")
-		green.set_border_width_all(1)
-		green.set_corner_radius_all(20)
-		green.content_margin_left = 7
-		green.content_margin_right = 7
-		for state in ["normal", "hover", "pressed"]:
-			purchase.add_theme_stylebox_override(state, green)
-		purchase.add_theme_color_override("font_color", Color("#09230e"))
-		purchase.disabled = level >= 10 or coins < next_cost
-		action_row.add_child(purchase)
+		development_rows[index] = {"amount":price.price,"income":income_text,"level_label":level_label,"bar":progress,"coin":price.coin}
+		action.add_child(purchase)
+	refresh_development_purchase_buttons()
+
+func accept_development_catalog(data: Dictionary, account: String) -> void:
+	server_development = {}
+	if not data.get("development") is Dictionary:
+		return
+	var catalog: Dictionary = data.development
+	for field in ["levels","prices","rates"]:
+		if not catalog.get(field) is Array or catalog[field].size() != 4:
+			return
+	var total := 0
+	for i in range(4):
+		for field in ["levels","prices","rates"]:
+			var value: Variant = catalog[field][i]
+			if not (value is int or value is float) or float(value) != floorf(float(value)):
+				return
+		var level := int(catalog.levels[i])
+		if level < 0 or level > 10:
+			return
+		var expected := Economy.price(Economy.DEVELOPMENT_COSTS[i],level) if level < 10 else 0
+		if int(catalog.prices[i]) != expected or int(catalog.rates[i]) != Economy.development_rate(i,level):
+			return
+		total += int(catalog.rates[i])
+	if catalog.get("hourly") == total:
+		server_development = catalog.duplicate(true)
+		server_development.owner = account
+
+func development_ready() -> bool:
+	return server_manager_income_active and personal_wallet_status == "server" and personal_income_upgrade_fresh \
+		and personal_upgrade_account_current() and server_development.get("owner","") == personal_wallet_account_id
+
+func server_development_rate() -> int:
+	return int(server_development.hourly) if development_ready() else 0
+
+func development_level(index: int) -> int:
+	if personal_wallet_blocks_local_economy():
+		return int(server_development.levels[index]) if development_ready() else 0
+	return development_levels[index]
 
 func development_cost(index: int) -> int:
+	if personal_wallet_blocks_local_economy():
+		return int(server_development.prices[index])*maxi(1,income_price_multiplier) if development_ready() else 0
 	return Economy.price(Economy.DEVELOPMENT_COSTS[index], development_levels[index])
 
-func purchase_development(index: int):
-	if index < 0 or index >= development_levels.size() or development_levels[index] >= 10:
+func purchase_server_development(index: int) -> void:
+	if not development_ready() or development_pending.has(index) or not personal_wallet_balance_fresh:
+		return
+	var owner := personal_wallet_account_id
+	var level := development_level(index)
+	var quoted_price := development_cost(index)
+	if level >= 10 or personal_wallet_balance < quoted_price:
+		return
+	var action := "dev:%d:%d:%s" % [index,level,owner]
+	development_pending[index] = action
+	refresh_development_purchase_buttons()
+	while (personal_income_upgrade_busy or personal_income_upgrade_status_busy) and development_pending.get(index) == action:
+		await get_tree().process_frame
+	if development_pending.get(index) != action:
+		return
+	if development_ready() and owner == personal_wallet_account_id and level == development_level(index) and quoted_price == development_cost(index) and personal_wallet_balance >= quoted_price:
+		await perform_personal_income_upgrade_action(action,quoted_price)
+	if development_pending.get(index) == action:
+		development_pending.erase(index)
+		refresh_development_purchase_buttons()
+
+func purchase_development(index: int, displayed_owner: Variant = null):
+	if displayed_owner != null and displayed_owner != personal_wallet_account_id:
+		return
+	if index < 0 or index >= development_levels.size():
+		return
+	if personal_wallet_blocks_local_economy():
+		await purchase_server_development(index)
+		return
+	if development_levels[index] >= 10:
 		return
 	if reject_local_personal_transaction("Локальное улучшение дохода"):
 		return
@@ -4602,6 +6002,9 @@ func map_city_level(city_name: String, row: Dictionary = {}) -> int:
 	return clampi(level,1,20)
 
 func map_page():
+	if city_coming_soon():
+		show_city_coming_soon()
+		return
 	var city_links := HBoxContainer.new()
 	body.add_child(city_links)
 	var my_city := game_button("Мой город","city",show_screen.bind(1),56,20)
@@ -4690,6 +6093,7 @@ func map_page():
 	status_panel.theme = preload("res://ui/visual_refresh/theme.tres")
 	status_panel.add_theme_stylebox_override("panel",profile_card_style())
 	body.add_child(status_panel)
+	TapReference.add_live_reflection(status_panel,14,0.60)
 	var status = label("ПРЕДПРОСМОТР • ТЕСТОВЫЕ УРОВНИ" if VisualPreview.active() else "ЗАГРУЗКА ОБЩЕГО ПРОГРЕССА…",15,GOLD)
 	status.name = "MapProgressStatus"
 	status_panel.add_child(status)
@@ -4698,8 +6102,10 @@ func map_page():
 		return
 	map_request_serial += 1
 	var serial = map_request_serial
+	var background := false
 	while is_instance_valid(map_area) and map_area.is_inside_tree() and serial == map_request_serial:
-		var result = await online_client.call_rpc("city_leaderboard",{},false)
+		var result = await OnlineClient.request_rpc(online_client,"city_leaderboard",{},false,background)
+		background = true
 		if not is_instance_valid(map_area) or not map_area.is_inside_tree() or serial != map_request_serial:
 			return
 		if result.ok and result.data is Array:
@@ -4839,128 +6245,158 @@ func map_detail(n: String):
 		stats_status.text = "НЕТ СВЯЗИ  •  ПОВТОРНАЯ ПРОВЕРКА" if entry.is_empty() else "ПОСЛЕДНИЕ СОХРАНЁННЫЕ ДАННЫЕ"
 
 func server_tap_achievements_page() -> void:
-	body.add_theme_constant_override("separation",9)
-	body.add_child(label("Задачи",30,GOLD))
-	body.add_child(game_button("Открыть сундук", "gift", open_chest_page, 64, 19, true))
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation",7)
-	body.add_child(tabs)
-	for i in range(3):
-		var tab := upgrade_section_button(["Ежедневные","Еженедельные","Особые"][i],open_quests.bind(i),i == 2)
-		add_reward_dot(tab,task_category_has_reward(i),12.0,6.0,4.0)
-		tabs.add_child(tab)
-	body.add_child(label("Пороговые достижения",27,GOLD))
-	body.add_child(label("Прогресс считается по подтверждённым сервером тапам. Ниже показана выплачиваемая личная награда.",16,Color("#cbd2dc")))
+	add_task_tabs()
+	if personal_server_periodic_tasks_fresh and not personal_super_gift_task.is_empty():
+		task_card("Подари другу 1 000 супермонет",int(personal_super_gift_task.progress),1000,int(personal_super_gift_task.reward),bool(personal_super_gift_task.claimed),claim_personal_periodic_tap_task.bind("gift_supercoins_1000"))
 	if not personal_server_tap_achievements_fresh or personal_wallet_status != "server":
-		body.add_child(label("Нет свежих данных сервера. Награды временно недоступны.",17,Color("#e8c86c")))
+		task_connection_notice()
 		return
-	body.add_child(label("Городской жетонный бонус этим действием не меняется.",15,Color("#aebdcb")))
-	body.add_child(label("Множитель премий: ×%d · %s · высшее звание подтверждено сервером." % [personal_server_reward_multiplier,PlayerRanks.NAMES[personal_server_reward_rank_index]],15,Color("#aebdcb")))
 	for goal in [100,1000,10000,50000,100000]:
 		task_card("Всего тапов: %s" % format_number(goal),personal_server_confirmed_taps,goal,goal*2,goal in personal_server_tap_achievements_claimed,claim_achievement.bind(goal),0)
 
-func add_server_task_navigation() -> void:
+func add_server_task_navigation(_compact: bool = false) -> void:
+	add_task_tabs()
+
+func add_task_tabs() -> void:
 	body.add_theme_constant_override("separation",9)
-	body.add_child(label("Задачи",30,GOLD))
-	body.add_child(game_button("Открыть сундук", "gift", open_chest_page, 64, 19, true))
+	task_fixed_header = VBoxContainer.new()
+	task_fixed_header.name = "TaskFixedHeader"
+	task_fixed_header.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	task_fixed_header.custom_minimum_size.x = maxf(0.0,size.x-40.0)
+	task_fixed_header.add_theme_constant_override("separation",8)
+	root.add_child(task_fixed_header)
+	root.move_child(task_fixed_header,scroll_view.get_index())
+	var titles := VBoxContainer.new()
+	titles.custom_minimum_size.y = 85
+	titles.alignment = BoxContainer.ALIGNMENT_CENTER
+	const TITLES := ["Ежедневные задания","Еженедельные задания","Особые задания","Мини-игры"]
+	var heading := upgrade_heading(TITLES[quest_filter],36)
+	heading.name = "TaskSectionTitle"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	titles.add_child(heading)
+	titles.add_child(label("Выполняй задания и получай награды",18,Color("#bfc1cc")))
+	task_fixed_header.add_child(titles)
 	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation",7)
-	body.add_child(tabs)
-	for i in range(3):
-		var tab := upgrade_section_button(["Ежедневные","Еженедельные","Особые"][i],open_quests.bind(i),i == quest_filter)
-		add_reward_dot(tab,task_category_has_reward(i),12.0,6.0,4.0)
+	tabs.name = "TaskSectionTabs"
+	tabs.add_theme_constant_override("separation",4)
+	task_fixed_header.add_child(tabs)
+	install_section_scroll_wrapper("TaskScrollContent")
+	for i in range(QUEST_TAB_NAMES.size()):
+		var tab := workshop_style_button(QUEST_TAB_NAMES[i],switch_task_tab.bind(i),"amber" if i == quest_filter else "navy",14 if i == 1 else 16)
+		tab.set_meta("selected",i == quest_filter)
+		tab.size_flags_stretch_ratio = 1.24 if i == 1 else 1.0
+		var title_width := UI_FONT.get_string_size(tab.text,HORIZONTAL_ALIGNMENT_LEFT,-1,tab.get_theme_font_size("font_size")).x
+		tab.custom_minimum_size = Vector2(ceilf(title_width)+8.0,54)
+		add_reward_dot(tab,task_category_has_reward(i),10.0,5.0,4.0)
 		tabs.add_child(tab)
 
+func switch_task_tab(index: int) -> void:
+	if current != 2 or index == quest_filter or index < 0 or index >= QUEST_TAB_NAMES.size():
+		return
+	var direction := 1 if index > quest_filter else -1
+	open_quests(index)
+	slide_upgrade_content(task_fixed_header,direction)
+
 func server_daily_tasks_page() -> void:
-	add_server_task_navigation()
-	body.add_child(label("Ежедневные задания",25,GOLD))
-	body.add_child(label("Серверный день UTC. Учитываются только подтверждённые серверные события.",15,Color("#aebdcb")))
-	coin_hunter_daily_task_card()
-	tower_guard_daily_task_card()
+	add_server_task_navigation(true)
+	var list_header := HBoxContainer.new()
+	body.add_child(list_header)
+	list_header.add_child(DailyTaskBoard.ornament(self))
+	var list_title := upgrade_heading("На сегодня",24)
+	list_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list_header.add_child(list_title)
+	var reset_label := label("Обновление · 00:00 UTC",15,Color("#aebdcb"))
+	reset_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	list_header.add_child(reset_label)
 	if not personal_server_daily_task_fresh or personal_wallet_status != "server":
-		body.add_child(label("Состояние сервера загружается; награды пока недоступны.",16,Color("#e8c86c")))
+		task_connection_notice()
 		return
-	task_card("Ежедневный вход · %s UTC" % personal_server_daily_period,1,1,500,personal_server_daily_login_claimed,claim_personal_daily_login,0)
+	task_card("Ежедневный вход",1,1,500,personal_server_daily_login_claimed,claim_personal_daily_login,0)
 	if not personal_server_periodic_tasks_fresh:
-		body.add_child(label("Прогресс тапов и ускорений ожидает ответа сервера.",16,Color("#e8c86c")))
+		body.add_child(label("Не удалось обновить прогресс тапов и ускорений.",16,Color("#e8c86c")))
 		return
-	task_card("1 000 подтверждённых тапов · %s UTC" % personal_server_daily_period,personal_server_daily_confirmed_taps,1000,3000,personal_server_daily_taps_claimed,claim_personal_periodic_tap_task.bind("daily_confirmed_taps_1000"),0)
-	task_card("Активировать ускорение · %s UTC" % personal_server_daily_period,mini(personal_server_daily_boost_count,1),1,750,personal_server_daily_boost_claimed,claim_personal_periodic_tap_task.bind("daily_boost"),0)
-	task_unavailable_card("Вклад в город и строительство", "Требует отдельного серверного события вклада. Локальный счётчик онлайн-награду не открывает.")
-	task_unavailable_card("Приглашение друга", "Требует подтверждённого серверного события приглашения.")
-	body.add_child(label("Награды заданий увеличиваются по наивысшему серверному званию. Городские жетоны и локальная сила не используются.",15,Color("#aebdcb")))
+	task_card("1 000 тапов",personal_server_daily_confirmed_taps,1000,3000,personal_server_daily_taps_claimed,claim_personal_periodic_tap_task.bind("daily_confirmed_taps_1000"),0)
+	task_card("Активировать ускорение",mini(personal_server_daily_boost_count,1),1,750,personal_server_daily_boost_claimed,claim_personal_periodic_tap_task.bind("daily_boost"),0)
+	body.add_child(label("Чем выше достигнутое звание, тем больше награда",15,Color("#aebdcb")))
+
+func refresh_daily_tasks_after_utc_rollover() -> void:
+	if personal_daily_rollover_busy or current != 2 or not game_unlocked or personal_wallet_status != "server":
+		return
+	if personal_server_daily_period.is_empty() or personal_server_daily_period >= Time.get_date_string_from_system(true):
+		return
+	var account_id := personal_wallet_account_id
+	if account_id.is_empty() or account_id != str(online_client.user_id):
+		return
+	personal_daily_rollover_busy = true
+	await refresh_personal_daily_tasks_status(account_id,true)
+	personal_daily_rollover_busy = false
+	if current == 2 and account_id == str(online_client.user_id) and account_id == personal_wallet_account_id:
+		show_screen(2)
+
+const DailyTaskBoard := preload("res://ui/daily_task_board.gd")
+
+func mini_game_daily_queue() -> void:
+	if personal_wallet_status != "server":
+		return
+	var hunter_available := personal_server_coin_hunter_status_fresh and personal_server_coin_hunter_enabled
+	var tower_available := personal_server_tower_guard_status_fresh and personal_server_tower_guard_enabled
+	var completed := int(hunter_available and personal_server_coin_hunter_claimed) + int(tower_available and personal_server_tower_guard_claimed)
+	body.add_child(DailyTaskBoard.queue_header(self,completed,int(hunter_available)+int(tower_available)))
+	if hunter_available and not personal_server_coin_hunter_claimed:
+		coin_hunter_daily_task_card()
+		return
+	if tower_available and not personal_server_tower_guard_claimed:
+		tower_guard_daily_task_card(hunter_available and personal_server_coin_hunter_claimed)
+		return
+	if not hunter_available and not tower_available and personal_server_coin_hunter_status_fresh and personal_server_tower_guard_status_fresh:
+		task_unavailable_card("Охотник за монетами", "Поймай монету. Сервер пока не принимает прохождения для награды.")
+		task_unavailable_card("Страж башни", "Отрази волну. Сервер пока не принимает прохождения для награды.")
+		return
+	var title := "Задания мини-игр пока закрыты"
+	var detail := "В мини-игры можно играть в обычном режиме."
+	if not personal_server_coin_hunter_status_fresh or not personal_server_tower_guard_status_fresh:
+		if personal_server_daily_task_fresh:
+			task_connection_notice()
+		return
+	elif hunter_available or tower_available:
+		title = "На сегодня всё выполнено"
+		detail = "Новые задания появятся в 00:00 UTC."
+		var complete := PanelContainer.new()
+		complete.name = "MiniGameTasksDone"
+		complete.add_theme_stylebox_override("panel",task_panel_style(false,true))
+		body.add_child(complete)
+		var message := VBoxContainer.new()
+		message.add_theme_constant_override("separation",6)
+		complete.add_child(message)
+		message.add_child(label(title,19,Color("#64d9c4")))
+		message.add_child(label(detail,15,Color("#d4e4ee")))
+		return
+	task_unavailable_card(title,detail)
 
 func coin_hunter_daily_task_card() -> void:
-	if personal_wallet_status != "server":
-		return
-	if personal_server_coin_hunter_status_fresh and personal_server_coin_hunter_enabled:
-		body.add_child(label("Catch one server-verified coin to unlock this reward.",13,Color("#aebdcb")))
-		task_card("Охотник за монетами: завершить 1 серверный забег",personal_server_coin_hunter_runs_today,1,personal_server_coin_hunter_reward,personal_server_coin_hunter_claimed,claim_personal_coin_hunter_task,0)
-	else:
-		task_unavailable_card("Охотник за монетами: завершить 1 серверный забег", "Зачёт ждёт включённой версии правил и актуального ответа сервера; локальный рекорд не учитывается.")
+	var progress := clampi(personal_server_coin_hunter_runs_today,0,1)
+	var claim := progress == 1
+	body.add_child(DailyTaskBoard.hero(self,
+		"CoinHunterTask", "Охотник за монетами", "Поймай особую монету и заверши забег.",
+		progress, format_number(personal_server_coin_hunter_reward), "Получить" if claim else "Играть",
+		claim_personal_coin_hunter_task if claim else open_native_coin_hunter.bind(true), false, not claim))
 
-func tower_guard_daily_task_card() -> void:
-	if personal_wallet_status != "server":
-		return
-	var title := "Tower Guard: пройди серверную волну"
-	if not personal_server_tower_guard_status_fresh:
-		task_unavailable_card(title,"Не удалось обновить серверный статус. Награда не начисляется локально.")
-		return
-	if not personal_server_tower_guard_enabled:
-		task_unavailable_card(title,"Серверный запуск и выплата выключены. Случайная офлайн-игра работает отдельно.")
-		return
-	var shell := PanelContainer.new()
-	shell.custom_minimum_size.y = 106
-	shell.add_theme_stylebox_override("panel",task_panel_style(not personal_server_tower_guard_claimed,personal_server_tower_guard_claimed))
-	body.add_child(shell)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation",11)
-	shell.add_child(row)
-	var icon_tile := PanelContainer.new()
-	icon_tile.custom_minimum_size = Vector2(58,58)
-	icon_tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	icon_tile.add_theme_stylebox_override("panel",task_icon_style())
-	row.add_child(icon_tile)
-	var icon_center := CenterContainer.new()
-	icon_tile.add_child(icon_center)
-	var task_icon := resource_icon(REDESIGN_ASSETS+"icons/tasks.svg",Vector2(34,34))
-	task_icon.modulate = Color("#e9c66c")
-	icon_center.add_child(task_icon)
-	var info := VBoxContainer.new()
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	info.add_theme_constant_override("separation",5)
-	row.add_child(info)
-	var caption := upgrade_heading(title,17)
-	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_child(caption)
-	info.add_child(label("+%s монет · звание ×%d" % [format_number(personal_server_tower_guard_reward),personal_server_reward_multiplier],15,Color("#f0c66d")))
-	var status := VBoxContainer.new()
-	status.custom_minimum_size.x = 148
-	status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(status)
-	if personal_server_tower_guard_claimed:
-		status.add_child(label("Выполнено сегодня",14,Color("#64d9c4")))
-	else:
-		var start_button := button("Начать волну",Callable(self,"start_personal_tower_guard_task"),44,15)
-		start_button.add_theme_font_override("font",get_profile_bold_font())
-		start_button.add_theme_stylebox_override("normal",task_claim_style())
-		start_button.add_theme_stylebox_override("hover",task_claim_style(true))
-		start_button.add_theme_stylebox_override("pressed",task_claim_style(true))
-		start_button.add_theme_stylebox_override("focus",task_claim_style(true))
-		start_button.add_theme_color_override("font_color",Color("#102033"))
-		status.add_child(start_button)
-	return
-	task_unavailable_card("Tower Guard: доказать победу в волне", "Серверный валидатор детерминированной волны не подключён к игровой сцене. Онлайн-награда и её переключатель выключены.")
+func tower_guard_daily_task_card(prior_paid: bool) -> void:
+	body.add_child(DailyTaskBoard.hero(self,
+		"TowerGuardTask", "Страж башни", "Отрази одну зачётную волну осколков.",
+		clampi(personal_server_tower_guard_qualified_today,0,1), format_number(personal_server_tower_guard_reward),
+		"Начать волну", start_personal_tower_guard_task, prior_paid))
 
 func server_weekly_tasks_page() -> void:
 	add_server_task_navigation()
-	body.add_child(label("Еженедельные задания",25,GOLD))
-	if not personal_server_periodic_tasks_fresh or personal_wallet_status != "server":
-		task_unavailable_card("15 000 подтверждённых тапов", "Прогресс появится после ответа сервера. Клиентский недельный счётчик награду не открывает.")
-		return
-	task_card("15 000 подтверждённых тапов · неделя с %s UTC" % personal_server_week_start,personal_server_weekly_confirmed_taps,15000,12000,personal_server_weekly_taps_claimed,claim_personal_periodic_tap_task.bind("weekly_confirmed_taps_15000"),0)
-	body.add_child(label("Считаются уникальные принятые сервером нажатия с начала недели UTC. 12 000 — базовая личная награда звания «Новичок»; множитель ранга ещё не подключён. Локальная сила и жетоны не учитываются.",15,Color("#aebdcb")))
+	var ready := personal_server_periodic_tasks_fresh and personal_wallet_status == "server"
+	var detail := "Сделай 15 000 тапов за неделю. Сброс прогресса: понедельник, 00:00 UTC."
+	if ready and not personal_server_week_start.is_empty():
+		detail += "\nТекущая неделя с %s" % personal_server_week_start
+	task_card("15 000 тапов",personal_server_weekly_confirmed_taps,15000,12000,personal_server_weekly_taps_claimed,claim_personal_periodic_tap_task.bind("weekly_confirmed_taps_15000"),0,detail,ready)
+	if not ready:
+		task_connection_notice()
+
 
 func task_unavailable_card(title: String, detail: String) -> void:
 	var shell := PanelContainer.new()
@@ -4968,6 +6404,7 @@ func task_unavailable_card(title: String, detail: String) -> void:
 	shell.theme = preload("res://ui/visual_refresh/theme.tres")
 	shell.add_theme_stylebox_override("panel",task_panel_style(false,false))
 	body.add_child(shell)
+	TapReference.add_live_reflection(shell,26,0.62)
 	var info := VBoxContainer.new()
 	info.add_theme_constant_override("separation",4)
 	shell.add_child(info)
@@ -4979,10 +6416,56 @@ func task_unavailable_card(title: String, detail: String) -> void:
 	info.add_child(unavailable)
 
 func open_quests(filter: int):
+	if current == 2 and quest_filter != filter:
+		play_page_flip()
 	quest_filter = filter
-	show_screen(2)
+	var missing := not personal_server_periodic_tasks_fresh or not personal_server_daily_task_fresh
+	if filter == MINIGAMES_QUEST_TAB:
+		missing = not personal_server_coin_hunter_status_fresh or not personal_server_tower_guard_status_fresh
+	elif filter == 2:
+		missing = missing or not personal_server_tap_achievements_fresh
+	if server_manager_income_active and not personal_wallet_status_busy and not task_reload_busy and (personal_wallet_status != "server" or missing):
+		reload_task_board(true)
+	else:
+		show_screen(2)
 
-func task_card(title: String, value: int, goal: int, reward: int, done: bool, action: Callable, super_reward: int = 0):
+func reload_task_board(opening := false) -> void:
+	if task_reload_busy or personal_wallet_status_busy:
+		return
+	task_reload_busy = true
+	if opening:
+		show_screen(2)
+	else:
+		redraw_task_board()
+	var account := str(online_client.user_id)
+	var filter: int = quest_filter
+	if personal_wallet_status != "server":
+		await refresh_personal_wallet_status(account)
+	elif filter == 0:
+		await refresh_personal_daily_tasks_status(account)
+	elif filter == 1:
+		await load_periodic_tasks_status(account,personal_wallet_request_generation)
+	elif filter == MINIGAMES_QUEST_TAB:
+		var mini := TaskBoardMiniReads.new()
+		finish_task_board_mini_read(refresh_personal_coin_hunter_task_status.bind(account,-1,true),mini)
+		finish_task_board_mini_read(refresh_personal_tower_guard_task_status.bind(account,-1,true),mini)
+		if mini.pending > 0:
+			await mini.done
+	else:
+		var reads := TaskBoardMiniReads.new()
+		finish_task_board_mini_read(refresh_personal_tap_achievements_status.bind(account),reads)
+		await load_periodic_tasks_status(account,personal_wallet_request_generation)
+		if reads.pending > 1:
+			redraw_task_board()
+			reads.finish()
+			await reads.done
+	task_reload_busy = false
+	if current == 2 and account == str(online_client.user_id) and account == personal_wallet_account_id:
+		redraw_task_board()
+		if quest_filter != filter:
+			open_quests.call_deferred(quest_filter)
+
+func task_card(title: String, value: int, goal: int, reward: int, done: bool, action: Callable, super_reward: int = 0, detail: String = "", available: bool = true):
 	if server_manager_income_active and personal_wallet_status == "server" and personal_server_reward_rank_index >= 0:
 		match action.get_method():
 			"claim_personal_daily_login":
@@ -4995,43 +6478,30 @@ func task_card(title: String, value: int, goal: int, reward: int, done: bool, ac
 				reward = personal_server_coin_hunter_reward
 			"claim_achievement":
 				reward *= personal_server_reward_multiplier
-	var shell := PanelContainer.new()
-	var claimable := not done and value >= goal
-	shell.custom_minimum_size.y = 106
-	shell.theme = preload("res://ui/visual_refresh/theme.tres")
-	shell.add_theme_stylebox_override("panel",task_panel_style(claimable,done))
-	body.add_child(shell)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation",11)
-	shell.add_child(row)
+	var claimable := available and not done and value >= goal
 	var icon_name := "calendar" if title == "Зайди в игру" else ("build" if title.begins_with("Строитель") or title.begins_with("Внеси вклад") else ("coin" if title.begins_with("Потратить") else ("tap" if title.contains("нажат") or title.begins_with("Мастер") else "tasks")))
 	if title.begins_with("Пригласи") or title.begins_with("Поделись"):
 		icon_name = "friends"
 	elif title.begins_with("Используй буст"):
 		icon_name = "energy"
-	var icon_tile := PanelContainer.new()
-	icon_tile.custom_minimum_size = Vector2(58,58)
-	icon_tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	icon_tile.add_theme_stylebox_override("panel",task_icon_style())
-	row.add_child(icon_tile)
-	var icon_center := CenterContainer.new()
-	icon_tile.add_child(icon_center)
-	var task_icon := resource_icon(REDESIGN_ASSETS+"icons/%s.svg" % icon_name,Vector2(34,34))
-	task_icon.modulate = Color("#e9c66c")
-	icon_center.add_child(task_icon)
-
-	var info := VBoxContainer.new()
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var task_icon := texture_view(REDESIGN_ASSETS+"icons/%s.svg" % icon_name,Vector2(100,91))
+	if icon_name != "coin":
+		task_icon.set_meta("theme_ink",true)
+	var columns := upgrade_card_columns(task_icon,task_panel_style(claimable,done))
+	columns.card.name = "TaskCard"
+	var info: VBoxContainer = columns.info
 	info.add_theme_constant_override("separation",4)
-	row.add_child(info)
-	var caption := upgrade_heading(title,19)
-	caption.add_theme_font_override("font",shop_font(true))
+	var caption := upgrade_heading(title,21)
 	caption.custom_minimum_size.y = 27
 	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	caption.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	info.add_child(caption)
+	if not detail.is_empty():
+		var description := label(detail,15,Color("#bfcee0"))
+		description.name = "TaskDescription"
+		description.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		info.add_child(description)
 	var reward_row := HBoxContainer.new()
 	reward_row.custom_minimum_size.y = 22
 	reward_row.add_theme_constant_override("separation",3)
@@ -5048,45 +6518,30 @@ func task_card(title: String, value: int, goal: int, reward: int, done: bool, ac
 		super_amount.autowrap_mode = TextServer.AUTOWRAP_OFF
 		reward_row.add_child(super_amount)
 
-	var status := VBoxContainer.new()
-	status.custom_minimum_size.x = 148
-	status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	status.add_theme_constant_override("separation",5)
-	row.add_child(status)
+	var status: VBoxContainer = columns.action
+	var progress_label := label("%s / %s" % [format_number(mini(value,goal)),format_number(goal)],16,Color("#d5e3ef"))
+	progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	progress_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	info.add_child(progress_label)
+	var progress := upgrade_card_meter(value,goal)
+	progress.name = "TaskProgress"
+	info.add_child(progress)
 	if done:
-		var done_label := label("✓ Получено",16,Color("#64d9c4"))
-		done_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		status.add_child(done_label)
-	elif claimable:
-		var claim_button := button("Забрать",action,44,17)
-		claim_button.add_theme_font_override("font",get_profile_bold_font())
-		claim_button.add_theme_stylebox_override("normal",task_claim_style())
-		claim_button.add_theme_stylebox_override("hover",task_claim_style(true))
-		claim_button.add_theme_stylebox_override("pressed",task_claim_style(true))
-		claim_button.add_theme_stylebox_override("focus",task_claim_style(true))
-		claim_button.add_theme_color_override("font_color",Color("#102033"))
+		var badge := claimed_reward_badge("✓ Получено")
+		badge.name = "TaskClaimedFrame"
+		status.add_child(badge)
+	else:
+		var claim_button := workshop_style_button("Получить",action,"upgrade",17)
+		claim_button.name = "TaskClaim"
+		claim_button.disabled = not claimable
 		claim_button.add_theme_color_override("font_hover_color",Color("#102033"))
 		claim_button.add_theme_color_override("font_pressed_color",Color("#102033"))
-		add_reward_dot(claim_button,true,12.0,7.0,5.0)
+		add_reward_dot(claim_button,claimable,12.0,7.0,5.0)
 		status.add_child(claim_button)
-	else:
-		var progress_label := label("%s / %s" % [format_number(value),format_number(goal)],15,Color("#d5e3ef"))
-		progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		progress_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-		status.add_child(progress_label)
-		var progress := ProgressBar.new()
-		progress.max_value = goal
-		progress.value = value
-		progress.show_percentage = false
-		progress.custom_minimum_size.y = 10
-		progress.add_theme_stylebox_override("background",profile_progress_style(Color("#363636"),6))
-		progress.add_theme_stylebox_override("fill",profile_progress_style(Color("#d5aa47"),6))
-		status.add_child(progress)
 
 func task_panel_style(claimable: bool, done: bool) -> StyleBoxFlat:
-	var panel := StyleBoxFlat.new()
-	panel.bg_color = Color("#29362cf5") if claimable else Color("#202a25f4")
-	panel.border_color = Color("#a99a73") if claimable else (Color("#729985") if done else Color("#48584f"))
+	var panel := upgrade_glass_card_style()
+	panel.border_color = Color("#cba45e") if claimable else (Color("#4e947e") if done else panel.border_color)
 	panel.set_border_width_all(2 if claimable else 1)
 	panel.set_corner_radius_all(12)
 	panel.set_content_margin(SIDE_LEFT,12.0)
@@ -5100,8 +6555,8 @@ func task_panel_style(claimable: bool, done: bool) -> StyleBoxFlat:
 
 func task_icon_style() -> StyleBoxFlat:
 	var panel := StyleBoxFlat.new()
-	panel.bg_color = Color("#303e35")
-	panel.border_color = Color("#55665a")
+	panel.bg_color = Color("#172a3d")
+	panel.border_color = Color("#55697e")
 	panel.set_border_width_all(1)
 	panel.set_corner_radius_all(10)
 	panel.set_content_margin_all(4.0)
@@ -5118,6 +6573,9 @@ func task_claim_style(highlighted: bool = false) -> StyleBoxFlat:
 
 func quests_page():
 	check_day()
+	if quest_filter == MINIGAMES_QUEST_TAB:
+		mini_games_page()
+		return
 	if server_manager_income_active and quest_filter == 0:
 		server_daily_tasks_page()
 		return
@@ -5127,36 +6585,11 @@ func quests_page():
 	if server_manager_income_active and quest_filter == 2:
 		server_tap_achievements_page()
 		return
-	body.add_theme_constant_override("separation",9)
-	var title_row := HBoxContainer.new()
-	title_row.add_theme_constant_override("separation",9)
-	title_row.custom_minimum_size.y = 44
-	title_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	var title_icon := resource_icon(REDESIGN_ASSETS+"icons/tasks.svg",Vector2(32,32))
-	title_icon.modulate = Color("#e9c66c")
-	title_row.add_child(title_icon)
-	var title_text := upgrade_heading("Задания",34)
-	title_text.autowrap_mode = TextServer.AUTOWRAP_OFF
-	title_row.add_child(title_text)
-	body.add_child(title_row)
-	var subtitle := label("Выполняйте задания и получайте награды",19,Color("#d4e4ee"))
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	body.add_child(subtitle)
-	body.add_child(game_button("Сундук наград", "gift", open_chest_page, 64, 19, true))
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation",7)
-	body.add_child(tabs)
-	for i in range(3):
-		var tab_caption: String = ["Ежедневные","Еженедельные","Особые"][i]
-		var tab := upgrade_section_button(tab_caption,open_quests.bind(i),i == quest_filter)
-		add_reward_dot(tab,task_category_has_reward(i),12.0,6.0,4.0)
-		tabs.add_child(tab)
+	add_task_tabs()
 	if quest_filter == 0:
 		task_card("Зайди в игру",1,1,500,daily_reward_day == day,claim_daily,1)
 		var tap_bonus := tap_task_reward(FEATURED_TASK_REWARD)
 		task_card("Сделай 1 000 нажатий",daily_taps,FEATURED_TASK_GOAL,tap_bonus,FEATURED_TASK_ID in claimed,claim.bind(FEATURED_TASK_ID,tap_bonus,2,10),10)
-		task_card("Внеси вклад в строительство",daily_contributions,1,2000,9 in claimed,claim.bind(9,2000,2,5),5)
-		task_card("Поделись ссылкой",daily_invites,1,1000,10 in claimed,claim.bind(10,1000,2,2),2)
 		task_card("Используй буст",daily_boosts,1,750,11 in claimed,claim.bind(11,750,2,3),3)
 	elif quest_filter == 1:
 		task_card("15 000 нажатий за неделю",weekly_taps,15000,tap_task_reward(WEEKLY_TAP_REWARD),weekly_claimed,claim_weekly,50)
@@ -5186,6 +6619,7 @@ func claim_personal_server_tap_achievement(goal: int) -> void:
 	if goal not in [100, 1000, 10000, 50000, 100000] or goal in personal_server_tap_achievements_claimed or personal_server_confirmed_taps < goal:
 		return
 	personal_server_tap_achievement_busy = true
+	next_task_read("achievements")
 	var response: Dictionary = await online_client.call_rpc("game_personal_tap_achievement_claim_v1", {"p_goal":goal})
 	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id:
 		personal_server_tap_achievement_busy = false
@@ -5204,7 +6638,7 @@ func claim_personal_server_tap_achievement(goal: int) -> void:
 		personal_server_tap_achievements_fresh = false
 		refresh()
 		return
-	personal_wallet_balance = int(data.balance)
+	set_verified_personal_balance(int(data.balance))
 	personal_wallet_balance_fresh = true
 	personal_server_confirmed_taps = maxi(0, int(data.confirmed_taps))
 	personal_server_tap_achievements_claimed.clear()
@@ -5227,6 +6661,7 @@ func claim_personal_daily_login() -> void:
 	if personal_server_daily_login_claimed or personal_server_daily_period.is_empty():
 		return
 	personal_server_daily_claim_busy = true
+	next_task_read("periodic")
 	var response: Dictionary = await online_client.call_rpc("game_personal_claim_daily_login_v1")
 	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id:
 		personal_server_daily_claim_busy = false
@@ -5245,7 +6680,7 @@ func claim_personal_daily_login() -> void:
 		personal_server_daily_task_fresh = false
 		refresh()
 		return
-	personal_wallet_balance = int(data.balance)
+	set_verified_personal_balance(int(data.balance))
 	personal_wallet_balance_fresh = true
 	personal_server_daily_period = str(data.period_start)
 	personal_server_daily_period_ends_at = str(data.period_ends_at)
@@ -5262,9 +6697,10 @@ func claim_personal_periodic_tap_task(task_id: String) -> void:
 	var account_id := str(online_client.user_id)
 	if personal_server_periodic_task_claim_busy or not personal_server_periodic_tasks_fresh or personal_wallet_status != "server" or not personal_wallet_balance_fresh:
 		return
-	if task_id not in ["daily_confirmed_taps_1000","daily_boost","weekly_confirmed_taps_15000"]:
+	if task_id not in ["daily_confirmed_taps_1000","daily_boost","weekly_confirmed_taps_15000","gift_supercoins_1000"]:
 		return
 	personal_server_periodic_task_claim_busy = true
+	next_task_read("periodic")
 	var response: Dictionary = await online_client.call_rpc("game_personal_claim_periodic_tap_task_v1", {"p_task_id":task_id})
 	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id:
 		personal_server_periodic_task_claim_busy = false
@@ -5281,7 +6717,7 @@ func claim_personal_periodic_tap_task(task_id: String) -> void:
 		personal_server_periodic_tasks_fresh = false
 		show_screen(2)
 		return
-	personal_wallet_balance = int(data.balance)
+	set_verified_personal_balance(int(data.balance))
 	personal_wallet_balance_fresh = true
 	personal_wallet_request_generation += 1
 	personal_wallet_status_busy = false
@@ -5299,6 +6735,7 @@ func claim_personal_coin_hunter_task() -> void:
 	if personal_server_coin_hunter_runs_today < 1:
 		return
 	personal_server_coin_hunter_claim_busy = true
+	next_task_read("hunter")
 	var response: Dictionary = await online_client.call_rpc("game_personal_claim_coin_hunter_task_v1")
 	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id:
 		personal_server_coin_hunter_claim_busy = false
@@ -5315,12 +6752,13 @@ func claim_personal_coin_hunter_task() -> void:
 		await refresh_personal_coin_hunter_task_status(account_id)
 		refresh()
 		return
-	personal_wallet_balance = int(data.balance)
+	set_verified_personal_balance(int(data.balance))
 	personal_wallet_balance_fresh = true
 	personal_server_coin_hunter_claimed = true
 	personal_server_coin_hunter_status_fresh = true
 	if data.has("reward_rank_index"):
 		personal_server_reward_rank_index = clampi(int(data.reward_rank_index),0,10)
+		remember_verified_personal_rank(personal_server_reward_rank_index)
 		personal_server_reward_multiplier = clampi(int(data.get("reward_multiplier",personal_server_reward_rank_index+1)),1,11)
 	personal_wallet_request_generation += 1
 	personal_wallet_status_busy = false
@@ -5333,10 +6771,20 @@ func claim_personal_coin_hunter_task() -> void:
 	show_screen(2)
 
 func change_rank_filter(index: int):
+	if rank_filter != index:
+		play_page_flip()
 	rank_filter = index
 	show_screen(4)
 
 func online_page(mode: String):
+	if mode == "admin":
+		if is_instance_valid(get_node_or_null("OwnerConsole")):
+			return
+		var console := preload("res://ui/admin_console.gd").new()
+		add_child(console)
+		console.setup(self,online_client)
+		register_window_sound(console)
+		return
 	if mode in ["chat","chat_rooms"] and not text_chat_enabled:
 		notify("Текстовый чат выключен в настройках")
 		return
@@ -5400,12 +6848,61 @@ func toggle_text_chat():
 	save_gameplay_settings()
 	refresh_settings()
 
+func queue_appearance_node(node: Node) -> void:
+	if is_instance_valid(get_node_or_null("OwnerConsole")) and get_node("OwnerConsole").is_ancestor_of(node):
+		return
+	if game_unlocked and is_ancestor_of(node):
+		apply_added_appearance.call_deferred(node.get_instance_id())
+
+func apply_added_appearance(id: int) -> void:
+	var node := instance_from_id(id) as Node
+	if is_instance_valid(node) and is_ancestor_of(node):
+		appearance.apply_node(node)
+
+func change_game_appearance(mode: int) -> void:
+	if not GameAppearance.NAMES.has(mode) or mode == appearance_mode:
+		return
+	appearance_mode = mode
+	appearance.mode = mode
+	save_gameplay_settings()
+	appearance.apply_tree(self)
+
 func settings_page():
 	if is_instance_valid(settings_overlay):
 		return
 	settings_overlay = preload("res://ui/settings_overlay.gd").new()
 	add_child(settings_overlay)
 	settings_overlay.setup(self)
+	register_window_sound(settings_overlay)
+
+func can_offer_account_sign_out() -> bool:
+	return game_unlocked and not wizard_active and not VisualPreview.active() 			and is_instance_valid(online_client) and OnlineClient.valid_account_id(str(online_client.user_id))
+
+func sign_out_current_account() -> void:
+	if not can_offer_account_sign_out() or get_tree().current_scene != self:
+		return
+	if login_busy or online_client.auth_busy or transfer_busy or cloud_sync_busy 			or confirmed_tap_draining or confirmed_tap_busy or personal_upgrade_busy 			or personal_income_upgrade_busy or personal_ordinary_manager_busy:
+		report_sign_out_error("Подожди завершения операции и попробуй снова.")
+		return
+	if not city.is_empty() and not save_game():
+		report_sign_out_error("Не удалось сохранить прогресс. Ты всё ещё в аккаунте.")
+		return
+	if not online_client.clear_local_google_session():
+		report_sign_out_error("Не удалось завершить сеанс на этом устройстве. Попробуй снова.")
+		return
+	game_unlocked = false
+	login_timer.stop()
+	# Reload rather than carrying account state or callbacks into another sign-in.
+	if get_tree().reload_current_scene() != OK:
+		login_screen()
+		login_busy = true
+		set_login_ui(true, "Ты вышел из аккаунта. Перезапусти игру.", false, false)
+
+func report_sign_out_error(message: String) -> void:
+	if is_instance_valid(settings_overlay):
+		settings_overlay.show_sign_out_error(message)
+	else:
+		notify(message)
 
 func close_settings():
 	if is_instance_valid(settings_overlay):
@@ -5419,40 +6916,38 @@ func about_page():
 	body.add_child(button("Политика конфиденциальности",open_privacy,60,20))
 
 
+func toggle_snow() -> void:
+	snow_enabled = not snow_enabled
+	save_gameplay_settings()
+	refresh_settings()
+
 func toggle_effects():
 	effects_enabled = not effects_enabled
+	if not effects_enabled:
+		place_navigation_lens(false)
 	save_game()
 	refresh_settings()
 
-func more_page():
-	var account_card = card("Аккаунт",city+" • "+nickname)
-	var actions = HBoxContainer.new()
-	account_card.add_child(actions)
-	actions.add_child(game_button("Онлайн-профиль","person",online_page.bind("account"),75,18,true))
-	actions.add_child(game_button("Подключение","shield",online_page.bind("connect"),75,18))
-	var grid = GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation",10)
-	grid.add_theme_constant_override("v_separation",10)
-	body.add_child(grid)
-	var chat_entry = game_button("Чат города","chat",online_page.bind("chat"),126,22)
-	chat_entry.disabled = not text_chat_enabled
-	grid.add_child(chat_entry)
-	grid.add_child(game_button("Мэр города","crown",online_page.bind("mayor"),126,22))
-	add_verified_admin_entry(grid)
-	grid.add_child(game_button("Магазин оформления","gift",open_shop_from_more,126,22))
-
-func add_verified_admin_entry(grid: GridContainer) -> void:
+func update_tapper_admin_entry(screen: Control) -> void:
 	var account := str(online_client.user_id)
-	if VisualPreview.active() or account.is_empty():
+	if VisualPreview.active() or not OnlineClient.valid_account_id(account):
 		return
-	var result: Dictionary = await online_client.call_rpc("game_is_owner")
-	if not is_instance_valid(grid) or not grid.is_inside_tree() or grid.is_queued_for_deletion() or account != str(online_client.user_id):
-		return
-	if result.get("ok",false) and result.get("data",false) == true:
-		grid.add_child(game_button("Управление игрой","shield",online_page.bind("admin"),126,22))
+	if tapper_owner_account != account:
+		var result := await OnlineClient.request_rpc(online_client,"game_is_owner",{},true,true)
+		if account != str(online_client.user_id) or not result.get("ok",false):
+			return
+		tapper_owner_account = account
+		tapper_owner_allowed = result.get("data",false) == true
+	if tapper_owner_allowed and is_instance_valid(screen) and screen == tap_reference:
+		screen.add_admin_shortcut()
+
+func open_tapper_admin() -> void:
+	if tapper_owner_allowed and tapper_owner_account == str(online_client.user_id) and current == 3:
+		online_page("admin")
 
 func open_bottom_shop():
+	if not shop_screen_open:
+		play_page_flip()
 	shop_return_screen = 3
 	shop_screen_open = true
 	current = 8
@@ -5460,69 +6955,47 @@ func open_bottom_shop():
 	if is_instance_valid(scroll_view):
 		scroll_view.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	header_panel.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
-	apply_shop_game_backdrop()
+	apply_game_backdrop()
+	set_navigation_visible(true)
 	update_shared_hud_bounds()
 	set_header_visible(true)
 	update_shared_hud_values()
 	update_navigation_bounds()
 	cosmetics_page()
-
-func open_shop_from_more():
-	shop_return_screen = 6
-	shop_screen_open = true
-	apply_shop_game_backdrop()
-	update_shared_hud_bounds()
-	set_header_visible(true)
-	update_shared_hud_values()
-	update_navigation_bounds()
-	cosmetics_page()
+	if not VisualPreview.active() and personal_wallet_status == "server":
+		read_supercoin_shop()
+		if not personal_coin_cosmetics_ready():
+			refresh_personal_coin_cosmetics_status(str(online_client.user_id),true)
 
 func close_cosmetics_shop():
-	remove_shop_backdrop_blur()
 	if shop_return_screen == 8:
 		profile_page()
 	else:
 		show_screen(shop_return_screen)
 
-func apply_shop_game_backdrop():
-	if is_instance_valid(city_art):
-		var world_id: String = cosmetic_equipped_id("world")
-		city_art.texture = Cosmetics.background_texture(world_id)
-		city_art.visible = true
-		city_art.self_modulate = Cosmetics.ITEMS.get(world_id,{}).get("tint",Color.WHITE)
-	if is_instance_valid(shade_layer):
-		shade_layer.color = Color("#07112075")
-	remove_shop_backdrop_blur()
-	shop_backdrop_blur = ColorRect.new()
-	shop_backdrop_blur.name = "ShopBackdropBlur"
-	shop_backdrop_blur.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	shop_backdrop_blur.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var blur_material := ShaderMaterial.new()
-	blur_material.shader = load("res://ui/shop_backdrop_blur.gdshader")
-	blur_material.set_shader_parameter("blur_lod",2.2)
-	shop_backdrop_blur.material = blur_material
-	add_child(shop_backdrop_blur)
-	move_child(shop_backdrop_blur,root.get_index())
-
-func remove_shop_backdrop_blur():
-	if is_instance_valid(shop_backdrop_blur):
-		shop_backdrop_blur.queue_free()
-	shop_backdrop_blur = null
+func apply_game_backdrop() -> void:
+	get_node("GameAppearanceVeil").show()
+	appearance.apply_node(shade_layer)
+	appearance.apply_panorama(city_art)
+	city_art.show()
+	shade_layer.material = null
+	shade_layer.color = Color("#07112060")
 
 func open_profile(return_tab: int):
-	remove_shop_backdrop_blur()
 	profile_return_tab = return_tab
 	shop_screen_open = false
 	current = 8
 	rank_page_open = false
-	if is_instance_valid(shade_layer):
-		shade_layer.color = Color("#071120a8")
+	apply_game_backdrop()
+	set_navigation_visible(true)
 	update_shared_hud_bounds()
 	update_shared_hud_values()
 	update_navigation_bounds()
 	profile_page()
 
 func profile_page():
+	if personal_wallet_status == "server":
+		refresh_personal_tap_achievements_status.call_deferred(str(online_client.user_id),true)
 	set_header_visible(true)
 	clear()
 	body.add_theme_constant_override("separation",7)
@@ -5554,7 +7027,7 @@ func profile_page():
 	edit_avatar.offset_right = -2
 	edit_avatar.offset_bottom = -2
 	var edit_style := StyleBoxFlat.new()
-	edit_style.bg_color = Color("#101c2a")
+	edit_style.bg_color = Color("#101c2ad9")
 	edit_style.border_color = Color("#32d9f3")
 	edit_style.set_border_width_all(2)
 	edit_style.set_corner_radius_all(22)
@@ -5581,16 +7054,17 @@ func profile_page():
 	details.add_child(name_row)
 	var name_label = upgrade_heading(nickname if nickname != "" else "Игрок",32)
 	name_label.name = "ProfileNickname"
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	name_label.custom_minimum_size.x = 0
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	name_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
-	name_label.clip_text = true
+	name_label.clip_text = false
 	if equipped_cosmetics.name != Cosmetics.DEFAULTS.name:
 		Cosmetics.style_name(name_label,equipped_cosmetics.name)
 	name_row.add_child(name_label)
 	var edit_name := button("",rename_page,40,20)
+	edit_name.name = "ProfileEditNickname"
 	edit_name.custom_minimum_size.x = 34
 	edit_name.size_flags_horizontal = Control.SIZE_SHRINK_END
 	var name_edit_icon := resource_icon(REDESIGN_ASSETS+"icons/profile/pencil.svg",Vector2(22,22))
@@ -5599,35 +7073,18 @@ func profile_page():
 	name_edit_icon.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	name_edit_icon.position = Vector2(-11,-11)
 	name_row.add_child(edit_name)
-	name_label.resized.connect(fit_profile_nickname.bind(name_label))
-	call_deferred("fit_profile_nickname", name_label)
+
 	var location_row := HBoxContainer.new()
 	location_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	location_row.add_theme_constant_override("separation",5)
 	details.add_child(location_row)
-	var location_icon := Control.new()
+	var location_icon := TextureRect.new()
+	location_icon.texture = TapReference.hud_icon(8)
+	location_icon.set_meta("theme_ink",true)
+	location_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	location_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	location_icon.custom_minimum_size = Vector2(20,24)
 	location_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var pin_tail := Polygon2D.new()
-	pin_tail.polygon = PackedVector2Array([Vector2(10,24),Vector2(2,10),Vector2(18,10)])
-	pin_tail.color = Color("#66b8ff")
-	location_icon.add_child(pin_tail)
-	var pin_head := Panel.new()
-	var pin_head_style := StyleBoxFlat.new()
-	pin_head_style.bg_color = Color("#66b8ff")
-	pin_head_style.set_corner_radius_all(10)
-	pin_head.add_theme_stylebox_override("panel",pin_head_style)
-	pin_head.position = Vector2(1,0)
-	pin_head.size = Vector2(18,18)
-	location_icon.add_child(pin_head)
-	var pin_hole := Panel.new()
-	var pin_hole_style := StyleBoxFlat.new()
-	pin_hole_style.bg_color = Color("#101c2a")
-	pin_hole_style.set_corner_radius_all(5)
-	pin_hole.add_theme_stylebox_override("panel",pin_hole_style)
-	pin_hole.position = Vector2(7,6)
-	pin_hole.size = Vector2(6,6)
-	pin_head.add_child(pin_hole)
 	location_row.add_child(location_icon)
 	var location := label(city,21,Color("#dbe7f3"))
 	location.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -5639,7 +7096,7 @@ func profile_page():
 	level_badge.custom_minimum_size.y = 30
 	level_badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var level_badge_style := StyleBoxFlat.new()
-	level_badge_style.bg_color = Color("#10283a")
+	level_badge_style.bg_color = Color("#10283ad9")
 	level_badge_style.border_color = Color("#236378")
 	level_badge_style.set_border_width_all(1)
 	level_badge_style.set_corner_radius_all(15)
@@ -5654,45 +7111,64 @@ func profile_page():
 	var level_icon := resource_icon(REDESIGN_ASSETS+"icons/profile/income-bars.svg",Vector2(16,16))
 	level_icon.modulate = Color("#35d9f4")
 	level_badge_row.add_child(level_icon)
-	profile_player_level_label = upgrade_heading("Уровень %d" % player_level(),16)
+	profile_player_level_label = upgrade_heading(profile_level_text(),16)
 	profile_player_level_label.add_theme_color_override("font_color",Color("#bdeefa"))
 	profile_player_level_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	level_badge_row.add_child(profile_player_level_label)
 	details.add_child(level_badge)
-	var settings_button := icon_button("","gear",show_screen.bind(5),76,24)
-	settings_button.custom_minimum_size = Vector2(76,76)
-	settings_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-	settings_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	settings_button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
-	settings_button.add_theme_stylebox_override("normal",profile_card_style())
-	settings_button.add_theme_stylebox_override("hover",profile_card_style(true))
-	hero_row.add_child(settings_button)
 	add_profile_rank()
-	body.add_child(profile_link_row("Подарить монеты", "profile/coins", open_personal_gift_page))
-	var summary := GridContainer.new()
-	summary.columns = 2
-	summary.add_theme_constant_override("h_separation",14)
-	summary.add_theme_constant_override("v_separation",8)
+	var actions := HBoxContainer.new()
+	actions.name = "ProfileCoinActions"
+	actions.add_theme_constant_override("separation",8)
+	body.add_child(actions)
+	var gift := profile_link_row("Подарить монеты","profile/coins",open_personal_gift_page)
+	gift.get_child(0).modulate = Color("#ffce69")
+	gift.name = "ProfileGiftCoins"
+	gift.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.add_child(gift)
+	var exchange := profile_link_row("Обмен монет","profile/city",open_profile_coin_exchange)
+	exchange.get_child(0).modulate = Color("#87dcf2")
+	exchange.name = "ProfileExchangeCoins"
+	exchange.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.add_child(exchange)
+	var summary := HBoxContainer.new()
+	summary.name = "ProfileWallets"
+	summary.add_theme_constant_override("separation",6)
 	body.add_child(summary)
-	profile_balance_value = profile_wallet_card(summary,"Баланс монет",personal_wallet_display_text(),"profile/coins",Color.WHITE)
-	profile_earned_value = profile_wallet_card(summary,"Заработано за всё время",format_number(earned_coins),"profile/income-bars",Color("#35d9f4"))
+	profile_balance_value = profile_wallet_card(summary,"Баланс монет",personal_wallet_display_text(),price_currency_icon(false,30))
+	profile_balance_value.name = "ProfileCoins"
+	profile_super_value = profile_wallet_card(summary,"Баланс супермонет",display_super_balance(),price_currency_icon(true,30))
+	profile_super_value.name = "ProfileSuperCoins"
+	var city_value := profile_wallet_card(summary,"Городские монеты","—",profile_city_currency_icon())
+	city_value.name = "ProfileCityCoins"
 	body.add_child(upgrade_heading("Статистика",25))
 	var stats_panel := PanelContainer.new()
 	stats_panel.add_theme_stylebox_override("panel",profile_card_style())
 	body.add_child(stats_panel)
+	TapReference.add_live_reflection(stats_panel,14,0.65)
 	var stats_rows := VBoxContainer.new()
 	stats_rows.add_theme_constant_override("separation",0)
 	stats_panel.add_child(stats_rows)
 	var stat_values := [
-		["Всего нажатий",format_number(taps),"profile/taps",Color("#24d9f2")],
-		["Доход в час",display_hourly_income(),"profile/income-bars",Color("#24d9f2")],
-		["Вклад в город",format_number(contribution),"profile/city",Color("#24d9f2")],
-		["Приглашения сегодня",format_number(daily_invites),"profile/group",Color("#edf3fc")],
-		["Выполнено заданий",format_number(completed_tasks_total),"profile/trophy",Color("#edf3fc")],
-		["Достижений получено","%d / 5" % achievements.size(),"profile/medal",Color("#edf3fc")]
+		["Всего нажатий",format_number(taps),"profile/taps"],
+		["Доход в час",display_hourly_income(),"profile/income-bars"],
+		["Домов построено","—","build","ProfileBuiltHomes"],
+		["Построено м²","—","profile/city","ProfileBuiltArea"],
+		["Приглашения сегодня",format_number(daily_invites),"profile/group"],
+		["Выполнено заданий",format_number(completed_tasks_total),"profile/trophy"],
+		["Достижений получено","%d / 5" % achievements.size(),"profile/medal"]
 	]
+	var homes: Label
+	var area: Label
 	for index in range(stat_values.size()):
-		profile_stat_row(stats_rows,stat_values[index][0],stat_values[index][1],stat_values[index][2],stat_values[index][3])
+		var entry: Array = stat_values[index]
+		var value := profile_stat_row(stats_rows,entry[0],entry[1],entry[2])
+		if entry.size() > 3:
+			value.name = entry[3]
+			if entry[3] == "ProfileBuiltHomes":
+				homes = value
+			else:
+				area = value
 		if index < stat_values.size()-1:
 			var divider := ColorRect.new()
 			divider.color = Color("#71839a")
@@ -5700,344 +7176,117 @@ func profile_page():
 			divider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			stats_rows.add_child(divider)
+	var crew := profile_link_row("Нанятые специалисты: —","profile/group",open_profile_specialists)
+	crew.name = "ProfileHiredSpecialistsButton"
+	crew.disabled = true
+	body.add_child(crew)
+	refresh_profile_construction.call_deferred(stats_panel,city_value,homes,area,crew)
 	body.add_child(profile_link_row("Достижения","profile/medal",open_quests.bind(2)))
 	body.add_child(profile_link_row("Реферальная программа","profile/group",copy_game_invite))
 	apply_profile_font_tree(body)
 	apply_profile_font_tree(nav_shell)
 
-func open_personal_gift_page() -> void:
-	set_header_visible(true)
-	clear()
-	body.add_theme_constant_override("separation",12)
-	body.add_child(button("Personal materials market",open_personal_material_market_page,54,18))
-	var title := upgrade_heading("Подарить монеты",30)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	body.add_child(title)
-	var note := label("Перевод доступен только с серверного личного баланса. Введите UUID аккаунта получателя. Комиссию рассчитает сервер. Дневные лимиты: 2 000 отправлено и 3 000 получено (до комиссии).",16,Color("#a9bdcc"))
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_child(note)
-	var balance_line := label("Серверный баланс: %s" % personal_wallet_display_text(),19,Color("#e4f7ff"))
-	body.add_child(balance_line)
-	var recipient_edit := LineEdit.new()
-	recipient_edit.name = "PersonalGiftRecipient"
-	recipient_edit.placeholder_text = "UUID аккаунта получателя"
-	recipient_edit.custom_minimum_size.y = 54
-	recipient_edit.add_theme_stylebox_override("normal",profile_card_style())
-	recipient_edit.add_theme_color_override("font_color",Color("#f1f7fc"))
-	recipient_edit.add_theme_color_override("font_placeholder_color",Color("#8da2b4"))
-	body.add_child(recipient_edit)
-	var amount_edit := LineEdit.new()
-	amount_edit.name = "PersonalGiftAmount"
-	amount_edit.placeholder_text = "Сумма: от 20 до 500"
-	amount_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
-	amount_edit.custom_minimum_size.y = 54
-	amount_edit.add_theme_stylebox_override("normal",profile_card_style())
-	amount_edit.add_theme_color_override("font_color",Color("#f1f7fc"))
-	amount_edit.add_theme_color_override("font_placeholder_color",Color("#8da2b4"))
-	body.add_child(amount_edit)
-	var status := label("",16,Color("#a9bdcc"))
-	status.name = "PersonalGiftStatus"
-	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_child(status)
-	var submit := button("Отправить подарок",Callable(self,"submit_personal_gift").bind(recipient_edit,amount_edit,status),52,20)
-	submit.custom_minimum_size.y = 56
-	submit.add_theme_stylebox_override("normal",upgrade_cyan_button())
-	submit.add_theme_color_override("font_color",Color("#071622"))
-	body.add_child(submit)
-	var back := button("Назад в профиль",profile_page,48,18)
-	back.custom_minimum_size.y = 50
+func open_profile_coin_exchange() -> void:
+	if city_coming_soon():
+		show_city_coming_soon()
+		page_back_action = profile_page
+		return
+	open_construction_page("exchange")
+	var page := body.get_child(0) as ConstructionPage
+	page.return_to = profile_page
+	page_back_action = profile_page
+	var back := button("Назад в профиль",profile_page,45,17)
+	back.name = "ReturnFromProfileExchange"
 	body.add_child(back)
-	if personal_wallet_status != "server" or not personal_wallet_balance_fresh:
-		status.text = "Серверный кошелёк недоступен. Войдите в активированный аккаунт и обновите баланс. Локальные монеты не используются."
-		submit.disabled = true
-	apply_profile_font_tree(body)
 
-func submit_personal_gift(recipient_edit: LineEdit, amount_edit: LineEdit, status: Label) -> void:
-	var account_id := str(online_client.user_id)
-	var recipient := recipient_edit.text.strip_edges().to_lower()
-	var amount := int(amount_edit.text) if amount_edit.text.is_valid_int() else 0
-	if personal_gift_busy:
-		return
-	if personal_wallet_status != "server" or not personal_wallet_balance_fresh or account_id.is_empty() or account_id != personal_wallet_account_id:
-		status.text = "Серверный кошелёк недоступен. Обновите баланс активированного аккаунта."
-		return
-	if not OnlineClient.valid_account_id(recipient) or amount < 20 or amount > 500:
-		status.text = "Введите корректный UUID и сумму от 20 до 500."
-		return
-	if recipient == account_id:
-		status.text = "Нельзя отправить подарок самому себе."
-		return
-	var gift_key := "%s:%d" % [recipient,amount]
-	var gift_config := ConfigFile.new()
-	gift_config.load("user://personal_gift_pending.ini")
-	var pending_value: Variant = gift_config.get_value(account_id,"requests",{})
-	var pending: Dictionary = pending_value if pending_value is Dictionary else {}
-	var nonce := str(pending.get(gift_key,""))
-	if nonce.is_empty() or not OnlineClient.valid_account_id(nonce):
-		nonce = new_personal_request_uuid()
-		pending[gift_key] = nonce
-		gift_config.set_value(account_id,"requests",pending)
-		if gift_config.save("user://personal_gift_pending.ini") != OK:
-			status.text = "Не удалось сохранить ключ повтора. Подарок не отправлен."
-			return
-	personal_gift_pending_account = account_id
-	personal_gift_pending_recipient = recipient
-	personal_gift_pending_amount = amount
-	personal_gift_pending_nonce = nonce
-	var request_generation := personal_wallet_request_generation
-	personal_gift_busy = true
-	status.text = "Отправка на сервер… Если связь прервётся, повторите с теми же получателем и суммой."
-	var response: Dictionary = await online_client.call_rpc("game_personal_wallet_gift_v1", {
-		"p_recipient":recipient,"p_amount":amount,"p_request":nonce
-	})
-	personal_gift_busy = false
-	if request_generation != personal_wallet_request_generation or account_id != str(online_client.user_id) or account_id != personal_wallet_account_id:
-		return
-	if not response.get("ok",false):
-		status.text = "Подарок не подтверждён. Проверьте связь и повторите запрос с теми же данными — повтор безопасен."
-		return
-	var result: Variant = response.get("data",{})
-	if not result is Dictionary or not result.get("enabled",false):
-		status.text = "Серверные подарки не включены для этого аккаунта. Локальный перевод не выполнялся."
-		return
-	if str(result.get("recipient","")) != recipient or int(result.get("gross_amount",-1)) != amount or not result.has("balance"):
-		status.text = "Ответ сервера не совпал с запросом. Баланс не изменён."
-		return
-	personal_wallet_balance = int(result.get("balance",personal_wallet_balance))
-	personal_wallet_balance_fresh = true
-	update_personal_wallet_hud()
-	status.text = "Подтверждено сервером: отправлено %s, комиссия %s, получателю начислено %s. Баланс: %s%s" % [
-		format_number(int(result.get("gross_amount",amount))),format_number(int(result.get("fee_amount",0))),
-		format_number(int(result.get("net_amount",0))),format_number(personal_wallet_balance),
-		" (повтор подтверждён)" if result.get("replayed",false) else ""]
-	personal_gift_pending_nonce = ""
-	pending.erase(gift_key)
-	if pending.is_empty():
-		gift_config.erase_section(account_id)
-	else:
-		gift_config.set_value(account_id,"requests",pending)
-	if gift_config.save("user://personal_gift_pending.ini") != OK:
-		status.text += " Ключ повтора будет удалён позже."
+func set_profile_balance(value: Label, amount: String) -> void:
+	if is_instance_valid(value):
+		value.text = compact_balance(amount)
+		value.accessibility_name = amount
+		if value.has_meta("profile_wallet_amount"):
+			fit_profile_wallet_amount(value)
 
-func open_personal_material_market_page() -> void:
-	set_header_visible(true)
+func profile_hired_specialists(snapshot: Dictionary) -> Array:
+	var result: Array = []
+	for specialist in snapshot.get("specialists",[]):
+		if specialist is Dictionary and int(specialist.get("level",0)) > 0:
+			result.append(specialist)
+	return result
+
+func refresh_profile_construction(section: Control, balance: Label, homes: Label, area: Label, crew: Button) -> void:
+	var response: Dictionary = await read_city_snapshot("private_build_view_v1")
+	if not is_instance_valid(section) or not section.is_inside_tree() or section.is_queued_for_deletion():
+		return
+	if not response.get("ok",false) or not response.get("data") is Dictionary:
+		return
+	var snapshot: Dictionary = response.data
+	set_profile_balance(balance,city_wallet_text(snapshot))
+	var count := 0
+	var meters := 0
+	for home in snapshot.get("homes",[]) + construction_state.get("homes",[]):
+		if home is Dictionary and home.get("completed_at") != null and str(home.completed_at) not in ["","0"]:
+			count += 1
+			meters += int(home.get("area",0))*maxi(1,int(home.get("floors",1)))
+	homes.text = format_number(count)
+	area.text = "%s м²" % format_number(meters)
+	crew.get_child(1).text = "Нанятые специалисты: %d" % profile_hired_specialists(snapshot).size()
+	crew.disabled = false
+
+func open_profile_specialists() -> void:
 	clear()
-	body.add_theme_constant_override("separation",12)
-	var title := upgrade_heading("Personal materials & offers",30)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	body.add_child(title)
-	body.add_child(label("Server-owned personal inventory and offers. City materials, local saves and city points are separate. A trade offer does not reserve coins; the buyer's balance and both daily limits are checked again at acceptance.",15,Color("#a9bdcc")))
-	var balance := label("Confirmed server balance: %s" % personal_wallet_display_text(),18,Color("#e4f7ff"))
-	balance.name = "PersonalMaterialBalance"
-	body.add_child(balance)
-	var inventory := label("Server materials: %d" % personal_material_quantity,18,Color("#65ded1"))
-	inventory.name = "PersonalMaterialInventory"
-	body.add_child(inventory)
-	var status := label("Loading server market…",15,Color("#e7bd78"))
-	status.name = "PersonalMaterialStatus"
-	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_child(status)
-	body.add_child(button("Refresh server market",Callable(self,"refresh_personal_market_from_ui").bind(status),42,16))
-	var purchase_quantity := LineEdit.new()
-	purchase_quantity.name = "PersonalMaterialPurchaseQuantity"
-	purchase_quantity.placeholder_text = "Buy 1–20 materials at 12 coins each"
-	purchase_quantity.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
-	purchase_quantity.custom_minimum_size.y = 50
-	body.add_child(purchase_quantity)
-	body.add_child(button("Buy materials",Callable(self,"submit_personal_material_purchase").bind(purchase_quantity,status),52,18))
-	var seller_edit := LineEdit.new()
-	seller_edit.name = "PersonalMaterialSeller"
-	seller_edit.placeholder_text = "Seller account UUID"
-	seller_edit.custom_minimum_size.y = 50
-	body.add_child(seller_edit)
-	var offer_quantity := LineEdit.new()
-	offer_quantity.name = "PersonalMaterialOfferQuantity"
-	offer_quantity.placeholder_text = "Materials wanted: 1–20"
-	offer_quantity.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
-	offer_quantity.custom_minimum_size.y = 50
-	body.add_child(offer_quantity)
-	var offer_gross := LineEdit.new()
-	offer_gross.name = "PersonalMaterialOfferGross"
-	offer_gross.placeholder_text = "Gross offer: 20–500 coins"
-	offer_gross.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
-	offer_gross.custom_minimum_size.y = 50
-	body.add_child(offer_gross)
-	body.add_child(button("Create 24-hour offer",Callable(self,"submit_personal_material_offer").bind(seller_edit,offer_quantity,offer_gross,status),52,18))
-	var offers := VBoxContainer.new()
-	offers.name = "PersonalMaterialOffers"
-	offers.add_theme_constant_override("separation",8)
-	body.add_child(offers)
-	apply_profile_font_tree(body)
-	if not server_manager_income_active or personal_wallet_status != "server" or not personal_wallet_balance_fresh:
-		status.text = "Server wallet is unavailable. This market never uses saved local coins or city materials."
-		return
-	await refresh_personal_material_market_status()
-	if is_instance_valid(status) and not personal_material_market_fresh:
-		status.text = "Connection lost while loading. No local inventory or balance was used. Reopen to retry."
-
-func refresh_personal_material_market_status() -> void:
-	var account_id := str(online_client.user_id)
-	if not server_manager_income_active or personal_wallet_status != "server" or not personal_wallet_balance_fresh or account_id.is_empty() or account_id != personal_wallet_account_id:
-		personal_material_market_fresh = false
-		return
-	var generation := personal_material_market_generation
-	var response: Dictionary = await online_client.call_rpc("game_personal_material_market_status_v1",{})
-	if generation != personal_material_market_generation or account_id != str(online_client.user_id) or account_id != personal_wallet_account_id:
+	page_back_action = profile_page
+	body.add_child(upgrade_heading("Нанятые специалисты",30))
+	var surface := PanelContainer.new()
+	surface.add_theme_stylebox_override("panel",profile_card_style())
+	body.add_child(surface)
+	TapReference.add_live_reflection(surface,14,0.65)
+	var roster := VBoxContainer.new()
+	roster.name = "ProfileSpecialistsRoster"
+	surface.add_child(roster)
+	body.add_child(profile_link_row("Назад в профиль","profile/group",profile_page))
+	var response: Dictionary = await read_city_snapshot("private_build_view_v1")
+	if not is_instance_valid(roster) or not roster.is_inside_tree() or roster.is_queued_for_deletion():
 		return
 	if not response.get("ok",false) or not response.get("data") is Dictionary:
-		personal_material_market_fresh = false
+		body.add_child(label("Не удалось загрузить список.",18,Color("#edf3fc")))
 		return
-	var data: Dictionary = response.data
-	if not data.get("enabled",false) or str(data.get("source","")) != "server_personal_material_market_v1" or not data.has("balance") or not data.has("materials") or not data.get("offers",[]) is Array:
-		personal_material_market_fresh = false
-		return
-	personal_wallet_balance = int(data.balance)
-	personal_wallet_balance_fresh = true
-	personal_material_quantity = int(data.materials)
-	personal_material_offers.clear()
-	for offer in data.offers:
-		if offer is Dictionary and (str(offer.get("buyer","")) == account_id or str(offer.get("seller","")) == account_id):
-			personal_material_offers.append(offer)
-	personal_material_market_state = data.duplicate(true)
-	personal_material_market_fresh = true
-	update_personal_wallet_hud()
-	if body.get_node_or_null("PersonalMaterialBalance") is Label:
-		(body.get_node("PersonalMaterialBalance") as Label).text = "Confirmed server balance: %s" % personal_wallet_display_text()
-	if body.get_node_or_null("PersonalMaterialInventory") is Label:
-		(body.get_node("PersonalMaterialInventory") as Label).text = "Server materials: %d" % personal_material_quantity
-	var offers_node := body.get_node_or_null("PersonalMaterialOffers") as VBoxContainer
-	if is_instance_valid(offers_node):
-		render_personal_material_offers(offers_node)
-	var status := body.get_node_or_null("PersonalMaterialStatus") as Label
-	if is_instance_valid(status):
-		status.text = "Server market is current. Purchases use 12 coins per material. Offers expire after 24 hours; accepting rechecks balance, stock, commission and shared UTC limits."
+	for specialist in profile_hired_specialists(response.data):
+		var id := int(specialist.get("specialist",-1))
+		if id < 0:
+			continue
+		var row := HBoxContainer.new()
+		row.custom_minimum_size.y = 42
+		row.add_theme_constant_override("separation",8)
+		roster.add_child(row)
+		var icon_cell := CenterContainer.new()
+		icon_cell.custom_minimum_size.x = 36
+		row.add_child(icon_cell)
+		var icon := resource_icon(REDESIGN_ASSETS+"icons/profile/group.svg",Vector2(25,25))
+		icon.modulate = Color("#e6bc66")
+		icon_cell.add_child(icon)
+		var title := label(ConstructionRules.specialist_name(id),20,Color("#edf3fc"))
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		title.autowrap_mode = TextServer.AUTOWRAP_OFF
+		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(title)
+		var level := label("Уровень %d" % int(specialist.level),19,Color("#edf3fc"))
+		level.name = "ProfileSpecialist%d" % id
+		level.autowrap_mode = TextServer.AUTOWRAP_OFF
+		level.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		level.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(level)
+	if roster.get_child_count() == 0:
+		body.add_child(label("Пока нет нанятых специалистов.",18,Color("#edf3fc")))
 
-func refresh_personal_market_from_ui(status: Label) -> void:
-	var account_id := str(online_client.user_id)
-	if not server_manager_income_active or account_id.is_empty() or account_id != personal_wallet_account_id:
-		if is_instance_valid(status):
-			status.text = "Sign in to an activated server-wallet account to load personal materials."
-		return
-	if is_instance_valid(status):
-		status.text = "Refreshing wallet and market from the server…"
-	await refresh_personal_wallet_status(account_id)
-	if personal_wallet_status == "server" and personal_wallet_balance_fresh:
-		await refresh_personal_material_market_status()
-	if is_instance_valid(status) and not personal_material_market_fresh:
-		status.text = "Could not load current server state. No local balance or inventory was substituted."
-
-func render_personal_material_offers(container: VBoxContainer) -> void:
-	for child in container.get_children():
-		container.remove_child(child)
-		child.queue_free()
-	container.add_child(label("Your offers",20,Color("#e4f7ff")))
-	if personal_material_offers.is_empty():
-		container.add_child(label("No current offers involving this account.",15,Color("#a9bdcc")))
-		return
-	var account_id := str(online_client.user_id)
-	for offer in personal_material_offers:
-		var offer_id := str(offer.get("id",""))
-		var buyer := str(offer.get("buyer",""))
-		var seller := str(offer.get("seller",""))
-		var state := str(offer.get("state",""))
-		var summary := label("%s materials • %s gross coins • %s • buyer %s • seller %s" % [str(offer.get("materials",0)),str(offer.get("gross",0)),state,buyer,seller],14,Color("#bfc1cc"))
-		summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		container.add_child(summary)
-		if state in ["open","expired"]:
-			if state == "open" and seller == account_id:
-				container.add_child(button("Accept offer",Callable(self,"submit_personal_material_offer_action").bind("accept",offer_id),44,16))
-			if buyer == account_id or seller == account_id:
-				container.add_child(button("Cancel offer",Callable(self,"submit_personal_material_offer_action").bind("cancel",offer_id),44,16))
-
-func submit_personal_material_purchase(quantity_edit: LineEdit, status: Label) -> void:
-	var quantity := int(quantity_edit.text) if quantity_edit.text.is_valid_int() else 0
-	if quantity < 1 or quantity > 20:
-		status.text = "Choose between 1 and 20 materials."
-		return
-	await submit_personal_material_action("purchase","",quantity,-1,status)
-
-func submit_personal_material_offer(seller_edit: LineEdit, quantity_edit: LineEdit, gross_edit: LineEdit, status: Label) -> void:
-	var seller := seller_edit.text.strip_edges().to_lower()
-	var quantity := int(quantity_edit.text) if quantity_edit.text.is_valid_int() else 0
-	var gross := int(gross_edit.text) if gross_edit.text.is_valid_int() else 0
-	if not OnlineClient.valid_account_id(seller) or seller == str(online_client.user_id) or quantity < 1 or quantity > 20 or gross < 20 or gross > 500:
-		status.text = "Enter another account UUID, 1–20 materials, and 20–500 gross coins."
-		return
-	await submit_personal_material_action("offer",seller,quantity,gross,status)
-
-func submit_personal_material_offer_action(action: String, offer_id: String) -> void:
-	var status := body.get_node_or_null("PersonalMaterialStatus") as Label
-	if is_instance_valid(status):
-		await submit_personal_material_action(action,offer_id,-1,-1,status)
-
-func submit_personal_material_action(action: String, subject: String, quantity: int, gross: int, status: Label) -> void:
-	var account_id := str(online_client.user_id)
-	if personal_material_market_busy:
-		return
-	if not personal_material_market_fresh or personal_wallet_status != "server" or not personal_wallet_balance_fresh or account_id.is_empty() or account_id != personal_wallet_account_id:
-		status.text = "Server market is unavailable. No local balance or inventory will be used."
-		return
-	var key := "%s|%s|%d|%d" % [action,subject,quantity,gross]
-	var config := ConfigFile.new()
-	config.load("user://personal_material_requests.ini")
-	var stored: Variant = config.get_value(account_id,"requests",{})
-	var pending: Dictionary = stored if stored is Dictionary else {}
-	var nonce := str(pending.get(key,""))
-	if nonce.is_empty() or not OnlineClient.valid_account_id(nonce):
-		nonce = new_personal_request_uuid()
-		pending[key] = nonce
-		config.set_value(account_id,"requests",pending)
-		if config.save("user://personal_material_requests.ini") != OK:
-			status.text = "Could not persist the request id. Nothing was sent."
-			return
-	var generation := personal_material_market_generation
-	personal_material_market_busy = true
-	status.text = "Sending to server. If the connection drops, retry the same action and terms."
-	var response: Dictionary = await online_client.call_rpc("game_personal_material_market_action_v1",{
-		"p_action":action,"p_request":nonce,"p_subject":subject if not subject.is_empty() else null,
-		"p_materials":quantity if quantity >= 0 else null,"p_gross":gross if gross >= 0 else null
-	})
-	if generation != personal_material_market_generation or account_id != str(online_client.user_id) or account_id != personal_wallet_account_id:
-		return
-	personal_material_market_busy = false
-	if not response.get("ok",false) or not response.get("data") is Dictionary:
-		personal_material_market_fresh = false
-		personal_wallet_balance_fresh = false
-		update_personal_wallet_hud()
-		status.text = "Server response unavailable or rejected. No local fallback was used; retry the same action and terms to reconcile."
-		return
-	var result: Dictionary = response.data
-	if not result.get("enabled",false) or str(result.get("source","")) != "server_personal_material_market_v1" or str(result.get("action","")) != action or not result.has("balance") or not result.has("materials"):
-		personal_material_market_fresh = false
-		personal_wallet_balance_fresh = false
-		update_personal_wallet_hud()
-		status.text = "Server result could not be verified. Local coins and materials were not changed."
-		return
-	personal_wallet_balance = int(result.balance)
-	personal_wallet_balance_fresh = true
-	personal_material_quantity = int(result.materials)
-	var latest: Variant = config.get_value(account_id,"requests",{})
-	var latest_pending: Dictionary = latest if latest is Dictionary else {}
-	latest_pending.erase(key)
-	if latest_pending.is_empty():
-		config.erase_section(account_id)
-	else:
-		config.set_value(account_id,"requests",latest_pending)
-	config.save("user://personal_material_requests.ini")
-	update_personal_wallet_hud()
-	await refresh_personal_material_market_status()
-	if not is_instance_valid(status):
-		return
-	if not personal_material_market_fresh:
-		status.text = "Action confirmed; refresh the server market to load the latest offers."
-	elif action == "purchase":
-		status.text = "Purchased %d materials for %s personal coins." % [int(result.get("quantity",0)),format_number(int(result.get("gross",0)))]
-	elif action == "offer":
-		status.text = "Offer created without reserving coins. It expires in 24 hours."
-	elif action == "accept":
-		status.text = "Trade confirmed: %s gross, %s fee, %s net personal coins." % [format_number(int(result.get("gross",0))),format_number(int(result.get("fee",0))),format_number(int(result.get("net",0)))]
-	else:
-		status.text = "Offer cancelled. No wallet or inventory movement occurred."
+func open_personal_gift_page() -> void:
+	clear()
+	set_header_visible(false)
+	page_back_action = profile_page
+	var page := preload("res://ui/supercoin_gift.gd").new()
+	body.add_child(page)
+	page.setup(self)
 
 func credit_coins(amount: int, update_player_level: bool = true):
 	if personal_wallet_blocks_local_economy():
@@ -6055,8 +7304,74 @@ func credit_coins(amount: int, update_player_level: bool = true):
 	if update_player_level:
 		award_level_rewards()
 
+func load_server_celebration_state(account_id: String) -> void:
+	server_celebration_rank = 0
+	server_celebration_goal = 0
+	if not server_celebration_kind.is_empty() and is_instance_valid(rank_dialog):
+		rank_dialog.queue_free()
+		rank_dialog = null
+	server_celebration_kind = ""
+	if account_id.is_empty() or VisualPreview.active():
+		return
+	var config := ConfigFile.new()
+	if config.load("user://server_celebrations.cfg") == OK:
+		server_celebration_rank = clampi(int(config.get_value(account_id,"rank",0)),0,PlayerRanks.NAMES.size()-1)
+		server_celebration_goal = maxi(0,int(config.get_value(account_id,"tap_goal",0)))
+
+func show_server_celebration() -> void:
+	if VisualPreview.active():
+		return
+	var account := personal_wallet_account_id
+	if account.is_empty() or account != str(online_client.user_id) or personal_wallet_status != "server" or not personal_wallet_balance_fresh:
+		return
+	if is_instance_valid(settings_overlay) or is_instance_valid(rank_dialog) or is_instance_valid(cloud_conflict_dialog) or is_instance_valid(home_chat_overlay) or is_instance_valid(coin_hunter_overlay) or is_instance_valid(tower_guard_overlay):
+		return
+	var rank := maxi(personal_wallet_current_rank(),personal_server_reward_rank_index)
+	var goal := 0
+	for threshold in [100,1000,10000,50000,100000]:
+		if personal_server_confirmed_taps >= threshold:
+			goal = threshold
+	if rank <= server_celebration_rank and goal <= server_celebration_goal:
+		return
+	var is_rank := rank > server_celebration_rank
+	var reached := rank if is_rank else goal
+	server_celebration_kind = "rank" if is_rank else "tap_goal"
+	rank_dialog = preload("res://ui/rank_reward.gd").new()
+	add_child(rank_dialog)
+	register_window_sound(rank_dialog,false)
+	if is_rank:
+		rank_dialog.setup(rank,"",effects_enabled,"Новое звание!","","Звание подтверждено","Продолжить")
+	else:
+		var message := "Награда в разделе «Задания»"
+		if goal in personal_server_tap_achievements_claimed:
+			message = "Награда уже получена"
+		rank_dialog.setup(rank,"",effects_enabled,"Новое достижение!",format_number(goal)+" нажатий",message,"Продолжить",preload("res://assets/ui/rewards/achievement_cup.svg"))
+	rank_dialog.continued.connect(acknowledge_server_celebration.bind(account,server_celebration_kind,reached),CONNECT_ONE_SHOT)
+	if sound_on and effects_volume > 0:
+		rank_dialog.play_sound(effects_volume)
+
+func acknowledge_server_celebration(account: String, kind: String, reached: int) -> void:
+	if not is_instance_valid(rank_dialog) or kind != server_celebration_kind:
+		return
+	rank_dialog.queue_free()
+	rank_dialog = null
+	server_celebration_kind = ""
+	if account != str(online_client.user_id) or account != personal_wallet_account_id:
+		return
+	if kind == "rank":
+		server_celebration_rank = maxi(server_celebration_rank,reached)
+	else:
+		server_celebration_goal = maxi(server_celebration_goal,reached)
+	if not VisualPreview.active():
+		var config := ConfigFile.new()
+		config.load("user://server_celebrations.cfg")
+		config.set_value(account,"rank",server_celebration_rank)
+		config.set_value(account,"tap_goal",server_celebration_goal)
+		config.save("user://server_celebrations.cfg")
+
 func show_rank_promotion():
 	if personal_wallet_blocks_local_economy():
+		show_server_celebration()
 		return
 	if is_instance_valid(settings_overlay):
 		return
@@ -6067,6 +7382,7 @@ func show_rank_promotion():
 		return
 	rank_dialog = preload("res://ui/rank_reward.gd").new()
 	add_child(rank_dialog)
+	register_window_sound(rank_dialog,false)
 	rank_dialog.setup(index,format_number(rank_reward_amount(index)),effects_enabled)
 	rank_dialog.continued.connect(acknowledge_rank.bind(index))
 	if sound_on and effects_volume > 0:
@@ -6099,13 +7415,28 @@ func acknowledge_rank(index: int):
 
 func add_profile_rank():
 	var index := personal_wallet_current_rank()
-	var shell := PanelContainer.new()
-	shell.custom_minimum_size.y = 118
-	shell.add_theme_stylebox_override("panel",profile_rank_style())
+	var shell := button("",ranks_page,118)
+	profile_rank_card = shell
+	profile_rank_card_index = index
+	shell.name = "ProfileRankButton"
+	shell.accessibility_name = "Звания"
+	var style := profile_rank_style()
+	shell.add_theme_stylebox_override("normal",style)
+	var highlighted := style.duplicate() as StyleBoxFlat
+	highlighted.bg_color = style.bg_color.lightened(0.055)
+	for state in ["hover","pressed","focus"]:
+		shell.add_theme_stylebox_override(state,highlighted)
 	body.add_child(shell)
+	TapReference.add_live_reflection(shell,style.corner_radius_top_left,0.60)
+	var inset := MarginContainer.new()
+	inset.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side in ["left","top","right","bottom"]:
+		inset.add_theme_constant_override("margin_"+side,10)
+	shell.add_child(inset)
+	inset.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation",10)
-	shell.add_child(row)
+	inset.add_child(row)
 	row.add_child(PlayerRanks.badge(index,106))
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -6127,9 +7458,9 @@ func add_profile_rank():
 	rank_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	rank_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rank_column.add_child(rank_title)
-	var player_level_text := label("Уровень %d из %d" % [player_level(),MAX_PLAYER_LEVEL],18,Color("#dce8f4"))
-	player_level_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	rank_column.add_child(player_level_text)
+	profile_rank_level_label = label(profile_level_text(true),18,Color("#dce8f4"))
+	profile_rank_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	rank_column.add_child(profile_rank_level_label)
 	var next_column := VBoxContainer.new()
 	next_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	next_column.size_flags_stretch_ratio = 1.0
@@ -6175,78 +7506,141 @@ func add_profile_rank():
 		update_rank_detail_progress()
 	else:
 		next_column.add_child(label("Высшее звание",18,Color("#c6d0dc")))
-	var ranks_button := button("›",ranks_page,50,32)
-	ranks_button.custom_minimum_size.x = 34
-	ranks_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-	ranks_button.add_theme_color_override("font_color",Color("#f2f5fb"))
-	row.add_child(ranks_button)
+	var arrow := label("›",32,Color("#f2f5fb"))
+	arrow.custom_minimum_size.x = 34
+	arrow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(arrow)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child in row.find_children("*","Control",true,false):
+		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func rank_page_progress_index() -> int:
+	if personal_wallet_status == "local":
+		return personal_wallet_current_rank()
+	if personal_wallet_status == "server" and personal_wallet_balance_fresh:
+		return personal_wallet_current_rank()
+	if not personal_wallet_account_id.is_empty() and personal_wallet_account_id == str(online_client.user_id):
+		return personal_attained_rank_index
+	return -1
 
 func ranks_page():
+	if not rank_page_open:
+		play_window_sound(true)
 	clear()
 	rank_page_open = true
-	var active := personal_wallet_current_rank()
-	var title := upgrade_heading("Звания",36)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	body.add_child(title)
-	body.add_child(label("Копите монеты на балансе. Полученные звания сохраняются после трат.",18,Color("#bfc1cc")))
+	set_header_visible(false)
+	set_navigation_visible(false)
+	root.offset_top = 16
+	page_back_action = close_ranks_page
+	rank_page_index = rank_page_progress_index()
+	var active := rank_page_index
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 20)
+	body.add_child(title_row)
+	var back := button("‹ Назад", close_ranks_page, 56, 20)
+	back.name = "RankPageBack"
+	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	back.custom_minimum_size.x = 130
+	title_row.add_child(back)
+	var title := upgrade_heading("Звания", 36)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_row.add_child(title)
+	add_rank_goal_card(active)
+	var catalog := upgrade_heading("Лестница званий", 25)
+	catalog.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	body.add_child(catalog)
 	for index in range(PlayerRanks.NAMES.size()):
 		var shell := PanelContainer.new()
-		shell.add_theme_stylebox_override("panel",NavigationArt.selection() if index == active else NavigationArt.panel())
+		var style := NavigationArt.selection(true) if index == active else NavigationArt.panel()
+		style.set_content_margin_all(12.0)
+		shell.add_theme_stylebox_override("panel", style)
 		body.add_child(shell)
+		TapReference.add_live_reflection(shell,style.corner_radius_top_left,0.36 if index == active else 0.60)
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation",10)
+		row.add_theme_constant_override("separation", 12)
 		shell.add_child(row)
-		row.add_child(PlayerRanks.badge(index,68))
+		row.add_child(PlayerRanks.badge(index, 62))
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info.alignment = BoxContainer.ALIGNMENT_CENTER
 		row.add_child(info)
-		var rank_title := label(PlayerRanks.NAMES[index],24,PlayerRanks.COLORS[index])
+		var rank_title := label(PlayerRanks.NAMES[index], 23, PlayerRanks.COLORS[index])
 		rank_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		info.add_child(rank_title)
-		var description := "%s монет на балансе" % format_number(PlayerRanks.THRESHOLDS[index])
-		if index == active:
-			description += " · Текущее звание"
-		elif index > active:
-			description += " · Закрыто"
-		var subtitle := label(description,18,Color("#b7cde4"))
+		var threshold := "Порог: %s монет" % format_number(PlayerRanks.THRESHOLDS[index])
+		var subtitle := label(threshold, 17, Color("#b7cde4"))
 		subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		info.add_child(subtitle)
-		if index == active and index+1 < PlayerRanks.THRESHOLDS.size():
-			var rank_progress := ProgressBar.new()
-			rank_progress.show_percentage = false
-			rank_progress.custom_minimum_size.y = 13
-			rank_progress.add_theme_stylebox_override("fill",profile_progress_style(Color("#9b69eb"),7))
-			rank_progress.add_theme_stylebox_override("background",profile_progress_style(Color("#39404d"),7))
-			rank_detail_progress = rank_progress
-			var progress_row := HBoxContainer.new()
-			progress_row.add_theme_constant_override("separation",8)
-			info.add_child(progress_row)
-			progress_row.add_child(rank_progress)
-			rank_progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var percent := label("",17,Color.WHITE)
-			percent.custom_minimum_size.x = 48
-			percent.size_flags_horizontal = Control.SIZE_SHRINK_END
-			percent.autowrap_mode = TextServer.AUTOWRAP_OFF
-			percent.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			percent.add_theme_font_override("font",get_profile_bold_font())
-			progress_row.add_child(percent)
-			rank_detail_percent = percent
+		if index == active:
+			var tag_shell := PanelContainer.new()
+			tag_shell.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			var tag_style := StyleBoxFlat.new()
+			tag_style.bg_color = Color("#40331f")
+			tag_style.border_color = Color("#80633a")
+			tag_style.set_border_width_all(1)
+			tag_style.set_corner_radius_all(16)
+			tag_style.set_content_margin_all(8)
+			tag_shell.add_theme_stylebox_override("panel", tag_style)
+			row.add_child(tag_shell)
+			var tag := label("✓  ТЕКУЩЕЕ", 15, Color("#ffda77"))
+			tag.add_theme_font_override("font", get_profile_bold_font())
+			tag.name = "RankStatusTag"
+			tag.autowrap_mode = TextServer.AUTOWRAP_OFF
+			tag_shell.add_child(tag)
+	update_shared_hud_bounds()
 	update_shared_hud_values()
 	update_rank_detail_progress()
-	update_upgrade_rank_progress()
+
+func add_rank_goal_card(active: int) -> void:
+	rank_path_card = preload("res://ui/rank_path_card.gd").new()
+	rank_path_card.setup(active, get_profile_bold_font(), shop_font(), effects_enabled)
+	body.add_child(rank_path_card)
+
+func refresh_open_rank_page():
+	if rank_page_open:
+		ranks_page()
 
 func update_rank_detail_progress():
+	var active := personal_wallet_current_rank()
+	if rank_page_open:
+		active = rank_page_progress_index()
+		if active != rank_page_index:
+			rank_page_index = active
+			refresh_open_rank_page.call_deferred()
+			return
+	if rank_page_open:
+		if active >= 0 and is_instance_valid(rank_path_card):
+			var balance := personal_wallet_current_balance()
+			var values := rank_progress_values(active)
+			var wallet_visible := personal_wallet_status == "local" or personal_wallet_balance_fresh
+			var unknown := String.chr(8212)
+			rank_path_card.update_values(values[0], values[1], format_number(balance) if wallet_visible else unknown,
+					format_number(values[1] - values[0]) if wallet_visible else unknown, format_number(values[1]))
+		return
+	if is_instance_valid(profile_rank_card) and profile_rank_card_index != active:
+		var slot := profile_rank_card.get_index()
+		body.remove_child(profile_rank_card)
+		profile_rank_card.queue_free()
+		rank_detail_progress = null
+		rank_detail_percent = null
+		rank_remaining_coins = null
+		add_profile_rank()
+		body.move_child(profile_rank_card,slot)
+		return
 	if not is_instance_valid(rank_detail_progress) or not is_instance_valid(rank_detail_percent):
 		return
-	var values := rank_progress_values(personal_wallet_current_rank())
+	var values := rank_progress_values(active)
 	rank_detail_progress.max_value = values[1]
 	rank_detail_progress.value = values[0]
 	rank_detail_percent.text = "%d%%" % int(floor(float(values[0]) / float(values[1]) * 100.0))
 	if is_instance_valid(rank_remaining_coins):
-		rank_remaining_coins.text = format_number(values[1]-values[0])
+		rank_remaining_coins.text = format_number(values[1] - values[0])
 
 func close_ranks_page():
+	play_window_sound(false)
 	rank_page_open = false
+	set_navigation_visible(true)
 	if current == 3:
 		show_screen(3)
 	else:
@@ -6259,7 +7653,14 @@ func cosmetic_portrait(diameter: int, frame_id: String = "") -> Control:
 func profile_avatar_portrait(diameter: int) -> Control:
 	return cosmetic_portrait(diameter)
 
+func select_shop_category(group: String) -> void:
+	if cosmetics_current_group != group:
+		play_page_flip()
+	cosmetics_page(group)
+
 func cosmetics_page(group: String = "frame"):
+	if group == "world":
+		group = "frame"
 	cosmetics_current_group = group
 	clear()
 	if shop_screen_open:
@@ -6297,14 +7698,15 @@ func cosmetics_page(group: String = "frame"):
 	title_panel.add_theme_stylebox_override("panel",shop_title_style())
 	title_row.add_child(title_panel)
 	title_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	title_panel.anchor_left = 0.25
-	title_panel.anchor_right = 0.74
+	title_panel.anchor_left = 0.12
+	title_panel.anchor_right = 0.88
 	var title_overlay := Control.new()
 	title_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title_panel.add_child(title_overlay)
 	title_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var title_ornament := TextureRect.new()
 	title_ornament.texture = load(REDESIGN_ASSETS+"ui/shop_plaque.svg")
+	title_ornament.set_meta("appearance_plate","chrome")
 	title_ornament.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	title_ornament.stretch_mode = TextureRect.STRETCH_SCALE
 	title_ornament.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -6327,47 +7729,43 @@ func cosmetics_page(group: String = "frame"):
 	title_line.add_child(title)
 	var wallet := PanelContainer.new()
 	wallet.name = "ShopPersonalBalance"
-	wallet.add_theme_stylebox_override("panel",shop_wallet_style())
-	title_row.add_child(wallet)
-	wallet.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	wallet.anchor_left = 0.77
-	var wallet_rows := VBoxContainer.new()
-	wallet_rows.add_theme_constant_override("separation",6)
-	wallet_rows.alignment = BoxContainer.ALIGNMENT_CENTER
-	wallet.add_child(wallet_rows)
-	wallet_rows.add_child(shop_balance_row(coins,false))
-	wallet_rows.add_child(shop_balance_row(super_coins,true))
+	wallet.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	wallet.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+	body.add_child(wallet)
+	var balances := HBoxContainer.new()
+	balances.add_theme_constant_override("separation",8)
+	wallet.add_child(balances)
+	balances.add_child(shop_balance_row(false))
+	balances.add_child(shop_balance_row(true))
 	var tabs := HBoxContainer.new()
 	tabs.name = "ShopCategories"
 	tabs.add_theme_constant_override("separation",4)
 	body.add_child(tabs)
 	for key in Cosmetics.GROUPS:
 		var primary_selected: bool = key == group
-		var tab := shop_category_button(Cosmetics.GROUPS[key],cosmetics_page.bind(key),primary_selected,18)
+		var tab := shop_category_button(Cosmetics.GROUPS[key],select_shop_category.bind(key),primary_selected,18)
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.name = "CosmeticGroup_"+key
 		tabs.add_child(tab)
 	body.add_child(shop_section_heading(group))
-	show_overlay_close_button(close_cosmetics_shop)
+	show_overlay_close_button(close_cosmetics_shop,Color("#162e45ed"))
 	if group in ["frame","tap"]:
 		shop_tile_grid(group)
-	elif group == "world":
-		shop_background_grid()
 	elif group in ["chat","chat_bg","name"]:
 		shop_compact_grid(group)
 	refresh_shop_values()
 	call_deferred("update_shop_layout")
 
-func shop_font(bold: bool = false) -> Font:
-	return preload("res://ui/visual_refresh/fonts/Nunito_700Bold.ttf") if bold else preload("res://ui/visual_refresh/fonts/Nunito_400Regular.ttf")
+func shop_font(_bold: bool = false) -> Font:
+	return UI_FONT
 
 func shop_label(text: String, font_size: int, color: Color, bold: bool = false) -> Label:
 	var caption := label(text,font_size,color)
 	caption.add_theme_font_override("font",shop_font(bold))
 	caption.autowrap_mode = TextServer.AUTOWRAP_OFF
-	caption.add_theme_color_override("font_outline_color",Color("#00140c"))
+	caption.add_theme_color_override("font_outline_color",Color("#081525"))
 	caption.add_theme_constant_override("outline_size",1)
-	caption.add_theme_color_override("font_shadow_color",Color("#000d07"))
+	caption.add_theme_color_override("font_shadow_color",Color("#06101c"))
 	caption.add_theme_constant_override("shadow_offset_y",1)
 	return caption
 
@@ -6377,55 +7775,94 @@ func style_shop_amount(caption: Label):
 		shop_currency_font.base_font = shop_font(true)
 		shop_currency_font.opentype_features = {"lnum":1,"tnum":1}
 	caption.add_theme_font_override("font",shop_currency_font)
-	caption.add_theme_color_override("font_outline_color",Color("#00100a"))
+	caption.add_theme_color_override("font_outline_color",Color("#071426"))
 	caption.add_theme_constant_override("outline_size",2)
-	caption.add_theme_color_override("font_shadow_color",Color("#000704cc"))
+	caption.add_theme_color_override("font_shadow_color",Color("#030b16cc"))
 	caption.add_theme_constant_override("shadow_offset_x",0)
 	caption.add_theme_constant_override("shadow_offset_y",2)
 
-func shop_balance_row(amount: int, crystals: bool) -> Control:
+func shop_balance_row(crystals: bool) -> Control:
 	var pill := PanelContainer.new()
 	pill.name = "ShopCrystalBalance" if crystals else "ShopCoinBalance"
-	pill.add_theme_stylebox_override("panel",shop_balance_style())
+	pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pill.custom_minimum_size = Vector2(214,52)
+	pill.add_theme_stylebox_override("panel",status_glass_style())
+	TapReference.add_live_reflection(pill,12,0.60)
 	var row := HBoxContainer.new()
-	row.tooltip_text = "Супермонеты" if crystals else "Монеты"
-	row.add_theme_constant_override("separation",4)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation",8)
 	pill.add_child(row)
-	row.add_child(resource_icon(REDESIGN_ASSETS+"icons/shop/"+("gem.svg" if crystals else "coin.svg"),Vector2(30,30)))
-	var value := shop_label(format_number(amount) if crystals else personal_wallet_display_text(),22,Color("#fff7e2"))
+	var currency := price_currency_icon(crystals,26)
+	currency.name = "ShopBalanceIcon"
+	currency.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var caption := shop_label("Супермонеты" if crystals else "Монеты",15,Color("#ead6a5"))
+	caption.name = "ShopBalanceCaption"
+	caption.autowrap_mode = TextServer.AUTOWRAP_OFF
+	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	caption.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	row.add_child(caption)
+	row.add_child(currency)
+	var exact := display_super_balance() if crystals else personal_wallet_display_text()
+	var value := shop_label(compact_balance(exact),22,Color("#fff7e2"))
+	value.accessibility_name = exact
 	style_shop_amount(value)
 	value.name = "ShopBalanceValue"
 	shop_currency_labels["crystals" if crystals else "coins"] = value
 	value.clip_text = true
-	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	value.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	value.autowrap_mode = TextServer.AUTOWRAP_OFF
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	row.add_child(value)
-	var action := button("",func(): notify("Пополнение супермонет появится позже" if crystals else "Пополнение монет появится позже"),30,1)
-	action.custom_minimum_size = Vector2(30,30)
-	action.tooltip_text = "Пополнить супермонеты" if crystals else "Пополнить монеты"
-	action.size_flags_horizontal = Control.SIZE_SHRINK_END
-	for state in ["normal","hover","pressed","focus"]:
-		action.add_theme_stylebox_override(state,shop_plus_style())
-	row.add_child(action)
+	pill.resized.connect(fit_shop_balance.bind(value))
 	return pill
+
+func compact_balance(exact: String) -> String:
+	var raw := exact.replace(" ","").replace(",",".")
+	if not raw.is_valid_float() or raw.to_float() < 1000.0:
+		return exact
+	var amount := raw.to_float()
+	var suffixes := ["K","M","B","T","P","E"]
+	var index := 0
+	amount /= 1000.0
+	while amount >= 999.995 and index < suffixes.size()-1:
+		amount /= 1000.0
+		index += 1
+	return ("%.2f" % amount).rstrip("0").rstrip(".").replace(".",",") + suffixes[index]
+
+func fit_shop_balance(value: Label) -> void:
+	if not is_instance_valid(value) or value.is_queued_for_deletion():
+		return
+	var row := value.get_parent() as HBoxContainer
+	var pill := row.get_parent() as PanelContainer
+	var caption := row.get_node("ShopBalanceCaption") as Label
+	var coin := row.get_node("ShopBalanceIcon") as TextureRect
+	var space := pill.size.x - 18.0 - coin.custom_minimum_size.x - caption.get_combined_minimum_size().x - 2*row.get_theme_constant("separation")
+	fit_shop_label(value,22,12,maxf(26.0,space))
+	var number_width := value.get_theme_font("font").get_string_size(value.text,HORIZONTAL_ALIGNMENT_LEFT,-1,value.get_theme_font_size("font_size")).x
+	var target_width := ceilf(minf(number_width+2.0,maxf(26.0,space)))
+	if value.custom_minimum_size.x != target_width:
+		value.custom_minimum_size.x = target_width
 
 func refresh_shop_values():
 	if not shop_screen_open:
 		return
 	var display_wallet := personal_wallet_display_text()
 	var coins_changed: bool = shop_last_coins != personal_wallet_current_balance() or shop_last_wallet_display != display_wallet
-	var crystals_changed: bool = shop_last_super_coins != super_coins
+	var display_super := display_super_balance()
+	var crystals_changed := shop_last_super_display != display_super
 	if not coins_changed and not crystals_changed:
 		return
 	shop_last_coins = personal_wallet_current_balance()
 	shop_last_wallet_display = display_wallet
-	shop_last_super_coins = super_coins
+	shop_last_super_display = display_super
 	for key in shop_currency_labels:
 		var caption: Label = shop_currency_labels[key]
 		if is_instance_valid(caption):
-			caption.text = format_number(super_coins) if key == "crystals" else display_wallet
+			var exact := display_super if key == "crystals" else display_wallet
+			caption.text = compact_balance(exact)
+			caption.accessibility_name = exact
 	if coins_changed or crystals_changed:
 		for price in shop_price_buttons:
 			if is_instance_valid(price) and not price.is_queued_for_deletion():
@@ -6443,22 +7880,11 @@ func update_shop_layout():
 		var cell_width := maxf(120.0,(body.size.x-30.0)/4.0)
 		for card in grid.get_children():
 			card.custom_minimum_size.y = roundf(cell_width*(0.98 if grid.name == "ShopTileGrid_tap" else 1.19))
-	var background_grid := body.get_node_or_null("ShopBackgroundGrid") as GridContainer
-	if background_grid != null:
-		background_grid.columns = 2 if body.size.x < 580 else (5 if body.size.x >= 1000 else 3)
-		var card_width := (body.size.x-12.0*(background_grid.columns-1))/background_grid.columns
-		for card in background_grid.get_children():
-			card.custom_minimum_size.y = roundf((card_width-8.0)*16.0/9.0+8.0)
 	for compact in body.find_children("ShopCompactGrid_*","GridContainer",false,false):
 		compact.columns = 1 if compact.name == "ShopCompactGrid_chat" or body.size.x < 620 else 2
 	var title := body.find_child("ShopTitleText",true,false) as Label
 	if title != null:
 		title.add_theme_font_size_override("font_size",clampi(roundi(body.size.x*0.062),30,48))
-		var title_plate := body.find_child("ShopTitle",true,false) as Control
-		title_plate.anchor_left = 0.11 if body.size.x < 600 else 0.25
-		title_plate.anchor_right = 0.67 if body.size.x < 600 else 0.74
-		var wallet := body.find_child("ShopPersonalBalance",true,false) as Control
-		wallet.anchor_left = 0.69 if body.size.x < 600 else 0.77
 	var section_plate := body.find_child("ShopSectionPlaque",true,false) as Control
 	if section_plate != null:
 		section_plate.custom_minimum_size.x = minf(360.0,body.size.x*0.53)
@@ -6468,7 +7894,7 @@ func update_shop_layout():
 	if section_title != null:
 		fit_shop_label(section_title,27,18)
 	for balance in body.find_children("ShopBalanceValue","Label",true,false):
-		fit_shop_label(balance,22,12)
+		fit_shop_balance(balance)
 	var categories := body.get_node_or_null("ShopCategories")
 	if categories != null:
 		for caption in categories.find_children("Caption","Label",true,false):
@@ -6486,10 +7912,9 @@ func update_shop_layout():
 		caption.add_theme_font_size_override("font_size",caption_size)
 	if is_instance_valid(shop_preview_layer):
 		var panel := shop_preview_layer.find_child("ShopPreviewPanel",true,false) as Control
-		panel.custom_minimum_size.x = minf(460.0,get_viewport_rect().size.x-40.0)
+		panel.custom_minimum_size.x = shop_preview_width()
 		var artwork := panel.find_child("ShopPreviewArtwork",true,false) as Control
-		var is_background: bool = Cosmetics.ITEMS.get(shop_preview_item_id,{}).get("group","") == "world"
-		artwork.custom_minimum_size.y = clampf(get_viewport_rect().size.y*(0.43 if is_background else 0.25),140.0,500.0 if is_background else 240.0)
+		artwork.custom_minimum_size.y = clampf(get_viewport_rect().size.y*0.25,140.0,240.0)
 		var preview_title := panel.find_child("ShopPreviewTitle",true,false) as Label
 		fit_shop_label(preview_title,25,18)
 
@@ -6514,14 +7939,16 @@ func shop_frame_preview(size: int, id: String) -> Control:
 func add_shop_preview_hit_area(parent: Control, id: String):
 	var hit := button("",open_shop_item_preview.bind(id),1,1)
 	hit.name = "ShopInspect_"+id
-	hit.tooltip_text = str(Cosmetics.ITEMS[id].title)+" · Подробнее"
 	for state in ["normal","hover","pressed","disabled","focus"]:
 		hit.add_theme_stylebox_override(state,shop_action_style(false))
 	parent.add_child(hit)
 	hit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+func shop_preview_width() -> float:
+	return clampf(get_viewport_rect().size.x*0.72,248.0,380.0)
+
 func open_shop_item_preview(id: String):
-	if not shop_screen_open or not Cosmetics.ITEMS.has(id):
+	if not shop_screen_open or not Cosmetics.ITEMS.has(id) or Cosmetics.ITEMS[id].group == "world":
 		return
 	close_shop_item_preview()
 	scroll_touch_active = false
@@ -6534,9 +7961,11 @@ func open_shop_item_preview(id: String):
 	shop_preview_layer.name = "ShopItemPreview"
 	shop_preview_layer.z_index = 100
 	add_child(shop_preview_layer)
+	register_window_sound(shop_preview_layer)
 	shop_preview_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var blur := ColorRect.new()
 	blur.name = "ShopBackdropBlur"
+	blur.set_meta("appearance_modal_blur",3.0)
 	blur.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var blur_material := ShaderMaterial.new()
 	blur_material.shader = load("res://ui/shop_backdrop_blur.gdshader")
@@ -6544,8 +7973,13 @@ func open_shop_item_preview(id: String):
 	shop_preview_layer.add_child(blur)
 	blur.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var backdrop := button("",close_shop_item_preview,1,1)
-	var dim := StyleBoxFlat.new()
-	dim.bg_color = Color("#000b0880")
+	var veil := ColorRect.new()
+	veil.color = Color("#050c1780")
+	veil.set_meta("appearance_modal_dim",veil.color)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shop_preview_layer.add_child(veil)
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var dim := StyleBoxEmpty.new()
 	for state in ["normal","hover","pressed","focus"]:
 		backdrop.add_theme_stylebox_override(state,dim)
 	shop_preview_layer.add_child(backdrop)
@@ -6556,16 +7990,17 @@ func open_shop_item_preview(id: String):
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := PanelContainer.new()
 	panel.name = "ShopPreviewPanel"
+	panel.set_meta("appearance_modal_panel",true)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	panel.custom_minimum_size.x = minf(460.0,get_viewport_rect().size.x-40.0)
-	var surface := StyleBoxFlat.new()
-	surface.bg_color = Color("#04281c")
-	surface.border_color = Color("#779d82")
-	surface.set_border_width_all(1)
-	surface.set_corner_radius_all(20)
-	surface.set_content_margin_all(18.0)
+	panel.custom_minimum_size.x = shop_preview_width()
+	var surface := upgrade_glass_card_style()
+	surface.bg_color = Color("#101d30ed")
+	surface.border_color = Color("#cba45e")
+	surface.set_corner_radius_all(15)
+	surface.set_content_margin_all(16.0)
 	panel.add_theme_stylebox_override("panel",surface)
 	center.add_child(panel)
+	TapReference.add_live_reflection(panel,surface.corner_radius_top_left,0.60)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation",12)
 	panel.add_child(column)
@@ -6582,9 +8017,7 @@ func open_shop_item_preview(id: String):
 	var close := button("×",close_shop_item_preview,38,30)
 	close.custom_minimum_size.x = 38
 	close.size_flags_horizontal = Control.SIZE_SHRINK_END
-	close.tooltip_text = "Закрыть просмотр"
-	for state in ["normal","hover","pressed","focus"]:
-		close.add_theme_stylebox_override(state,shop_action_style(false))
+	apply_upgrade_reference_button(close,"navy")
 	heading.add_child(close)
 	var artwork := Control.new()
 	artwork.name = "ShopPreviewArtwork"
@@ -6613,9 +8046,9 @@ func open_shop_item_preview(id: String):
 		artwork.add_child(sample)
 		sample.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	else:
-		if item.group == "world" or item.has("texture"):
+		if item.has("texture"):
 			var image := TextureRect.new()
-			image.texture = Cosmetics.background_texture(id) if item.group == "world" else load(str(item.texture))
+			image.texture = load(str(item.texture))
 			image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			image.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -6625,19 +8058,20 @@ func open_shop_item_preview(id: String):
 				image.anchor_top = 0.3
 				image.anchor_bottom = 0.7
 				image.stretch_mode = TextureRect.STRETCH_SCALE
-		if item.group not in ["world","chat_bg"]:
+		if item.group != "chat_bg":
 			var sample := shop_label("Возрождение ЧР",28,item.get("ink",item.get("color",Color("#fff3d4"))))
 			sample.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			artwork.add_child(sample)
 			sample.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var description := shop_label(str(item.detail),17,Color("#d0e3d5"))
+	var description := shop_label(str(item.detail),17,Color("#d6e5f2"))
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(description)
-	shop_preview_status = shop_label("",16,Color("#b9efc2"))
+	shop_preview_status = shop_label("",16,Color("#c1def3"))
 	shop_preview_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(shop_preview_status)
 	var action := shop_price_button(id)
 	action.set_meta("preview_action",true)
+	apply_upgrade_reference_button(action,"upgrade")
 	update_shop_price_state(action)
 	action.get_node("PriceLine/PriceCaption").add_theme_font_size_override("font_size",24)
 	action.custom_minimum_size.y = 48
@@ -6653,19 +8087,28 @@ func update_shop_preview_status():
 	var item: Dictionary = Cosmetics.ITEMS[shop_preview_item_id]
 	var owned: bool = item.price == 0 or cosmetic_is_owned(shop_preview_item_id)
 	var uses_coins: bool = item.get("currency", "super_coins") == "coins"
-	var missing: int = maxi(0,item.price-(personal_wallet_current_balance() if uses_coins else super_coins))
+	var missing: int = maxi(0,item.price-shop_wallet_amount(uses_coins))
 	var server_purchase_blocked := uses_coins and personal_wallet_blocks_local_economy() and (not personal_coin_cosmetics_ready() or not personal_coin_cosmetic_catalog_matches(shop_preview_item_id))
 	if cosmetic_is_equipped(shop_preview_item_id):
 		shop_preview_status.text = "Сейчас используется"
+	elif personal_coin_cosmetic_busy:
+		shop_preview_status.text = "Проверяем покупку…"
 	elif server_purchase_blocked:
-		shop_preview_status.text = 'Connect to load server ownership; local purchase is disabled.'
+		if personal_coin_cosmetic_loading or personal_wallet_status_busy:
+			shop_preview_status.text = "Загружаем данные магазина…"
+		elif personal_coin_cosmetics_ready():
+			shop_preview_status.text = "Сервер не подтвердил цену этого фона. Монеты не списаны."
+		else:
+			shop_preview_status.text = "Не удалось загрузить данные магазина. Монеты не списаны."
+	elif not uses_coins and not owned and server_shop_supercoins() and not server_super_ready:
+		shop_preview_status.text = "Серверный баланс пока недоступен."
 	elif owned:
 		shop_preview_status.text = "Бесплатный предмет" if item.price == 0 else "Уже куплено · повторное надевание бесплатно"
 	elif missing > 0:
 		shop_preview_status.text = "Не хватает %s %s" % [format_number(missing),"монет" if uses_coins else "супермонет"]
 	else:
 		shop_preview_status.text = "Покупка за монеты" if uses_coins else "Покупка за супермонеты"
-	shop_preview_status.add_theme_color_override("font_color",Color("#e8b3a5") if server_purchase_blocked or (not owned and missing > 0) else Color("#b9efc2"))
+	shop_preview_status.add_theme_color_override("font_color",Color("#e8b3a5") if server_purchase_blocked or (not owned and missing > 0) else Color("#c1def3"))
 
 func close_shop_item_preview():
 	if is_instance_valid(shop_preview_layer):
@@ -6686,7 +8129,6 @@ func shop_section_heading(group: String) -> Control:
 		"frame":"Рамки для аватара",
 		"tap":"Медальоны тапалки",
 		"chat":"Эффекты текста в чате",
-		"world":"Фоны",
 		"chat_bg":"Фоны чата",
 		"name":"Цвет текста в чате"
 	}
@@ -6737,57 +8179,6 @@ func shop_section_heading(group: String) -> Control:
 	heading.add_child(line_right)
 	return heading
 
-func shop_background_grid():
-	var grid := GridContainer.new()
-	grid.name = "ShopBackgroundGrid"
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation",12)
-	grid.add_theme_constant_override("v_separation",12)
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_child(grid)
-	for id in shop_item_ids("world"):
-		var item: Dictionary = Cosmetics.ITEMS[id]
-		var card := PanelContainer.new()
-		card.name = "ShopBackground_"+id
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var surface := StyleBoxFlat.new()
-		surface.bg_color = Color("#00190f")
-		surface.border_color = Color("#e9d17a") if cosmetic_is_equipped(id) else Color("#8d8a4c")
-		surface.set_border_width_all(2)
-		surface.set_corner_radius_all(17)
-		surface.set_content_margin_all(4)
-		card.add_theme_stylebox_override("panel",surface)
-		grid.add_child(card)
-		var preview := Control.new()
-		preview.custom_minimum_size.y = 120
-		card.add_child(preview)
-		var image := TextureRect.new()
-		image.name = "BackgroundThumbnail"
-		image.texture = Cosmetics.background_texture(id,true)
-		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var mask := ShaderMaterial.new()
-		mask.shader = load("res://ui/shop_background_card.gdshader")
-		image.material = mask
-		preview.add_child(image)
-		image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		add_shop_preview_hit_area(preview,id)
-		var price := shop_price_button(id)
-		preview.add_child(price)
-		price.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-		price.offset_left = 4
-		price.offset_right = -4
-		price.offset_top = -40
-		price.offset_bottom = -4
-		var price_surface := StyleBoxFlat.new()
-		price_surface.bg_color = Color("#00170ee8")
-		price_surface.border_color = Color("#b8c273")
-		price_surface.set_border_width_all(1)
-		price_surface.set_corner_radius_all(15)
-		for state in ["normal","hover","pressed","disabled","focus"]:
-			price.add_theme_stylebox_override(state,price_surface)
-
 func shop_compact_grid(group: String):
 	if group == "chat":
 		shop_chat_effect_grid()
@@ -6813,6 +8204,7 @@ func shop_compact_grid(group: String):
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.add_theme_stylebox_override("panel",shop_item_style(equipped))
 		grid.add_child(card)
+		TapReference.add_live_reflection(card,15,0.54)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation",8)
 		card.add_child(row)
@@ -6930,10 +8322,6 @@ func shop_chat_effect_grid():
 	grid.add_theme_constant_override("v_separation",12)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(grid)
-	var face := SystemFont.new()
-	face.font_names = PackedStringArray(["Times New Roman","Noto Serif","Liberation Serif"])
-	face.font_italic = true
-	face.font_weight = 400
 	for id in shop_item_ids("chat"):
 		var item: Dictionary = Cosmetics.ITEMS[id]
 		var card := PanelContainer.new()
@@ -6966,7 +8354,6 @@ func shop_chat_effect_grid():
 		var sample := shop_label("Возрождение ЧР",28,item.ink)
 		sample.name = "ShopSample"
 		sample.set_meta("preferred_shop_size",28)
-		sample.add_theme_font_override("font",face)
 		if id in ["chat_wings","chat_crown"]:
 			sample.set_meta("crown_clearance",true)
 		sample.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -7014,7 +8401,7 @@ func shop_price_button(id: String) -> Button:
 	price.add_child(line)
 	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var uses_coins: bool = Cosmetics.ITEMS[id].get("currency", "super_coins") == "coins"
-	var currency_icon := resource_icon(REDESIGN_ASSETS+"icons/shop/"+("coin.svg" if uses_coins else "gem.svg"),Vector2(26,26))
+	var currency_icon := price_currency_icon(not uses_coins,24)
 	currency_icon.name = "PriceIcon"
 	line.add_child(currency_icon)
 	var value := shop_label("",22,Color("#fff3d4"))
@@ -7035,19 +8422,14 @@ func update_shop_price_state(price: Button):
 	var owned: bool = item.price == 0 or cosmetic_is_owned(id)
 	var equipped: bool = cosmetic_is_equipped(id)
 	var uses_coins: bool = item.get("currency", "super_coins") == "coins"
-	var balance: int = personal_wallet_current_balance() if uses_coins else super_coins
+	var balance := shop_wallet_amount(uses_coins)
 	var server_purchase_blocked := uses_coins and personal_wallet_blocks_local_economy() and (not personal_coin_cosmetics_ready() or not personal_coin_cosmetic_catalog_matches(id))
-	price.disabled = equipped or server_purchase_blocked or (not owned and balance < item.price)
-	price.tooltip_text = str(item.title)+(" · Надето" if equipped else (" · Надеть" if owned else " · "+format_number(item.price)+(" монет" if uses_coins else " супермонет")))
-	if server_purchase_blocked:
-		price.tooltip_text = 'Connect to load server ownership; local purchase is disabled.'
-	if price.disabled and not equipped and not server_purchase_blocked:
-		price.tooltip_text += " · Не хватает "+format_number(item.price-balance)
+	price.disabled = equipped or personal_coin_cosmetic_busy or server_purchase_blocked or (not owned and balance < item.price)
 	var caption := price.get_node("PriceLine/PriceCaption") as Label
 	caption.text = "Надето ✓" if equipped else ("Бесплатно" if item.price == 0 else ("Надеть" if owned else format_number(item.price)))
 	if bool(price.get_meta("preview_action",false)) and not equipped:
 		caption.text = ("Надеть бесплатно" if item.price == 0 else "Надеть") if owned else "Купить  "+format_number(item.price)
-	caption.add_theme_color_override("font_color",Color("#b9efc2") if equipped else (Color("#d2c8b2") if price.disabled else Color("#fff3d4")))
+	caption.add_theme_color_override("font_color",Color("#f2d794") if equipped else (Color("#d2c8b2") if price.disabled else Color("#fff3d4")))
 	price.get_node("PriceLine/PriceIcon").visible = not owned and item.price > 0
 
 func shop_tile_grid(group: String):
@@ -7070,6 +8452,7 @@ func shop_tile_grid(group: String):
 		var card_style := shop_medallion_card_style(equipped) if group == "tap" else shop_frame_card_style(equipped)
 		card.add_theme_stylebox_override("panel",card_style)
 		grid.add_child(card)
+		TapReference.add_live_reflection(card,card_style.corner_radius_top_left,0.54)
 		if group == "tap":
 			var content := Control.new()
 			card.add_child(content)
@@ -7085,8 +8468,8 @@ func shop_tile_grid(group: String):
 			price.offset_top = -30
 			price.offset_bottom = 0
 			var price_surface := StyleBoxFlat.new()
-			price_surface.bg_color = Color("#00180ef2")
-			price_surface.border_color = Color("#b9cb70")
+			price_surface.bg_color = Color("#0d2034f2")
+			price_surface.border_color = Color("#7d9bb4")
 			price_surface.set_border_width_all(1)
 			price_surface.set_corner_radius_all(13)
 			for state in ["normal","hover","pressed","disabled","focus"]:
@@ -7127,7 +8510,7 @@ func shop_item_ids(group: String) -> Array:
 	if group == "frame":
 		return ["silver_crystal","tower_keeper","lunar_crescent","ruby","emerald","amethyst","flame","lightning","iron_chain","star_laurel","blossom","aurora","thorn","dragon_crystal","fire_vortex","royal_jewel"]
 	if group == "world":
-		return ["world_night_mosque","dawn_argun","night_grozny","world_alpine_valley","world_waterfall","daylight"]
+		return []
 	if group == "tap":
 		return ["classic","mountain_peak","tower_emerald","wolf_emerald","city_awakening","restoration_fireworks","eagle_guardian","golden_crescent","phoenix_gold","sunburst","lightning_crystal","comet","frost_star","laurel_wreath","eternal_flame","amethyst_cluster","chechen_flag","moon_mountain","sakura_branch","golden_compass"]
 	return Cosmetics.ITEMS.keys().filter(func(id): return Cosmetics.ITEMS[id].group == group)
@@ -7144,12 +8527,12 @@ func shop_medallion_preview(size: int, id: String, thumbnail: bool = false) -> C
 
 func shop_medallion_card_style(selected: bool) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
-	box.bg_color = Color("#00150de8")
-	box.border_color = Color("#fff0ad") if selected else Color("#d8c46c")
+	box.bg_color = Color("#13273de8")
+	box.border_color = Color("#fff0ad") if selected else Color("#6a8da8")
 	box.set_border_width_all(2)
 	box.set_corner_radius_all(16)
 	box.set_content_margin_all(4.0)
-	box.shadow_color = Color("#e9b33a40") if selected else Color("#00090080")
+	box.shadow_color = Color("#e9b33a40") if selected else Color("#030c1880")
 	box.shadow_size = 4
 	return box
 
@@ -7163,29 +8546,26 @@ func shop_title_style() -> StyleBoxFlat:
 	box.shadow_size = 0
 	return box
 
-func shop_wallet_style() -> StyleBoxFlat:
+func status_glass_style() -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0,0,0,0)
-	box.border_color = Color(0,0,0,0)
-	box.set_border_width_all(0)
-	box.set_corner_radius_all(0)
+	box.bg_color = Color("#14243bd9")
+	box.border_color = Color("#b89a5f")
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(12)
+	box.set_content_margin_all(9.0)
 	return box
 
-func shop_balance_style() -> StyleBoxTexture:
-	var box := StyleBoxTexture.new()
-	box.texture = load(REDESIGN_ASSETS+"ui/shop_balance_pill.svg")
-	box.set_texture_margin(SIDE_LEFT,28.0)
-	box.set_texture_margin(SIDE_RIGHT,30.0)
-	box.set_texture_margin(SIDE_TOP,12.0)
-	box.set_texture_margin(SIDE_BOTTOM,12.0)
-	box.set_content_margin_all(0.0)
-	return box
-
-func shop_plus_style() -> StyleBoxTexture:
-	var box := StyleBoxTexture.new()
-	box.texture = load(REDESIGN_ASSETS+"ui/shop_balance_plus.svg")
-	box.set_content_margin_all(0.0)
-	return box
+func claimed_reward_badge(text: String) -> PanelContainer:
+	var badge := PanelContainer.new()
+	badge.custom_minimum_size.y = 54
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_theme_stylebox_override("panel",status_glass_style())
+	TapReference.add_live_reflection(badge,12,0.50)
+	var caption := shop_label(text,16,Color("#d6eddf"))
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	badge.add_child(caption)
+	return badge
 
 func shop_tile_style(selected: bool) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -7200,12 +8580,12 @@ func shop_tile_style(selected: bool) -> StyleBoxFlat:
 
 func shop_frame_card_style(selected: bool) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
-	box.bg_color = Color("#00160d66")
-	box.border_color = Color("#ffe18a") if selected else Color("#bb963d")
+	box.bg_color = Color("#142b456e")
+	box.border_color = Color("#ffe18a") if selected else Color("#6f91aa")
 	box.set_border_width_all(2 if selected else 1)
 	box.set_corner_radius_all(17)
 	box.set_content_margin_all(7.0)
-	box.shadow_color = Color("#d7a94055") if selected else Color("#a87a2633")
+	box.shadow_color = Color("#d7a94055") if selected else Color("#081a2e66")
 	box.shadow_size = 5 if selected else 3
 	box.shadow_offset = Vector2.ZERO
 	return box
@@ -7213,8 +8593,8 @@ func shop_frame_card_style(selected: bool) -> StyleBoxFlat:
 func shop_category_button(caption: String, action: Callable, selected: bool, font_size: int) -> Button:
 	var tab := Button.new()
 	tab.text = ""
-	tab.tooltip_text = caption
 	tab.set_meta("caption",caption)
+	tab.set_meta("selected",selected)
 	tab.custom_minimum_size.y = 66
 	tab.autowrap_mode = TextServer.AUTOWRAP_OFF
 	tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -7227,6 +8607,7 @@ func shop_category_button(caption: String, action: Callable, selected: bool, fon
 	tab_content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if category_icon != null:
 		var tab_icon := TextureRect.new()
+		tab_icon.set_meta("theme_ink",true)
 		tab_icon.texture = category_icon
 		tab_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tab_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -7240,7 +8621,7 @@ func shop_category_button(caption: String, action: Callable, selected: bool, fon
 	tab_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tab_caption.autowrap_mode = TextServer.AUTOWRAP_OFF
 	tab_caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tab_caption.add_theme_color_override("font_outline_color",Color("#071a10"))
+	tab_caption.add_theme_color_override("font_outline_color",Color("#071426"))
 	tab_caption.add_theme_constant_override("outline_size",1)
 	tab_content.add_child(tab_caption)
 	tab.pressed.connect(action,CONNECT_DEFERRED)
@@ -7249,7 +8630,8 @@ func shop_category_button(caption: String, action: Callable, selected: bool, fon
 	return tab
 
 func shop_category_icon(caption: String) -> Texture2D:
-	var index: int = ["Рамки","Фоны","Медальоны","Эффекты текста","Цвет текста"].find(caption)
+	# Keep the original atlas offsets, skipping the retired panorama slot.
+	var index: int = ["Рамки","","Медальоны","Эффекты текста","Цвет текста"].find(caption)
 	if index < 0:
 		return null
 	var icon := AtlasTexture.new()
@@ -7302,38 +8684,41 @@ func shop_action_style(primary: bool) -> StyleBoxFlat:
 	return box
 
 func equip_cosmetic(id: String):
-	if not game_unlocked or transfer_busy or not Cosmetics.ITEMS.has(id):
+	if not game_unlocked or transfer_busy or personal_coin_cosmetic_busy or not Cosmetics.ITEMS.has(id):
+		return
+	if Cosmetics.ITEMS[id].group == "world":
 		return
 	check_day()
 	var item: Dictionary = Cosmetics.ITEMS[id]
 	var uses_coins: bool = item.get("currency", "super_coins") == "coins"
 	if personal_wallet_blocks_local_economy() and uses_coins:
 		if not personal_coin_cosmetics_ready() or not personal_coin_cosmetic_catalog_matches(id):
-			notify("Server cosmetic status is unavailable; no local purchase was made.")
+			notify("Не удалось проверить товар. Монеты не списаны.")
 			return
 		var action := "equip" if personal_coin_cosmetics_owned.has(id) else "purchase"
 		var result: Dictionary = await perform_personal_coin_cosmetic_action(action,id)
 		if not result.get("ok",false):
 			return
-		if id == "daylight":
-			equipped_cosmetics[item.group] = id
-		if item.group == "world" and shop_screen_open:
-			apply_shop_game_backdrop()
-		var server_scroll := scroll_view.scroll_vertical if is_instance_valid(scroll_view) else 0
-		cosmetics_page(item.group)
-		if is_instance_valid(scroll_view):
-			scroll_view.set_deferred("scroll_vertical",server_scroll)
+		if action == "purchase":
+			notify("Фон куплен и выбран")
+		else:
+			notify("Фон выбран")
 		refresh()
 		return
-	if item.group == "world" and personal_wallet_blocks_local_economy() and personal_coin_cosmetics_ready() \
-		and cosmetic_uses_personal_coins(str(personal_coin_cosmetics_equipped.get("world","daylight"))):
-		var clear_result: Dictionary = await perform_personal_coin_cosmetic_action("equip","daylight")
-		if not clear_result.get("ok",false):
-			return
 	var previous: String = equipped_cosmetics[item.group]
-	if previous == id:
+	if cosmetic_is_equipped(id):
 		return
-	var price: int = 0 if owned_cosmetics.has(id) else item.price
+	var price: int = 0 if cosmetic_is_owned(id) else item.price
+	var server_bought := not uses_coins and price > 0 and server_shop_supercoins()
+	if server_bought:
+		personal_coin_cosmetic_busy = true
+		update_shop_purchase_controls()
+		var confirmed := await read_supercoin_shop(id)
+		personal_coin_cosmetic_busy = false
+		update_shop_purchase_controls()
+		if not confirmed:
+			return
+		price = 0
 	if uses_coins and price > 0 and reject_local_personal_transaction("Покупка предмета за локальные монеты"):
 		return
 	if (coins if uses_coins else super_coins) < price:
@@ -7345,10 +8730,11 @@ func equip_cosmetic(id: String):
 		total_spent += price
 	else:
 		super_coins -= price
-	if price > 0:
+	if price > 0 or server_bought or (supercoin_shop_account == str(online_client.user_id) and id in supercoin_shop_owned):
 		owned_cosmetics[id] = true
+	pending_shop_equipment.erase(item.group)
 	equipped_cosmetics[item.group] = id
-	if not save_game() and (not VisualPreview.active() or not SAVE_FILE.is_empty()):
+	if not save_game() and not server_bought and (not VisualPreview.active() or not SAVE_FILE.is_empty()):
 		if uses_coins:
 			coins += price
 			daily_spent -= price
@@ -7360,18 +8746,36 @@ func equip_cosmetic(id: String):
 		equipped_cosmetics[item.group] = previous
 		notify("Не удалось сохранить покупку")
 		return
-	if price > 0:
+	if price > 0 or server_bought:
 		notify("Покупка сохранена")
-	if item.group == "world" and shop_screen_open:
-		apply_shop_game_backdrop()
-	var previous_scroll := scroll_view.scroll_vertical if is_instance_valid(scroll_view) else 0
-	cosmetics_page(item.group)
-	if is_instance_valid(scroll_view):
-		scroll_view.set_deferred("scroll_vertical",previous_scroll)
+	if shop_screen_open:
+		var previous_scroll := scroll_view.scroll_vertical if is_instance_valid(scroll_view) else 0
+		cosmetics_page(cosmetics_current_group)
+		if is_instance_valid(scroll_view):
+			scroll_view.set_deferred("scroll_vertical",previous_scroll)
 	refresh()
+
+func restore_verified_shop_equipment() -> void:
+	if pending_shop_equipment.is_empty() or supercoin_shop_account != str(online_client.user_id):
+		return
+	var restored := false
+	for group in pending_shop_equipment:
+		var id: String = pending_shop_equipment[group]
+		if id in supercoin_shop_owned and equipped_cosmetics.get(group) == Cosmetics.DEFAULTS.get(group):
+			owned_cosmetics[id] = true
+			equipped_cosmetics[group] = id
+			restored = true
+	pending_shop_equipment.clear()
+	if restored:
+		# Loading a save may still be restoring other player fields.
+		save_game.call_deferred()
+		if shop_screen_open:
+			apply_game_backdrop.call_deferred()
+		refresh.call_deferred()
 
 func load_cosmetics(data: Dictionary):
 	owned_cosmetics.clear()
+	pending_shop_equipment.clear()
 	equipped_cosmetics = Cosmetics.DEFAULTS.duplicate()
 	var owned = data.get("owned_cosmetics",[])
 	if owned is Array:
@@ -7382,8 +8786,17 @@ func load_cosmetics(data: Dictionary):
 	if equipped is Dictionary:
 		for group in Cosmetics.DEFAULTS:
 			var id = equipped.get(group,"")
-			if id is String and Cosmetics.ITEMS.has(id) and Cosmetics.ITEMS[id].group == group and (Cosmetics.ITEMS[id].price == 0 or owned_cosmetics.has(id)):
+			if not id is String or not Cosmetics.ITEMS.has(id) or Cosmetics.ITEMS[id].group != group:
+				continue
+			if Cosmetics.ITEMS[id].price == 0 or owned_cosmetics.has(id):
 				equipped_cosmetics[group] = id
+			elif not cosmetic_uses_personal_coins(id):
+				pending_shop_equipment[group] = id
+	if not pending_shop_equipment.is_empty() and personal_wallet_status == "server":
+		if supercoin_shop_account == str(online_client.user_id):
+			restore_verified_shop_equipment()
+		else:
+			read_supercoin_shop.call_deferred()
 
 func fit_profile_nickname(caption: Label):
 	if not is_instance_valid(caption) or caption.size.x <= 1:
@@ -7398,44 +8811,68 @@ func fit_profile_nickname(caption: Label):
 	caption.add_theme_font_size_override("font_size", chosen)
 	caption.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY if font.get_string_size(caption.text, HORIZONTAL_ALIGNMENT_LEFT, -1, chosen).x > available else TextServer.AUTOWRAP_OFF
 
-func profile_wallet_card(parent: Control, title: String, value: String, icon_name: String, accent: Color) -> Label:
+var profile_city_token: Texture2D
+
+func profile_city_currency_icon() -> TextureRect:
+	if profile_city_token == null:
+		# Use the actual golden tower coin from the exchange panel's wallet badge.
+		var plate := load("res://ui/city_exchange_plate.webp") as Texture2D
+		profile_city_token = ImageTexture.create_from_image(plate.get_image().get_region(Rect2i(652,113,49,49)))
+	var coin := price_currency_icon(false,30)
+	coin.texture = profile_city_token
+	var shader := Shader.new()
+	shader.code = "shader_type canvas_item; void fragment() { COLOR.a *= 1.0-smoothstep(0.47, 0.49, distance(UV,vec2(0.5))); }"
+	var mask := ShaderMaterial.new()
+	mask.shader = shader
+	coin.material = mask
+	return coin
+
+func profile_wallet_card(parent: Control, title: String, value: String, icon: TextureRect) -> Label:
 	var shell := PanelContainer.new()
 	shell.custom_minimum_size.y = 105
 	shell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	shell.add_theme_stylebox_override("panel",profile_wallet_style())
 	parent.add_child(shell)
-	var row := HBoxContainer.new()
+	TapReference.add_live_reflection(shell,14,0.70)
+	var row := VBoxContainer.new()
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_theme_constant_override("separation",14)
+	row.add_theme_constant_override("separation",3)
 	shell.add_child(row)
-	var icon_path := REDESIGN_ASSETS+"icons/%s.svg" % icon_name
-	if icon_name.begins_with("profile/"):
-		icon_path = REDESIGN_ASSETS+"icons/%s.svg" % icon_name
-	var icon := resource_icon(icon_path,Vector2(72,72))
-	icon.modulate = accent
+	icon.name = "ProfileWalletIcon"
 	row.add_child(icon)
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	info.add_theme_constant_override("separation",2)
 	row.add_child(info)
-	var caption_size := 16 if title == "Заработано за всё время" else 18
-	var caption := label(title,caption_size,Color("#dce8f4"))
-	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var caption := label(title,17,Color("#dce8f4"))
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caption.autowrap_mode = TextServer.AUTOWRAP_OFF
 	caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.add_child(caption)
-	var amount := upgrade_heading(value,32)
-	amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var amount := upgrade_heading(compact_balance(value),28)
+	amount.accessibility_name = value
+	amount.set_meta("profile_wallet_amount",true)
+	amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	amount.autowrap_mode = TextServer.AUTOWRAP_OFF
 	amount.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	amount.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	amount.clip_text = true
 	info.add_child(amount)
+	amount.resized.connect(fit_profile_wallet_amount.bind(amount),CONNECT_DEFERRED)
 	return amount
 
-func profile_stat_row(parent: Control, title: String, value: String, icon_name: String, accent: Color):
+func fit_profile_wallet_amount(value: Label) -> void:
+	if not is_instance_valid(value) or value.size.x < 1.0:
+		return
+	var font := value.get_theme_font("font")
+	var size := 28
+	while size > 15 and font.get_string_size(value.text,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x > value.size.x-4.0:
+		size -= 1
+	value.add_theme_font_size_override("font_size",size)
+
+func profile_stat_row(parent: Control, title: String, value: String, icon_name: String) -> Label:
 	var row := HBoxContainer.new()
 	row.custom_minimum_size.y = 42
 	row.add_theme_constant_override("separation",8)
@@ -7447,7 +8884,8 @@ func profile_stat_row(parent: Control, title: String, value: String, icon_name: 
 	icon_cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(icon_cell)
 	var icon := resource_icon(REDESIGN_ASSETS+"icons/%s.svg" % icon_name,Vector2(32,32))
-	icon.modulate = accent
+	icon.set_meta("theme_ink",true)
+	icon.name = "ProfileStatsIcon"
 	icon_cell.add_child(icon)
 	var caption := label(title,20,Color("#edf3fc"))
 	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -7460,9 +8898,11 @@ func profile_stat_row(parent: Control, title: String, value: String, icon_name: 
 	amount.autowrap_mode = TextServer.AUTOWRAP_OFF
 	amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(amount)
+	return amount
 
 func profile_link_row(title: String, icon_name: String, action: Callable) -> Button:
 	var entry := Button.new()
+	entry.set_meta("appearance_glass_button",true)
 	entry.custom_minimum_size.y = 66
 	entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	entry.add_theme_stylebox_override("normal",profile_card_style())
@@ -7470,6 +8910,7 @@ func profile_link_row(title: String, icon_name: String, action: Callable) -> But
 	entry.add_theme_stylebox_override("pressed",profile_card_style(true))
 	entry.add_theme_stylebox_override("focus",profile_card_style(true))
 	entry.pressed.connect(action,CONNECT_DEFERRED)
+	TapReference.add_live_reflection(entry,14,0.58)
 	var icon := resource_icon(REDESIGN_ASSETS+"icons/%s.svg" % icon_name,Vector2(36,36))
 	icon.modulate = Color("#edf3fc")
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -7516,7 +8957,7 @@ func profile_link_row(title: String, icon_name: String, action: Callable) -> But
 
 func profile_card_style(selected: bool = false) -> StyleBoxFlat:
 	var card := StyleBoxFlat.new()
-	card.bg_color = Color("#303e35") if selected else Color("#24312b")
+	card.bg_color = Color("#303e35e6") if selected else Color("#24312bd4")
 	card.border_color = Color("#ab9c75") if selected else Color("#516459")
 	card.set_border_width_all(1)
 	card.set_corner_radius_all(14)
@@ -7525,10 +8966,10 @@ func profile_card_style(selected: bool = false) -> StyleBoxFlat:
 
 func profile_wallet_style() -> StyleBoxFlat:
 	var card := profile_card_style()
-	card.set_content_margin(SIDE_LEFT,22.0)
-	card.set_content_margin(SIDE_RIGHT,18.0)
-	card.set_content_margin(SIDE_TOP,14.0)
-	card.set_content_margin(SIDE_BOTTOM,14.0)
+	card.set_content_margin(SIDE_LEFT,12.0)
+	card.set_content_margin(SIDE_RIGHT,12.0)
+	card.set_content_margin(SIDE_TOP,10.0)
+	card.set_content_margin(SIDE_BOTTOM,10.0)
 	return card
 
 func profile_rank_style() -> StyleBoxFlat:
@@ -7576,8 +9017,10 @@ func rename_page():
 	rename_overlay.z_index = 120
 	rename_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(rename_overlay)
+	register_window_sound(rename_overlay)
 	var blur := ColorRect.new()
 	blur.name = "RenameBackdropBlur"
+	blur.set_meta("appearance_modal_blur",2.0)
 	blur.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	blur.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var blur_material := ShaderMaterial.new()
@@ -7587,6 +9030,7 @@ func rename_page():
 	rename_overlay.add_child(blur)
 	var dim := ColorRect.new()
 	dim.color = Color("#07111dd9")
+	dim.set_meta("appearance_modal_dim",dim.color)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	rename_overlay.add_child(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -7608,6 +9052,7 @@ func rename_page():
 	center.add_child(shell)
 	var panel := PanelContainer.new()
 	panel.name = "RenameDialogPanel"
+	panel.set_meta("appearance_modal_panel",true)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	panel.offset_left = 18
 	panel.offset_top = 18
@@ -7622,6 +9067,7 @@ func rename_page():
 	panel_style.set_content_margin_all(0)
 	panel.add_theme_stylebox_override("panel",panel_style)
 	shell.add_child(panel)
+	TapReference.add_live_reflection(panel,panel_style.corner_radius_top_left,0.57)
 	var ornament := TextureRect.new()
 	ornament.name = "RenameDialogOrnament"
 	ornament.texture = load("res://assets/ui/rename_nickname_ornament_v3.webp") as Texture2D
@@ -7691,7 +9137,6 @@ func rename_page():
 	close.custom_minimum_size = Vector2(46,46)
 	close.size_flags_horizontal = Control.SIZE_SHRINK_END
 	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	close.tooltip_text = "Закрыть окно"
 	var close_style := StyleBoxFlat.new()
 	close_style.bg_color = Color("#15352f")
 	close_style.border_color = Color("#caa84e")
@@ -7762,7 +9207,7 @@ func rename_page():
 	rule_list.add_child(rules_title)
 	for rule in [
 		"Ник виден игрокам в игре и городских чатах.",
-		"От 2 до 30 символов; имя должно быть свободно.",
+		"От 2 до 8 символов; имя должно быть свободно.",
 		"Без символов < > и служебных знаков.",
 		"Смена бесплатная, повторная — раз в 7 дней.",
 		"Предыдущий ник виден ещё 3 дня.",
@@ -7778,7 +9223,7 @@ func rename_page():
 	rename_name_field.name = "RenameNicknameInput"
 	rename_name_field.text = ""
 	rename_name_field.placeholder_text = "Введите новый ник"
-	rename_name_field.max_length = 30
+	rename_name_field.max_length = MAX_NICKNAME_LENGTH
 	rename_name_field.custom_minimum_size.y = 62
 	rename_name_field.add_theme_font_size_override("font_size",22)
 	rename_name_field.add_theme_color_override("font_color",Color("#f4f7fb"))
@@ -7888,9 +9333,9 @@ func rename_player(value: String, origin: LineEdit):
 		return
 	var now = int(Time.get_unix_time_from_system())
 	value = value.strip_edges()
-	if value.length() < 2 or value.length() > 30:
+	if value.length() < 2 or value.length() > MAX_NICKNAME_LENGTH or "<" in value or ">" in value:
 		if is_instance_valid(rename_status_label):
-			rename_status_label.text = "Введите ник длиной от 2 до 30 символов."
+			rename_status_label.text = "Введите ник от 2 до 8 символов, без знаков < и >."
 		return
 	if value == nickname:
 		if is_instance_valid(rename_status_label):
@@ -7932,15 +9377,22 @@ func rename_player(value: String, origin: LineEdit):
 func manager_page():
 	set_header_visible(true)
 	clear()
-	body.add_child(button("Профильные менеджеры",open_construction_page.bind("specialists"),56,19))
+	if server_manager_income_active:
+		body.add_theme_constant_override("separation",7)
+		var workshop_title := upgrade_heading("Мастерские",40)
+		workshop_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		body.add_child(workshop_title)
+		body.add_child(label("Пассивный доход в супермонетах",17,Color("#bfc1cc")))
+		add_upgrade_tabs("Мастерские")
+		show_server_workshops(body)
+		return
+	body.add_child(workshop_style_button("Профильные менеджеры",open_construction_page.bind("specialists"),"navy",19))
 	body.add_theme_constant_override("separation",13)
-	upgrade_bold.font_names = PackedStringArray(["Segoe UI","Roboto","Noto Sans","DejaVu Sans"])
-	upgrade_bold.font_weight = 700
 	var title := upgrade_heading("Улучшения",40)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.add_child(title)
 	body.add_child(label("Нанимайте менеджеров и увеличивайте пассивный доход",21,Color("#bfc1cc")))
-	add_upgrade_tabs("Менеджеры")
+	add_upgrade_tabs("Мастерские")
 	if personal_wallet_blocks_local_economy():
 		manager_hire_button = null
 		manager_training_button = null
@@ -8024,6 +9476,8 @@ func manager_page():
 		coins < hire_cost
 	)
 	manager_hire_button.name = "ManagerHireButton"
+	apply_upgrade_reference_button(manager_hire_button,"bronze")
+	manager_hire_button.custom_minimum_size.y = 54
 	manager_hire_button.disabled = manager_hire_button.disabled or server_manager_income_active
 	var training_cost := manager_training_cost()
 	manager_training_button = add_economy_action_card(
@@ -8036,7 +9490,748 @@ func manager_page():
 		managers == 0 or coins < training_cost
 	)
 	manager_training_button.name = "ManagerTrainingButton"
+	apply_upgrade_reference_button(manager_training_button,"bronze")
+	manager_training_button.custom_minimum_size.y = 54
 	manager_training_button.disabled = manager_training_button.disabled or server_manager_income_active
+
+func remember_workshop_status(account: String, data: Dictionary, force_save: bool = false) -> void:
+	if not OnlineClient.valid_account_id(account) or account != str(online_client.user_id) or not data.get("enabled",false):
+		return
+	if workshop_cached_account != account:
+		workshop_cache_written_at = -1
+	workshop_cached_account = account
+	workshop_cached_status = data.duplicate(true)
+	for key in ["request","action","replayed","amount","super_balance"]:
+		workshop_cached_status.erase(key)
+	workshop_cached_at = int(Time.get_unix_time_from_system())
+	var now := Time.get_ticks_msec()
+	if not force_save and workshop_cache_written_at >= 0 and now-workshop_cache_written_at < 30000:
+		return
+	var file := ConfigFile.new()
+	file.set_value("view","account",account)
+	file.set_value("view","snapshot",workshop_cached_status)
+	file.set_value("view","checked_at",workshop_cached_at)
+	if file.save("user://workshop_display.cfg") == OK:
+		workshop_cache_written_at = now
+
+func cached_workshop_status(account: String) -> Dictionary:
+	if not OnlineClient.valid_account_id(account) or account != str(online_client.user_id):
+		return {}
+	var snapshot := workshop_cached_status.duplicate(true) if workshop_cached_account == account else {}
+	var checked_at := workshop_cached_at
+	if snapshot.is_empty():
+		var file := ConfigFile.new()
+		if file.load("user://workshop_display.cfg") != OK or str(file.get_value("view","account","")) != account:
+			return {}
+		var saved: Variant = file.get_value("view","snapshot",{})
+		if not saved is Dictionary or not saved.get("enabled",false) or not saved.get("levels") is Array or not saved.get("cycles") is Array:
+			return {}
+		snapshot = saved
+		checked_at = int(file.get_value("view","checked_at",0))
+	var elapsed := maxi(0,int(Time.get_unix_time_from_system())-checked_at)
+	for cycle in snapshot.get("cycles",[]):
+		cycle.remaining_seconds = maxi(0,int(cycle.get("remaining_seconds",0))-elapsed)
+	return snapshot
+
+func show_server_workshops(content: VBoxContainer) -> void:
+	var account := str(online_client.user_id)
+	var panel := VBoxContainer.new()
+	panel.name = "WorkshopPanel"
+	panel.add_theme_constant_override("separation",12)
+	content.add_child(panel)
+
+	var status := label("",17,Color("#ffe4ac"))
+	status.name = "WorkshopStatus"
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	status.hide()
+	panel.add_child(status)
+
+	var hero := workshop_shell(panel,true)
+	var summary := HBoxContainer.new()
+	summary.add_theme_constant_override("separation",12)
+	hero.add_child(summary)
+	var hero_art := workshop_picture(preload("res://assets/workshops/workshop-hero-v2.png"),Vector2(0,169))
+	hero_art.name = "WorkshopHeroArtwork"
+	hero_art.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hero_art.size_flags_stretch_ratio = 1.52
+	summary.add_child(hero_art)
+	add_workshop_divider(summary,true)
+	var takings := VBoxContainer.new()
+	takings.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	takings.alignment = BoxContainer.ALIGNMENT_CENTER
+	takings.add_theme_constant_override("separation",10)
+	summary.add_child(takings)
+	var claim_title := label("Всего к сбору",21,Color("#f2f5fb"))
+	claim_title.autowrap_mode = TextServer.AUTOWRAP_OFF
+	takings.add_child(claim_title)
+	var claimable := workshop_amount(takings,"—",51,true,true,"",39)
+	claimable.name = "WorkshopClaimable"
+	claimable.add_theme_color_override("font_color",Color("#f5f1ff"))
+	claimable.get_parent().add_theme_constant_override("separation",8)
+	add_workshop_divider(hero,false)
+
+	var stats := HBoxContainer.new()
+	stats.add_theme_constant_override("separation",12)
+	hero.add_child(stats)
+	var daily_income := workshop_metric(stats,"Доход за сутки","WorkshopDailyValue")
+	var active := workshop_metric(stats,"В работе","WorkshopActiveCount",false)
+	var paused := workshop_metric(stats,"Остановлено","WorkshopPausedCount",false)
+	active.add_theme_color_override("font_color",Color("#9adcc9"))
+	paused.add_theme_color_override("font_color",Color("#efcb85"))
+
+	var heading := HBoxContainer.new()
+	panel.add_child(heading)
+	var title := upgrade_heading("Мои мастерские",26)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_child(title)
+	var count := label("— / 12",16,Color("#efcb85"))
+	count.autowrap_mode = TextServer.AUTOWRAP_OFF
+	heading.add_child(count)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation",11)
+	panel.add_child(rows)
+	panel.set_meta("parts",{"status":status,"rows":rows,"count":count,"daily":daily_income,"claimable":claimable,"active":active,"paused":paused})
+	panel.set_meta("account",account)
+	var config := ConfigFile.new()
+	if config.load("user://workshop_requests.cfg") == OK:
+		panel.set_meta("pending",config.get_value("requests",account,{}))
+	var cached := cached_workshop_status(account)
+	if not cached.is_empty():
+		render_workshop_state(panel,cached,false)
+	await workshop_status(panel)
+	if is_instance_valid(panel) and panel.is_inside_tree() and not panel.is_queued_for_deletion():
+		poll_workshop_status(panel,account)
+
+func poll_workshop_status(panel: VBoxContainer, account: String) -> void:
+	while is_instance_valid(panel) and panel.is_inside_tree() and account == str(online_client.user_id):
+		await get_tree().create_timer(5.0).timeout
+		if not is_instance_valid(panel) or not panel.is_inside_tree() or panel.is_queued_for_deletion() or account != str(online_client.user_id):
+			return
+		await workshop_status(panel,true)
+
+func set_workshop_activity(panel: VBoxContainer, message: String) -> void:
+	var status: Label = panel.get_meta("parts").status
+	status.text = message
+	status.visible = not message.is_empty()
+
+func workshop_status(panel: VBoxContainer, background: bool = false) -> void:
+	if panel.get_meta("busy",false) or panel.get_meta("reading",false):
+		return
+	panel.set_meta("reading",true)
+	if not background:
+		set_workshop_activity(panel,"")
+	var revision := int(panel.get_meta("revision",0))
+	var account := str(panel.get_meta("account",""))
+	var old: Dictionary = panel.get_meta("pending",{})
+	var settled := false
+	var cancelled := false
+	var now := Time.get_ticks_msec()
+	var pending_id := str(old.get("p_request",""))
+	if not pending_id.is_empty() and not workshop_inflight.has(account) and (not background or now-int(panel.get_meta("receipt_checked_at",-10000)) >= 10000):
+		panel.set_meta("receipt_checked_at",now)
+		var receipt: Dictionary = await OnlineClient.request_rpc(online_client,"game_personal_workshop_resolve_v1",{"p_request":pending_id})
+		settled = bool(receipt.get("ok",false)) and receipt.get("data") == "confirmed"
+		cancelled = bool(receipt.get("ok",false)) and receipt.get("data") == "cancelled"
+		if settled or cancelled:
+			forget_workshop_request(account,pending_id)
+		if not is_instance_valid(panel) or not panel.is_inside_tree() or panel.is_queued_for_deletion() or account != str(online_client.user_id):
+			return
+		if revision != int(panel.get_meta("revision",0)):
+			panel.set_meta("reading",false)
+			return
+	var result: Dictionary = await OnlineClient.request_rpc(online_client,"game_personal_workshops_v3",{},true,background)
+	if not is_instance_valid(panel) or not panel.is_inside_tree() or panel.is_queued_for_deletion() or panel.get_meta("account","") != str(online_client.user_id):
+		return
+	panel.set_meta("reading",false)
+	if revision != int(panel.get_meta("revision",0)):
+		return
+	var remembered := ConfigFile.new()
+	if remembered.load("user://workshop_requests.cfg") == OK:
+		panel.set_meta("pending",remembered.get_value("requests",panel.get_meta("account",""),{}))
+	if not result.get("ok",false) or not result.get("data") is Dictionary or not result.data.get("enabled",false):
+		panel.set_meta("stale",true)
+		set_workshop_activity(panel,"Нет связи. Мастерские обновятся автоматически.")
+		update_workshop_rows(panel)
+		return
+	remember_workshop_status(str(panel.get_meta("account","")),result.data)
+	render_workshop_state(panel,result.data)
+	if cancelled:
+		notify("Прошлый запрос не выполнен. Можно нажать нужную кнопку заново.")
+	if settled:
+		refresh_personal_wallet_status.call_deferred(account,true)
+		refresh_server_super_coins.call_deferred(account,true)
+
+func render_workshop_state(panel: VBoxContainer, data: Dictionary, live: bool = true) -> void:
+	panel.set_meta("latest",data)
+	panel.set_meta("stale",not live)
+	var parts: Dictionary = panel.get_meta("parts")
+	var levels: Array = data.get("levels",[])
+	var claimable := int(data.get("claimable",0))
+	parts.count.text = "%d / 12" % levels.size()
+	parts.daily.text = workshop_decimal(workshop_daily_income(data))
+	parts.claimable.text = format_number(claimable)
+	var cycles: Array = data.get("cycles",[])
+	var working := 0
+	for state in cycles:
+		if int(state.get("remaining_seconds",0)) > 0:
+			working += 1
+	parts.active.text = str(working)
+	parts.paused.text = str(maxi(0,levels.size()-working))
+	set_workshop_activity(panel,"")
+	var pending: Dictionary = panel.get_meta("pending",{})
+	var types: Array = data.get("workshop_types",[])
+	var offers: Array = data.get("opening_offers",[])
+	var chosen := int(panel.get_meta("selected_workshop_type",0))
+	var offer_index := offers.find_custom(func(offer): return int(offer.type) == chosen) if not offers.is_empty() else -1
+	if offer_index < 0 and not offers.is_empty():
+		offer_index = 0
+	var next_type := int(offers[offer_index].type) if offer_index >= 0 else levels.size()+1
+	var next_price := int(offers[offer_index].price) if offer_index >= 0 else int(data.get("next_price",0))
+	var open_affordable := int(data.get("balance",0)) >= next_price
+	var signature := JSON.stringify([levels,types,offers,next_type,next_price,open_affordable,clampi(int(data.get("confirmed_taps",0)),0,1000),data.get("legacy_due",0),pending,data.get("daily_base_numerators",[])])
+	var rows: VBoxContainer = parts.rows
+	if signature == panel.get_meta("signature",""):
+		update_workshop_rows(panel)
+		return
+	panel.set_meta("signature",signature)
+	for child in rows.get_children():
+		rows.remove_child(child)
+		child.queue_free()
+	for n in range(levels.size()):
+		var kind := int(types[n]) if n < types.size() else n+1
+		add_workshop_row(panel,rows,n+1,int(levels[n]),kind,workshop_level_income(data,kind))
+	if levels.size() < 12:
+		add_workshop_offer(panel,rows,data,levels.size(),offers,offer_index,next_type,next_price,pending.is_empty())
+	if int(data.get("legacy_due",0)) > 0:
+		var legacy := workshop_style_button("Прежняя выручка · %s монет" % format_number(int(data.legacy_due)),func(): workshop_action(panel,"legacy"),"navy",15)
+		legacy.set_meta("workshop_available",true)
+		rows.add_child(legacy)
+	update_workshop_rows(panel)
+
+func flip_workshop_offer(panel: VBoxContainer, offers: Array, selected: int, direction: int) -> void:
+	if not is_instance_valid(panel) or not panel.is_inside_tree() or panel.get_meta("stale",true) or panel.get_meta("busy",false) or not panel.get_meta("pending",{}).is_empty():
+		return
+	var next := posmod(selected+direction,offers.size())
+	panel.set_meta("selected_workshop_type",int(offers[next].type))
+	panel.set_meta("workshop_slide_direction",direction)
+	play_page_flip()
+	render_workshop_state(panel,panel.get_meta("latest"))
+
+func workshop_slide_enter(frame: Control, direction: int) -> void:
+	if not is_instance_valid(frame) or not frame.is_inside_tree():
+		return
+	var heading := frame.get_child(0) as Control
+	heading.position.x = frame.size.x * direction
+	var tween := heading.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	heading.set_meta("slide_tween",tween)
+	tween.tween_property(heading,"position:x",0.0,0.22)
+
+func add_workshop_offer(panel: VBoxContainer, rows: VBoxContainer, data: Dictionary, owned: int, offers: Array, selected: int, kind: int, price: int, idle: bool) -> void:
+	var card := workshop_shell(rows)
+	card.name = "WorkshopUpcoming"
+	if offers.size() > 1:
+		var picker := HBoxContainer.new()
+		picker.add_theme_constant_override("separation",8)
+		card.add_child(picker)
+		for direction in [-1,1]:
+			var arrow := workshop_style_button("‹" if direction < 0 else "›",flip_workshop_offer.bind(panel,offers,selected,direction),"navy",27)
+			arrow.name = "WorkshopPrevious" if direction < 0 else "WorkshopNext"
+			arrow.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			arrow.custom_minimum_size = Vector2(63,45)
+			arrow.disabled = not idle
+			picker.add_child(arrow)
+			if direction < 0:
+				var counter: Label = label("Выбрать мастерскую  ·  %d / %d" % [selected+1,offers.size()],17,Color("#edf2fa"))
+				counter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				counter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				picker.add_child(counter)
+	var heading := HBoxContainer.new()
+	heading.add_theme_constant_override("separation",12)
+	if offers.size() > 1:
+		var frame := Control.new()
+		frame.name = "WorkshopSlideFrame"
+		frame.clip_contents = true
+		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		frame.custom_minimum_size.y = 144
+		card.add_child(frame)
+		frame.add_child(heading)
+		heading.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		workshop_slide_frame = frame
+		if idle:
+			frame.set_meta("flip",func(direction: int): flip_workshop_offer(panel,offers,selected,direction))
+		var incoming := int(panel.get_meta("workshop_slide_direction",0))
+		if incoming != 0:
+			panel.remove_meta("workshop_slide_direction")
+			workshop_slide_enter.call_deferred(frame,incoming)
+	else:
+		card.add_child(heading)
+	var art := workshop_picture(workshop_slot_art(kind),Vector2(0,140))
+	art.name = "WorkshopUpcomingArt"
+	art.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_child(art)
+	add_workshop_divider(heading,true)
+	var details := VBoxContainer.new()
+	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	details.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	details.add_theme_constant_override("separation",6)
+	heading.add_child(details)
+	var eyebrow: Label = label("К открытию" if selected >= 0 else "Следующая мастерская",15,Color("#ffcf72"))
+	# The slide frame starts out narrow during layout; never grow the heading
+	# to many wrapped lines before it has its final width.
+	eyebrow.autowrap_mode = TextServer.AUTOWRAP_OFF
+	eyebrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	details.add_child(eyebrow)
+	var title := upgrade_heading(workshop_name(kind),27)
+	title.name = "WorkshopUpcomingName"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.autowrap_mode = TextServer.AUTOWRAP_OFF
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	details.add_child(title)
+	title.resized.connect(workshop_fit_title.bind(title))
+	workshop_fit_title.call_deferred(title)
+	var cycle: Label = label("Уровень 1 · цикл 24 ч",15,Color("#a8c0da"))
+	cycle.autowrap_mode = TextServer.AUTOWRAP_OFF
+	cycle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	details.add_child(cycle)
+	var income := workshop_amount(details,workshop_decimal(workshop_level_income(data,kind)),23,true,true,"за сутки",21)
+	income.name = "WorkshopUpcomingIncome"
+	var taps := maxi(0,int(data.get("confirmed_taps",0)))
+	var balance := int(data.get("balance",0))
+	var offer_text := "Открыть мастерскую · %s" % format_number(price) if price > 0 else "Цена открытия недоступна"
+	var open := workshop_style_button(offer_text,func(): workshop_action(panel,"open_choice" if selected >= 0 else "open",kind if selected >= 0 else 0,owned,price))
+	open.name = "WorkshopOpen"
+	open.set_meta("workshop_available",taps >= 1000 and price > 0 and balance >= price)
+	set_workshop_price_button(open,"Открыть мастерскую",price,true)
+	card.add_child(open)
+	if taps < 1000 or (price > 0 and balance < price):
+		var hint_text := "Для открытия: %s / 1 000 тапов" % format_number(taps) if taps < 1000 else "Не хватает %s монет" % format_number(price-balance)
+		var hint: Label = label(hint_text,15,Color("#c5d3e2"))
+		hint.name = "WorkshopUpcomingHint"
+		card.add_child(hint)
+
+func add_workshop_row(panel: VBoxContainer, rows: VBoxContainer, slot: int, level: int, kind: int, daily_per_level: float) -> void:
+	var card := workshop_shell(rows)
+	card.name = "WorkshopCard%d" % slot
+	card.add_theme_constant_override("separation",7)
+
+	var heading := HBoxContainer.new()
+	heading.add_theme_constant_override("separation",12)
+	card.add_child(heading)
+	var card_art := workshop_picture(workshop_slot_art(kind),Vector2(0,141))
+	card_art.name = "WorkshopCardArtwork"
+	card_art.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card_art.size_flags_stretch_ratio = 0.47
+	heading.add_child(card_art)
+
+	var words := VBoxContainer.new()
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	words.add_theme_constant_override("separation",6)
+	heading.add_child(words)
+	var caption := HBoxContainer.new()
+	caption.add_theme_constant_override("separation",8)
+	words.add_child(caption)
+	var title := upgrade_heading(workshop_name(kind),27)
+	title.name = "WorkshopName"
+	title.autowrap_mode = TextServer.AUTOWRAP_OFF
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	caption.add_child(title)
+	title.resized.connect(workshop_fit_title.bind(title))
+	workshop_fit_title.call_deferred(title)
+	var grade := label("Ур. %d / 5" % level,17,Color("#edf2fa"))
+	grade.name = "WorkshopLevel"
+	grade.autowrap_mode = TextServer.AUTOWRAP_OFF
+	grade.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	caption.add_child(grade)
+	var steps := HBoxContainer.new()
+	steps.name = "WorkshopLevelSteps"
+	steps.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	steps.custom_minimum_size.x = 142
+	steps.add_theme_constant_override("separation",4)
+	words.add_child(steps)
+	for step in range(5):
+		var bar := Panel.new()
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.custom_minimum_size.y = 16
+		bar.add_theme_stylebox_override("panel",workshop_level_surface(step < level))
+		steps.add_child(bar)
+	var timing := HBoxContainer.new()
+	timing.add_theme_constant_override("separation",8)
+	words.add_child(timing)
+	var cycle := label("—",14,Color("#f0f3f8"))
+	cycle.name = "WorkshopRowCycle"
+	cycle.autowrap_mode = TextServer.AUTOWRAP_OFF
+	cycle.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	cycle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	timing.add_child(cycle)
+	var duration := label("Цикл: 24 ч",13,Color("#a8c4e0"))
+	duration.autowrap_mode = TextServer.AUTOWRAP_OFF
+	timing.add_child(duration)
+	var meter := ProgressBar.new()
+	meter.name = "WorkshopCycleMeter"
+	meter.max_value = 86400
+	meter.show_percentage = false
+	meter.custom_minimum_size.y = 17
+	meter.add_theme_stylebox_override("background",workshop_cycle_surface(false))
+	meter.add_theme_stylebox_override("fill",workshop_cycle_surface(true))
+	words.add_child(meter)
+	add_workshop_divider(card,false)
+
+	var metrics := HBoxContainer.new()
+	metrics.add_theme_constant_override("separation",7)
+	card.add_child(metrics)
+	var current_income := workshop_metric(metrics,"Сейчас за сутки","WorkshopIncome")
+	current_income.text = workshop_decimal(daily_per_level*level)
+	var next_income := workshop_metric(metrics,"После улучшения","WorkshopNextIncome",level < 5)
+	next_income.text = workshop_decimal(daily_per_level*(level+1)) if level < 5 else "Ур. 5/5"
+	if level >= 5:
+		next_income.add_theme_font_size_override("font_size",19)
+	var gain := workshop_metric(metrics,"За сутки","WorkshopIncomeGain",false)
+	gain.get_parent().name = "WorkshopGainMetric"
+	gain.text = "+" + workshop_decimal(daily_per_level) if level < 5 else workshop_decimal(daily_per_level*level)
+	gain.add_theme_color_override("font_color",Color("#42e1ca"))
+
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation",6)
+	card.add_child(actions)
+	var collect := workshop_style_button("Забрать выручку",func(): workshop_action(panel,"collect",slot),"amber",16)
+	collect.name = "WorkshopRowCollect"
+	collect.autowrap_mode = TextServer.AUTOWRAP_WORD
+	collect.disabled = true
+	actions.add_child(collect)
+	var revenue_shell := PanelContainer.new()
+	revenue_shell.name = "WorkshopRevenue"
+	revenue_shell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	revenue_shell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var payout_style := upgrade_reference_surface("workshop").duplicate() as StyleBoxTexture
+	payout_style.set_content_margin_all(4.0)
+	revenue_shell.add_theme_stylebox_override("panel",payout_style)
+	actions.add_child(revenue_shell)
+	var revenue := VBoxContainer.new()
+	revenue.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	revenue.alignment = BoxContainer.ALIGNMENT_CENTER
+	revenue.add_theme_constant_override("separation",0)
+	revenue_shell.add_child(revenue)
+	var revenue_caption := label("К сбору",17,Color.WHITE)
+	revenue_caption.name = "WorkshopRevenueCaption"
+	revenue_caption.autowrap_mode = TextServer.AUTOWRAP_OFF
+	revenue_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	revenue.add_child(revenue_caption)
+	var revenue_line := HBoxContainer.new()
+	revenue_line.alignment = BoxContainer.ALIGNMENT_CENTER
+	revenue_line.add_theme_constant_override("separation",4)
+	revenue_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	revenue.add_child(revenue_line)
+	var payout_coin := price_currency_icon(true,21)
+	payout_coin.name = "WorkshopRevenueCoin"
+	payout_coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	revenue_line.add_child(payout_coin)
+	var earnings := label("—",26,Color("#42e1ca"))
+	earnings.autowrap_mode = TextServer.AUTOWRAP_OFF
+	earnings.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	earnings.name = "WorkshopRowClaimable"
+	revenue_line.add_child(earnings)
+	# Size for a full level-five cycle, including a possible fractional carry.
+	var max_amount := format_number(ceili(daily_per_level * 5.0))
+	var amount_font := earnings.get_theme_font("font")
+	var amount_font_size := earnings.get_theme_font_size("font_size")
+	var max_amount_width := 0.0
+	for digit in "0123456789":
+		var sample := max_amount
+		for i in range(sample.length()):
+			if sample[i] != " ":
+				sample[i] = digit
+		max_amount_width = maxf(max_amount_width,amount_font.get_string_size(sample,HORIZONTAL_ALIGNMENT_LEFT,-1,amount_font_size).x)
+	revenue_shell.custom_minimum_size.x = maxf(78.0,ceilf(max_amount_width + payout_coin.custom_minimum_size.x + 4.0 + 8.0))
+	var parts := {"cycle":cycle,"meter":meter,"earnings":earnings,"collect":collect}
+	if level < 5:
+		var upgrade := workshop_style_button("Улучшить",func():
+			var quote := int(card.get_meta("current_quote",0))
+			if quote>0:
+				workshop_action(panel,"upgrade",slot,level,quote),"bronze",16)
+		upgrade.name = "WorkshopUpgrade"
+		upgrade.autowrap_mode = TextServer.AUTOWRAP_WORD
+		set_workshop_price_button(upgrade,"Улучшить",0)
+		upgrade.disabled = true
+		actions.add_child(upgrade)
+		parts.upgrade = upgrade
+	card.set_meta("parts",parts)
+
+func set_workshop_price_button(button: Button, title: String, amount: int, inline := false) -> void:
+	var centre := button.get_node_or_null("WorkshopButtonContent") as CenterContainer
+	if centre == null:
+		centre = CenterContainer.new()
+		centre.name = "WorkshopButtonContent"
+		centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		button.add_child(centre)
+		centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		for color_name in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_disabled_color","font_hover_pressed_color","font_outline_color"]:
+			button.add_theme_color_override(color_name,Color.TRANSPARENT)
+		var content: BoxContainer = HBoxContainer.new() if inline else VBoxContainer.new()
+		content.add_theme_constant_override("separation",7 if inline else 0)
+		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		centre.add_child(content)
+		var caption := upgrade_heading(title,16)
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		caption.autowrap_mode = TextServer.AUTOWRAP_OFF
+		caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		content.add_child(caption)
+		var price := upgrade_card_price(content,"—",true,16)
+		price.price.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		price.coin.custom_minimum_size = Vector2(16,16)
+		price.price.get_parent().mouse_filter = Control.MOUSE_FILTER_IGNORE
+		button.set_meta("WorkshopPrice",price)
+	var parts: Dictionary = button.get_meta("WorkshopPrice")
+	parts.price.text = format_number(amount) if amount > 0 else "—"
+	parts.coin.visible = amount > 0
+	centre.modulate.a = 0.60 if button.disabled else 1.0
+	button.text = ("%s · %s" % [title,format_number(amount)]) if amount > 0 else "Цена недоступна"
+
+func update_workshop_rows(panel: VBoxContainer) -> void:
+	var data: Dictionary = panel.get_meta("latest",{})
+	var rows: VBoxContainer = panel.get_meta("parts").rows
+	var prices: Array = data.get("upgrade_prices",[])
+	var pending: Dictionary = panel.get_meta("pending",{})
+	var locked := bool(panel.get_meta("stale",true)) or bool(panel.get_meta("busy",false)) or not pending.is_empty()
+	for transaction in rows.find_children("*","Button",true,false):
+		if transaction.has_meta("workshop_available"):
+			transaction.disabled = locked or not bool(transaction.get_meta("workshop_available"))
+			var content := transaction.get_node_or_null("WorkshopButtonContent") as Control
+			if content != null:
+				content.modulate.a = 0.60 if transaction.disabled else 1.0
+	for state in data.get("cycles",[]):
+		var slot := int(state.slot)
+		var card := rows.find_child("WorkshopCard%d" % slot,true,false)
+		if card == null:
+			continue
+		var parts: Dictionary = card.get_meta("parts")
+		var remaining := int(state.remaining_seconds)
+		var claimable := int(state.claimable)
+		var stopped := remaining <= 0
+		parts.cycle.text = workshop_cycle_caption(remaining)
+		parts.meter.value = 86400 - clampi(remaining,0,86400)
+		var fill: StyleBoxFlat = parts.meter.get_theme_stylebox("fill")
+		fill.bg_color = Color("#eaa323") if stopped else WORKSHOP_CYCLE_ACTIVE_FILL
+		fill.border_color = Color("#ffd572") if stopped else WORKSHOP_CYCLE_ACTIVE_BORDER
+		parts.cycle.add_theme_color_override("font_color",Color("#ffcf72") if stopped else Color("#eef3fc"))
+		parts.earnings.text = format_number(claimable)
+		var same_collection: bool = pending.get("p_action","") == "collect" and int(pending.get("p_slot",0)) == slot
+		parts.collect.text = "Забираем…" if same_collection and panel.get_meta("busy",false) else (("Забрать и запустить" if claimable > 0 else "Запустить снова") if stopped else "Забрать выручку")
+		parts.collect.disabled = locked or (not stopped and claimable <= 0)
+		if parts.has("upgrade"):
+			var price := int(prices[slot-1]) if slot > 0 and slot <= prices.size() else 0
+			var can_buy := not locked and price > 0 and int(data.get("balance",0)) >= price
+			parts.upgrade.disabled = not can_buy
+			set_workshop_price_button(parts.upgrade,"Улучшить",price)
+			card.set_meta("current_quote",price if can_buy else 0)
+
+func workshop_cycle_caption(remaining: int) -> String:
+	if remaining <= 0:
+		return "Остановлено"
+	var minutes := ceili(remaining/60.0)
+	return "До остановки: %d ч %02d мин" % [floori(minutes/60.0),minutes%60]
+
+func workshop_cycle_surface(filled: bool) -> StyleBoxFlat:
+	return workshop_surface(WORKSHOP_CYCLE_ACTIVE_FILL if filled else Color("#1a293d"),WORKSHOP_CYCLE_ACTIVE_BORDER if filled else Color("#38516b"),5,0)
+
+func workshop_level_surface(filled: bool) -> StyleBoxFlat:
+	return workshop_surface(Color("#dca447") if filled else Color("#2a405a"),Color("#eac477") if filled else Color("#334e6b"),4,0)
+
+func workshop_surface(fill: Color, edge: Color, radius: int, inset: int) -> StyleBoxFlat:
+	var frame := NavigationArt.panel()
+	frame.bg_color = fill
+	frame.border_color = edge
+	frame.set_border_width_all(2)
+	frame.set_corner_radius_all(radius)
+	frame.set_content_margin_all(inset)
+	return frame
+
+func workshop_shell(parent: Control, featured: bool = false) -> VBoxContainer:
+	var shell := PanelContainer.new()
+	shell.add_theme_stylebox_override("panel",upgrade_reference_surface("workshop").duplicate())
+	var frame := shell.get_theme_stylebox("panel")
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]:
+		frame.set_content_margin(side,13 if featured else 11)
+	parent.add_child(shell)
+	TapReference.add_live_reflection(shell,15,0.60)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation",9)
+	shell.add_child(content)
+	return content
+
+const WORKSHOP_NAMES := ["Кузница","Водяная мельница","Столярная","Гончарная","Каменотёсная","Ткацкая","Бондарная","Литейная","Стеклодувная","Шорная","Часовая","Мозаичная"]
+
+func workshop_name(slot: int) -> String:
+	return WORKSHOP_NAMES[clampi(slot,1,WORKSHOP_NAMES.size())-1]
+
+func workshop_slot_art(slot: int) -> AtlasTexture:
+	var source := preload("res://assets/workshops/workshop-atlas-12.png")
+	var size := source.get_size() / Vector2(4,3)
+	var index := clampi(slot,1,12) - 1
+	var tile := Vector2(index%4,floori(index/4.0))
+	var art := AtlasTexture.new()
+	art.atlas = source
+	art.region = Rect2(tile*size + Vector2(3,3),size - Vector2(6,6))
+	art.filter_clip = true
+	return art
+
+func workshop_picture(texture: Texture2D, minimum: Vector2) -> TextureRect:
+	var picture := TextureRect.new()
+	picture.texture = texture
+	picture.custom_minimum_size = minimum
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return picture
+
+func workshop_amount(parent: Control, amount: String, points: int, supercoin: bool, centered: bool = true, suffix: String = "", icon_points: int = 0) -> Label:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation",4)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER if centered else BoxContainer.ALIGNMENT_BEGIN
+	parent.add_child(row)
+	var icon_size := icon_points if icon_points > 0 else points
+	var token := price_currency_icon(supercoin,icon_size)
+	row.add_child(token)
+	var value := label(amount,points,Color("#e2cef9") if supercoin else Color("#f5e1b5"))
+	value.autowrap_mode = TextServer.AUTOWRAP_OFF
+	row.add_child(value)
+	if not suffix.is_empty():
+		var small := label(suffix,16,Color("#c5d3e2"))
+		small.autowrap_mode = TextServer.AUTOWRAP_OFF
+		small.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(small)
+	return value
+
+func add_workshop_divider(parent: Control, vertical: bool) -> void:
+	var separator: Separator = VSeparator.new() if vertical else HSeparator.new()
+	var line := StyleBoxLine.new()
+	line.vertical = vertical
+	line.color = Color("#ad8d548f") if vertical else Color("#61819970")
+	line.thickness = 1
+	separator.add_theme_stylebox_override("separator",line)
+	separator.add_theme_constant_override("separation",2)
+	parent.add_child(separator)
+
+func workshop_fit_title(title: Label) -> void:
+	if not is_instance_valid(title) or title.size.x <= 0.0:
+		return
+	var point_size := 27
+	while point_size > 13 and UI_FONT.get_string_size(title.text,HORIZONTAL_ALIGNMENT_LEFT,-1,point_size).x > title.size.x - 1.0:
+		point_size -= 1
+	if point_size != title.get_theme_font_size("font_size"):
+		title.add_theme_font_size_override("font_size",point_size)
+
+func workshop_metric(metrics: HBoxContainer, caption: String, key: String, coin: bool = true) -> Label:
+	if metrics.get_child_count() > 0:
+		add_workshop_divider(metrics,true)
+	var shell := PanelContainer.new()
+	shell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var transparent := StyleBoxEmpty.new()
+	transparent.set_content_margin_all(4)
+	shell.add_theme_stylebox_override("panel",transparent)
+	metrics.add_child(shell)
+	var column := VBoxContainer.new()
+	shell.add_child(column)
+	var legend := label(caption,15,Color("#c5d3e2"))
+	legend.autowrap_mode = TextServer.AUTOWRAP_OFF
+	if key == "WorkshopDailyValue":
+		legend.name = "WorkshopDailyCaption"
+	column.add_child(legend)
+	var amount: Label = workshop_amount(column,"—",23,true) if coin else label("—",23,Color("#f5e1b5"))
+	if not coin:
+		column.add_child(amount)
+	amount.name = key
+	return amount
+
+func workshop_decimal(amount: float) -> String:
+	return ("%.2f" % amount).replace(".",",")
+
+func workshop_daily_income(data: Dictionary) -> float:
+	return float(data.get("daily_numerator",0))/maxf(1.0,float(data.get("daily_denominator",60)))
+
+func workshop_level_income(data: Dictionary, slot: int) -> float:
+	var rates: Array = data.get("daily_base_numerators",[])
+	if slot > 0 and slot <= rates.size():
+		return float(rates[slot-1])/maxf(1.0,float(data.get("daily_denominator",60)))
+	var total := 0
+	for level in data.get("levels",[]):
+		total += int(level)
+	return workshop_daily_income(data)/float(total) if total > 0 else 5800.0/60.0
+
+func forget_workshop_request(account: String, request: String) -> bool:
+	var config := ConfigFile.new()
+	if config.load("user://workshop_requests.cfg") != OK:
+		return false
+	var stored: Variant = config.get_value("requests",account,{})
+	if stored is Dictionary and stored.is_empty():
+		return true
+	if not stored is Dictionary or str(stored.get("p_request","")) != request:
+		return false
+	config.erase_section_key("requests",account)
+	return config.save("user://workshop_requests.cfg") == OK
+
+
+
+func workshop_action(panel: VBoxContainer, action: String, slot: int = 0, expected: int = 0, price: int = 0) -> void:
+	var account := str(online_client.user_id)
+	if panel.get_meta("busy",false) or workshop_inflight.has(account) or account.is_empty() or account != personal_wallet_account_id or panel.get_meta("account","") != account:
+		return
+	var config := ConfigFile.new()
+	config.load("user://workshop_requests.cfg")
+	var payload: Dictionary = config.get_value("requests",account,{})
+	if not payload.is_empty():
+		panel.set_meta("pending",payload)
+		update_workshop_rows(panel)
+		workshop_status(panel)
+		return
+	if payload.is_empty() and panel.get_meta("stale",true):
+		return
+	if payload.is_empty():
+		payload = {"p_action":action,"p_request":new_personal_request_uuid(),"p_slot":slot,"p_expected":expected,"p_quoted_price":price}
+		config.set_value("requests",account,payload)
+		if config.save("user://workshop_requests.cfg") != OK:
+			set_workshop_activity(panel,"Не удалось сохранить запрос. Попробуй ещё раз.")
+			return
+	panel.set_meta("pending",payload)
+	panel.set_meta("busy",true)
+	panel.set_meta("revision",int(panel.get_meta("revision",0))+1)
+	set_workshop_activity(panel,"")
+	update_workshop_rows(panel)
+	workshop_inflight[account] = payload.p_request
+	var result: Dictionary = await online_client.call_rpc("game_personal_workshops_v3",payload)
+	workshop_inflight.erase(account)
+	var data: Dictionary = result.get("data") if result.get("data") is Dictionary else {}
+	var confirmed: bool = result.get("ok",false) and data.get("enabled",false) and str(data.get("request","")) == str(payload.p_request)
+	var rejected: bool = str(result.get("error_code","")) in ["22023","23514","28000"]
+	if confirmed or rejected:
+		forget_workshop_request(account,str(payload.p_request))
+	if account != str(online_client.user_id) or account != personal_wallet_account_id:
+		return
+	if confirmed:
+		if data.has("balance"):
+			set_verified_personal_balance(int(data.balance))
+			update_personal_wallet_hud()
+		if data.has("super_balance"):
+			read_confirmed_super_balance(data.super_balance,account)
+		remember_workshop_status(account,data,true)
+	if not is_instance_valid(panel) or not panel.is_inside_tree() or panel.is_queued_for_deletion():
+		return
+	panel.set_meta("busy",false)
+	if confirmed or rejected:
+		panel.set_meta("pending",{})
+	if confirmed:
+		render_workshop_state(panel,data)
+		if action == "collect" and int(data.get("amount",0)) > 0:
+			notify("+%s супермонет зачислено" % format_number(int(data.amount)))
+	else:
+		panel.set_meta("signature","")
+		panel.set_meta("stale",true)
+		update_workshop_rows(panel)
+		await workshop_status(panel)
 
 func personal_ordinary_managers_panel() -> void:
 	var panel := PanelContainer.new()
@@ -8055,16 +10250,13 @@ func personal_ordinary_managers_panel() -> void:
 	var note := label("",17,Color("#e7bd78"))
 	note.name = "OrdinaryManagerNote"
 	content.add_child(note)
-	var hire := button("Нанять менеджера",perform_personal_ordinary_manager_action.bind("hire"),58,17)
+	var hire := workshop_style_button("Нанять менеджера",perform_personal_ordinary_manager_action.bind("hire"),"bronze",17)
 	hire.name = "OrdinaryManagerHireButton"
-	hire.clip_text = true
 	content.add_child(hire)
-	var claim := button("Забрать доход",perform_personal_ordinary_manager_action.bind("claim"),58,17)
+	var claim := workshop_style_button("Забрать доход",perform_personal_ordinary_manager_action.bind("claim"),"amber",17)
 	claim.name = "OrdinaryManagerClaimButton"
-	claim.clip_text = true
 	content.add_child(claim)
-	var refresh_button := button("Проверить сервер",func(): refresh_personal_ordinary_manager_status(str(online_client.user_id)),50,17)
-	refresh_button.clip_text = true
+	var refresh_button := workshop_style_button("Проверить сервер",func(): refresh_personal_ordinary_manager_status(str(online_client.user_id)),"navy",17)
 	content.add_child(refresh_button)
 	content.add_child(label("Один менеджер даёт 120 монет в час. Доход копится до 24 часов и выдаётся кнопкой «Забрать доход». Строительная бригада работает отдельно.",16,Color("#bfc1cc")))
 	if managers > 0:
@@ -8097,7 +10289,7 @@ func update_personal_ordinary_manager_panel() -> void:
 		reasons.append("Команда укомплектована.")
 	else:
 		if remaining_taps > 0:
-			reasons.append("До найма: ещё %s подтверждённых тапов." % format_number(remaining_taps))
+			reasons.append("До найма: ещё %s тапов." % format_number(remaining_taps))
 		if shortage > 0:
 			reasons.append("Не хватает %s личных монет." % format_number(shortage))
 	note.text = "\n".join(reasons)
@@ -8178,7 +10370,7 @@ func add_economy_action_card(title: String, icon_name: String, detail: String, p
 		action_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 		action_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	action_button.disabled = disabled
-	action_button.add_theme_font_override("font",upgrade_bold)
+	action_button.add_theme_font_override("font",UI_FONT)
 	action_button.add_theme_stylebox_override("normal",upgrade_gold_button())
 	action_button.add_theme_color_override("font_color",Color("#251a05"))
 	if price_above_button:
@@ -8226,12 +10418,17 @@ func train_manager():
 	manager_page()
 
 func tap(viewport_position: Vector2 = Vector2.INF):
-	if is_instance_valid(settings_overlay):
+	if is_instance_valid(settings_overlay) or is_instance_valid(tap_chest_window):
 		return
 	if is_instance_valid(rank_dialog):
 		return
 	if transfer_busy or not game_unlocked or paused_at > 0 or not is_instance_valid(tap_btn) or not tap_btn.is_inside_tree() or tap_btn.is_queued_for_deletion():
 		return
+	if viewport_position == Vector2.INF:
+		var hit_transform := tap_btn.get_global_transform_with_canvas()
+		viewport_position = tap_mouse_press_position
+		if viewport_position == Vector2.INF or not Rect2(Vector2.ZERO, tap_btn.size).has_point(hit_transform.affine_inverse() * viewport_position):
+			viewport_position = hit_transform * (tap_btn.size * 0.5)
 	if personal_wallet_blocks_local_economy():
 		if server_manager_income_active and personal_wallet_status == "server" and personal_wallet_balance_fresh:
 			await queue_confirmed_tap(viewport_position)
@@ -8243,14 +10440,13 @@ func tap(viewport_position: Vector2 = Vector2.INF):
 		return
 	check_day()
 	energy -= 1
+	play_tap_sound()
+	play_tap_haptic()
 	var now_ms = Time.get_ticks_msec()
-	if vibration and now_ms-last_haptic_ms >= 55 and Engine.has_singleton("CityVoice"):
-		var bridge = Engine.get_singleton("CityVoice")
-		if is_instance_valid(bridge) and bridge.has_method("tapHaptic"):
-			last_haptic_ms = now_ms
-			bridge.tapHaptic()
 	combo = mini(50,combo+1) if now_ms-last_tap_ms < 700 else 1
 	last_tap_ms = now_ms
+	if is_instance_valid(tap_reference):
+		tap_reference.combo_meter.register_press()
 	var earned = tap_reward()
 	var critical = false
 	if randf() < critical_level*0.02:
@@ -8263,21 +10459,25 @@ func tap(viewport_position: Vector2 = Vector2.INF):
 	daily_taps += 1
 	weekly_taps += 1
 	if effects_enabled:
-		if viewport_position == Vector2.INF:
-			viewport_position = get_viewport().get_mouse_position()
-			var hit_transform := tap_btn.get_global_transform_with_canvas()
-			if not Rect2(Vector2.ZERO,tap_btn.size).has_point(hit_transform.affine_inverse()*viewport_position):
-				viewport_position = hit_transform*(tap_btn.size*0.5)
 		tap_reference.show_tap_feedback(viewport_position,earned,critical)
 		if is_instance_valid(tap_sparks):
 			tap_sparks.burst(critical)
 
 	refresh()
 
-func tap_reward() -> int:
+func server_power_reward(level: int) -> int:
+	return TAP_PREVIEW_COINS + Economy.stepped_reward(level-1,10)
+
+func tap_reward(server_combo: int = 0) -> int:
+	if server_manager_income_active:
+		var base_server := server_power_reward(upgrade_level("power"))
+		@warning_ignore("integer_division")
+		var combo_bonus := base_server * clampi(server_combo,0,50) / 100
+		var boost_bonus := base_server if personal_server_boost_fresh and boost_until > Time.get_unix_time_from_system() else 0
+		return base_server + combo_bonus + boost_bonus
 	var base := Economy.tap_value(power)
 	var amount := base + floori(base * combo / 100.0)
-	return amount*2 if int(Time.get_unix_time_from_system()) < boost_until else amount
+	return amount + base if int(Time.get_unix_time_from_system()) < boost_until else amount
 
 func stage_progress() -> float:
 	var floor_goal = (stage-1)*(stage-1)*2500
@@ -8298,6 +10498,8 @@ func upgrade_cost(kind: String) -> int:
 		return manager_hire_cost()
 	if not Economy.BASE_PRICES.has(kind):
 		return -1
+	if server_manager_income_active and kind == "income" and personal_income_upgrade_fresh:
+		return personal_income_upgrade_price * maxi(1,income_price_multiplier)
 	var starting_level := 0 if kind in ["income","critical"] else 1
 	return Economy.price(Economy.BASE_PRICES[kind], upgrade_level(kind) - starting_level)
 
@@ -8305,9 +10507,9 @@ func upgrade_available(kind: String) -> bool:
 	if not UPGRADE_LIMITS.has(kind) or upgrade_level(kind) >= UPGRADE_LIMITS[kind] or upgrade_cost(kind) < 0:
 		return false
 	if server_manager_income_active and kind == "income":
-		return personal_wallet_status == "server" and personal_wallet_balance_fresh and personal_income_upgrade_fresh and not personal_income_upgrade_busy and personal_upgrade_account_current() and personal_wallet_balance >= upgrade_cost(kind)
-	if server_manager_income_active and kind in ["energy", "regen"]:
-		return personal_wallet_status == "server" and personal_wallet_balance_fresh and personal_upgrade_levels_fresh and not personal_upgrade_busy and personal_upgrade_account_current() and personal_wallet_balance >= upgrade_cost(kind)
+		return personal_wallet_status == "server" and personal_wallet_balance_fresh and personal_income_upgrade_fresh and not personal_income_purchase_pending and personal_upgrade_account_current() and personal_wallet_balance >= upgrade_cost(kind)
+	if server_manager_income_active and kind in ["energy", "regen", "power"]:
+		return personal_wallet_status == "server" and personal_wallet_balance_fresh and personal_upgrade_levels_fresh and pending_upgrade_kind != kind and personal_upgrade_account_current() and personal_wallet_balance >= upgrade_cost(kind)
 	return not personal_wallet_blocks_local_economy() and coins >= upgrade_cost(kind)
 
 func personal_upgrade_account_current() -> bool:
@@ -8349,7 +10551,7 @@ func clear_personal_upgrade_nonce(account_id: String, kind: String, nonce: Strin
 
 func purchase_personal_energy_upgrade(kind: String, from_upgrades: bool = false) -> void:
 	var account_id := str(online_client.user_id)
-	if kind not in ["energy", "regen"] or not server_manager_income_active:
+	if kind not in ["energy", "regen", "power"] or not server_manager_income_active:
 		return
 	if not personal_upgrade_account_current() or personal_wallet_status != "server" or not personal_wallet_balance_fresh or not personal_upgrade_levels_fresh:
 		personal_wallet_status = "offline_active"
@@ -8357,18 +10559,29 @@ func purchase_personal_energy_upgrade(kind: String, from_upgrades: bool = false)
 		update_personal_wallet_hud()
 		notify("Серверные данные не подтверждены; покупка отключена. Локальные монеты не списывались.")
 		return
-	if personal_upgrade_busy or upgrade_level(kind) >= UPGRADE_LIMITS[kind]:
+	if personal_upgrade_busy:
+		notify("Дождитесь подтверждения покупки")
+		return
+	if upgrade_level(kind) >= UPGRADE_LIMITS[kind]:
 		return
 	if personal_wallet_balance < upgrade_cost(kind):
 		notify("На серверном балансе недостаточно монет")
 		return
 	personal_upgrade_busy = true
+	pending_upgrade_kind = kind
 	refresh()
+	await finish_personal_upgrade(account_id, kind, from_upgrades)
+	if account_id == str(online_client.user_id) and account_id == personal_wallet_account_id:
+		personal_upgrade_busy = false
+		pending_upgrade_kind = ""
+		refresh()
+
+func finish_personal_upgrade(account_id: String, kind: String, from_upgrades: bool) -> void:
 	var nonce := ensure_personal_upgrade_nonce(account_id, kind)
+	var wallet_generation := personal_wallet_request_generation
 	var response: Dictionary = await online_client.call_rpc("game_purchase_personal_energy_upgrade_v1", {"p_request": nonce, "p_upgrade": kind})
 	if account_id != str(online_client.user_id) or account_id != personal_wallet_account_id:
 		return
-	personal_upgrade_busy = false
 	if not response.get("ok", false) or not response.get("data") is Dictionary:
 		personal_wallet_balance_fresh = false
 		personal_upgrade_levels_fresh = false
@@ -8395,14 +10608,25 @@ func purchase_personal_energy_upgrade(kind: String, from_upgrades: bool = false)
 		refresh()
 		notify("Ответ покупки неполный; локальные данные не применяются.")
 		return
-	if not apply_personal_energy_upgrade_levels(data.levels) or int(data.levels.get(kind, 0)) != int(data.get("level", -1)):
+	if int(data.levels.get(kind, 0)) != int(data.get("level", -1)) or not apply_personal_energy_upgrade_levels(data.levels):
 		personal_wallet_balance_fresh = false
 		personal_upgrade_levels_fresh = false
 		personal_wallet_status = "offline_active"
 		update_personal_wallet_hud()
 		refresh()
 		return
-	personal_wallet_balance = int(data.balance)
+	if kind == "power":
+		clear_personal_upgrade_nonce(account_id,kind,nonce)
+		if wallet_generation == personal_wallet_request_generation:
+			set_verified_personal_balance(int(data.balance))
+			personal_wallet_request_generation += 1
+			personal_wallet_status_busy = false
+			update_personal_wallet_hud()
+		else:
+			refresh_personal_wallet_status.call_deferred(account_id)
+		refresh()
+		return
+	set_verified_personal_balance(int(data.balance))
 	personal_wallet_balance_fresh = true
 	personal_wallet_status = "server"
 	personal_energy_fresh = false
@@ -8417,22 +10641,39 @@ func purchase_personal_energy_upgrade(kind: String, from_upgrades: bool = false)
 		update_personal_wallet_hud()
 		refresh()
 		return
-	personal_wallet_balance = int(energy_response.data.balance)
+	set_verified_personal_balance(int(energy_response.data.balance))
 	clear_personal_upgrade_nonce(account_id, kind, nonce)
 	update_personal_wallet_hud()
 	if is_instance_valid(personal_upgrade_status_label):
 		personal_upgrade_status_label.text = "Уровень и списание подтверждены сервером"
-	if from_upgrades:
-		show_screen(7)
-	else:
+	if not from_upgrades:
 		energy_page()
 	refresh()
 
-func buy(kind: String, from_upgrades: bool = false):
-	if server_manager_income_active and kind == "income":
-		await perform_personal_income_upgrade_action("purchase")
+func purchase_personal_income_upgrade() -> void:
+	if not upgrade_available("income"):
 		return
-	if server_manager_income_active and kind in ["energy", "regen"]:
+	var account := str(online_client.user_id)
+	var quoted_price := upgrade_cost("income")
+	personal_income_purchase_pending = true
+	refresh()
+	while (personal_income_upgrade_busy or personal_income_upgrade_status_busy) and account == str(online_client.user_id):
+		await get_tree().process_frame
+	if account != str(online_client.user_id):
+		return
+	await perform_personal_income_upgrade_action("purchase",quoted_price)
+	if account == str(online_client.user_id):
+		personal_income_purchase_pending = false
+		refresh()
+
+func buy(kind: String, from_upgrades: bool = false):
+	if kind == "critical" and personal_wallet_blocks_local_economy():
+		await sync_critical_upgrade(true)
+		return
+	if server_manager_income_active and kind == "income":
+		await purchase_personal_income_upgrade()
+		return
+	if server_manager_income_active and kind in ["energy", "regen", "power"]:
 		await purchase_personal_energy_upgrade(kind, from_upgrades)
 		return
 	if reject_local_personal_transaction("Покупка за локальные монеты"):
@@ -8646,13 +10887,17 @@ func load_gameplay_settings():
 		daily_notifications_enabled = bool(settings.get("daily_notifications",daily_notifications_enabled))
 		city_notifications_enabled = bool(settings.get("city_notifications",city_notifications_enabled))
 		text_chat_enabled = bool(settings.get("text_chat",text_chat_enabled))
+		home_chat_collapsed = bool(settings.get("home_chat_collapsed",false))
+		snow_enabled = bool(settings.get("snow_enabled",true))
+		appearance_mode = GameAppearance.saved_mode(int(settings.get("appearance_mode",0)))
+		appearance.mode = appearance_mode
 
 func save_gameplay_settings():
 	if VisualPreview.web():
 		return
 	var f = FileAccess.open(GAMEPLAY_SETTINGS,FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"daily_notifications":daily_notifications_enabled,"city_notifications":city_notifications_enabled,"text_chat":text_chat_enabled}))
+		f.store_string(JSON.stringify({"daily_notifications":daily_notifications_enabled,"city_notifications":city_notifications_enabled,"text_chat":text_chat_enabled,"home_chat_collapsed":home_chat_collapsed,"snow_enabled":snow_enabled,"appearance_mode":appearance_mode}))
 		f.close()
 
 func save_audio_settings():
@@ -8691,6 +10936,14 @@ func change_volume(value: float):
 func update_effects_volume():
 	if is_instance_valid(click_audio):
 		click_audio.volume_db = -80.0 if effects_volume == 0 else linear_to_db(effects_volume/100.0)-15.0
+	if is_instance_valid(page_flip_audio):
+		page_flip_audio.volume_db = interface_sound_volume_db()
+		if effects_volume == 0:
+			page_flip_audio.stop()
+	if is_instance_valid(tap_audio):
+		tap_audio.volume_db = -80.0 if effects_volume == 0 else linear_to_db(effects_volume/100.0)-14.0
+		if effects_volume == 0:
+			tap_audio.stop()
 
 func toggle_vibration():
 	vibration = not vibration
@@ -8706,6 +10959,10 @@ func toggle_music():
 
 func toggle_sound():
 	sound_on = not sound_on
+	if not sound_on and is_instance_valid(page_flip_audio):
+		page_flip_audio.stop()
+	if not sound_on and is_instance_valid(tap_audio):
+		tap_audio.stop()
 	save_game()
 	refresh_settings()
 
@@ -8725,13 +10982,22 @@ func refresh():
 	refresh_shop_values()
 	update_reward_indicators()
 	refresh_development_purchase_buttons()
-	for kind in ["energy", "regen"]:
-		if upgrade_buttons.has(kind) and is_instance_valid(upgrade_buttons[kind]):
+	for kind in upgrade_buttons:
+		if is_instance_valid(upgrade_buttons[kind]):
 			upgrade_buttons[kind].disabled = not upgrade_available(kind)
-	if is_instance_valid(profile_balance_value):
-		profile_balance_value.text = personal_wallet_display_text()
-	if is_instance_valid(profile_earned_value):
-		profile_earned_value.text = format_number(earned_coins)
+			if kind in ["power","energy","regen"]:
+				upgrade_buttons[kind].text = "…" if kind == pending_upgrade_kind else "Улучшить"
+	for kind in upgrade_card_values:
+		var row: Dictionary = upgrade_card_values[kind]
+		var level := upgrade_level(kind)
+		var limit: int = UPGRADE_LIMITS[kind]
+		row.description.text = upgrade_preview(kind)
+		row.level.text = "Ур. %d / %d" % [level,limit]
+		row.bar.value = level
+		row.price.text = upgrade_price_text(kind)
+		row.coin.visible = level < limit
+	set_profile_balance(profile_balance_value,personal_wallet_display_text())
+	set_profile_balance(profile_super_value,display_super_balance())
 	if upgrade_stats.size() == 3:
 		upgrade_stats[0].text = "%s / %s" % [format_number(int(energy)),format_number(capacity)]
 		upgrade_stats[1].text = personal_wallet_display_text()
@@ -8753,8 +11019,7 @@ func refresh():
 
 	if is_instance_valid(profile_detail_hud):
 		profile_detail_hud.text = "%s • Ур. %d" % [city if city != "" else "Выбор города",player_level()]
-	if is_instance_valid(profile_player_level_label):
-		profile_player_level_label.text = "Уровень %d" % player_level()
+	update_profile_level_labels()
 	if is_instance_valid(stage_label):
 		stage_label.text = "Личный этап %d / 20 • %s" % [stage,STAGES[stage-1]]
 	if is_instance_valid(stage_meter):
@@ -8765,18 +11030,12 @@ func refresh():
 		tap_reference.update_values()
 	if is_instance_valid(boost_label):
 		var remaining := maxi(0,boost_until-int(Time.get_unix_time_from_system()))
-		boost_label.text = "Действует ещё %d сек" % remaining if remaining > 0 else "Готов к активации"
+		boost_label.text = boost_status_text(remaining)
 	if is_instance_valid(boost_timer_progress):
 		var remaining := maxi(0,boost_until-int(Time.get_unix_time_from_system()))
 		boost_timer_progress.value = remaining
 		boost_timer_progress.visible = remaining > 0
-	if is_instance_valid(critical_level_progress):
-		critical_level_progress.value = critical_level
-	if is_instance_valid(critical_price_caption):
-		critical_price_caption.text = "МАКСИМУМ" if critical_level >= 15 else format_number(upgrade_cost("critical"))+" монет"
-	if is_instance_valid(critical_buy_button):
-		critical_buy_button.disabled = personal_wallet_blocks_local_economy() or critical_level >= 15 or coins < upgrade_cost("critical")
-		critical_buy_button.text = "Максимум" if critical_level >= 15 else "Улучшить"
+	update_critical_upgrade_card()
 	if is_instance_valid(meter):
 		meter.value = energy
 	if is_instance_valid(energy_label):
@@ -8788,15 +11047,7 @@ func refresh():
 		else:
 			energy_refill_button.disabled = personal_wallet_blocks_local_economy() or energy >= capacity or coins < refill_price
 		refill_price_label.text = "—" if refill_price < 0 else format_number(refill_price)
-	for kind in upgrade_buttons:
-		upgrade_buttons[kind].disabled = not upgrade_available(kind)
-	if is_instance_valid(boost_buy_button):
-		var remaining := maxi(0,boost_until-int(Time.get_unix_time_from_system()))
-		if server_manager_income_active:
-			boost_buy_button.disabled = personal_wallet_status != "server" or not personal_wallet_balance_fresh or not personal_server_boost_fresh or personal_wallet_balance < boost_cost() or remaining > 0
-		else:
-			boost_buy_button.disabled = personal_wallet_blocks_local_economy() or coins < boost_cost() or remaining > 0
-		boost_buy_button.text = "Активен" if remaining > 0 else "Активировать"
+	update_boost_buy_button()
 	if is_instance_valid(manager_hire_button):
 		manager_hire_button.disabled = personal_wallet_blocks_local_economy() or player_level() < 10 or coins < manager_hire_cost()
 	if is_instance_valid(manager_training_button):
@@ -8804,12 +11055,32 @@ func refresh():
 
 func refresh_development_purchase_buttons():
 	for index in development_purchase_buttons:
-		development_purchase_buttons[index].disabled = personal_wallet_blocks_local_economy() or development_levels[index] >= 10 or coins < development_cost(index)
+		var purchase := development_purchase_buttons[index]
+		var row: Dictionary = development_rows[index]
+		var online := personal_wallet_blocks_local_economy()
+		var known := not online or development_ready()
+		var level := development_level(index)
+		var cost := development_cost(index)
+		var balance: int = personal_wallet_balance if online else coins
+		var pending := development_pending.has(index)
+		purchase.disabled = pending or not known or (online and not personal_wallet_balance_fresh) or level >= 10 or balance < cost
+		purchase.text = "…" if pending else "Улучшить"
+		row.bar.value = level
+		row.coin.visible = known and level < 10
+		row.level_label.text = "Ур. %d" % level if known else "Ур. —"
+		row.amount.text = ("Максимум" if level >= 10 else format_number(cost)) if known else "—"
+		if known:
+			var rate := int(server_development.rates[index]) if online else Economy.development_rate(index,level)
+			var shown_rate := rate if level >= 10 else Economy.development_rate(index,level+1) - rate
+			row.income.text = "+" + format_number(shown_rate) + " " + "монет/ч"
+		else:
+			row.income.text = "Нет данных сервера"
 
 func _process(delta):
 	cloud_sync_clock += delta
 	if cloud_sync_clock >= 10.0:
 		cloud_sync_clock = 0.0
+		call_deferred("refresh_daily_tasks_after_utc_rollover")
 		if game_unlocked and not wizard_active and not transfer_busy and not cloud_conflict_deferred:
 			call_deferred("sync_cloud_save")
 	music_check_clock += delta
@@ -8820,14 +11091,16 @@ func _process(delta):
 		personal_wallet_status_clock += delta
 		if personal_wallet_status_clock >= 30.0 and not personal_wallet_status_busy:
 			personal_wallet_status_clock = 0.0
-			call_deferred("refresh_personal_wallet_status", str(online_client.user_id))
+			call_deferred("refresh_personal_wallet_status", str(online_client.user_id),true)
 	if not game_unlocked or paused_at > 0 or wizard_active or transfer_busy or city.is_empty():
 		return
 	update_personal_income_upgrade_tick(delta)
 	server_progress_clock += delta
 	if server_progress_clock >= 15.0:
 		server_progress_clock = 0.0
-		refresh_server_city()
+		refresh_server_city(true)
+		refresh_transfer_notices()
+		refresh_owner_bulletins()
 	if not server_manager_income_active:
 		energy = minf(capacity,energy+delta*energy_regen_per_second())
 	var legacy_income := not personal_wallet_blocks_local_economy()
@@ -8982,12 +11255,124 @@ func handle_scroll_mouse(event: InputEvent) -> bool:
 		return true
 	return false
 
+func handle_upgrade_slide(event: InputEvent) -> bool:
+	var pointer := -2
+	var point := Vector2.ZERO
+	var phase := 0
+	var canceled := false
+	if event is InputEventScreenTouch:
+		pointer = event.index
+		point = event.position
+		phase = 1 if event.pressed else 2
+		canceled = event.canceled
+	elif event is InputEventScreenDrag:
+		pointer = event.index
+		point = event.position
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.device != InputEvent.DEVICE_ID_EMULATION:
+		pointer = -1
+		point = event.position
+		phase = 1 if event.pressed else 2
+	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
+		pointer = -1
+		point = event.position
+	if pointer == -2:
+		return false
+	if phase == 1:
+		if workshop_slide_pointer != -2 or not scroll_point_is_inside(point):
+			return false
+		if pointer >= 0 and not OS.has_feature("android") and (point.x <= 42 or point.x >= get_viewport_rect().size.x-42):
+			return false
+		upgrade_swipe_header = null
+		if is_instance_valid(workshop_slide_frame) and workshop_slide_frame.is_visible_in_tree() and workshop_slide_frame.get_global_rect().has_point(point):
+			# The nested workshop catalog owns swipes on its preview area.
+			if not workshop_slide_frame.has_meta("flip"):
+				return false
+			workshop_slide_tracking = workshop_slide_frame
+		else:
+			var section_header: Control = task_fixed_header if current == 2 else upgrade_fixed_header
+			if not is_instance_valid(section_header) or not section_header.is_visible_in_tree():
+				return false
+			workshop_slide_tracking = scroll_view
+			upgrade_swipe_header = section_header
+		workshop_slide_origin = point
+		workshop_slide_pointer = pointer
+		workshop_slide_horizontal = false
+		return false
+	if workshop_slide_pointer != pointer:
+		return false
+	var page_swipe := workshop_slide_tracking == scroll_view
+	var task_swipe := page_swipe and current == 2
+	var section_header: Control = task_fixed_header if task_swipe else upgrade_fixed_header
+	var tab_index := int(quest_filter) if task_swipe else upgrade_tab_index
+	var tab_count := QUEST_TAB_NAMES.size() if task_swipe else UPGRADE_TAB_NAMES.size()
+	if not is_instance_valid(workshop_slide_tracking) or not workshop_slide_tracking.is_inside_tree() or (page_swipe and (not is_instance_valid(upgrade_swipe_header) or upgrade_swipe_header != section_header)) or (not page_swipe and workshop_slide_tracking != workshop_slide_frame):
+		workshop_slide_pointer = -2
+		return false
+	var delta := point - workshop_slide_origin
+	if not workshop_slide_horizontal and not canceled:
+		if absf(delta.y) >= 14 and absf(delta.y) >= absf(delta.x)*0.8:
+			workshop_slide_pointer = -2
+			return false
+		if absf(delta.x) >= 24 and absf(delta.y) < absf(delta.x)*0.65:
+			workshop_slide_horizontal = true
+			var moving: Control = body if page_swipe else workshop_slide_tracking.get_child(0) as Control
+			if moving.has_meta("slide_tween"):
+				var tween: Tween = moving.get_meta("slide_tween")
+				tween.kill()
+			if page_swipe:
+				block_scroll_start_buttons(workshop_slide_origin)
+			# The gesture owns this pointer now, not the vertical scroll.
+			if pointer < 0:
+				scroll_mouse_active = false
+			else:
+				scroll_touch_active = false
+	var heading: Control = body if page_swipe else workshop_slide_tracking.get_child(0) as Control
+	if phase == 2:
+		workshop_slide_pointer = -2
+		if not workshop_slide_horizontal:
+			return false
+		var direction := 1 if delta.x < 0.0 else -1
+		var next_tab := tab_index + direction
+		var should_flip := not canceled and absf(delta.x) >= 58 and absf(delta.y) < absf(delta.x)*0.8
+		if page_swipe:
+			restore_scroll_start_buttons.call_deferred()
+			if should_flip and next_tab >= 0 and next_tab < tab_count:
+				if task_swipe:
+					switch_task_tab.call_deferred(next_tab)
+				else:
+					open_upgrade_tab.call_deferred(next_tab)
+			else:
+				should_flip = false
+		elif should_flip:
+			var flip: Callable = workshop_slide_tracking.get_meta("flip")
+			flip.call_deferred(direction)
+		if not should_flip:
+			var tween := heading.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			heading.set_meta("slide_tween",tween)
+			tween.tween_property(heading,"position:x",0.0,0.15)
+		get_viewport().set_input_as_handled()
+		return true
+	if workshop_slide_horizontal:
+		var move_x := delta.x
+		if page_swipe and ((tab_index == 0 and move_x > 0) or (tab_index == tab_count-1 and move_x < 0)):
+			move_x *= 0.2
+		heading.position.x = clampf(move_x,-workshop_slide_tracking.size.x,workshop_slide_tracking.size.x)
+		get_viewport().set_input_as_handled()
+		return true
+	return false
+
 func _input(event):
+	if is_instance_valid(get_node_or_null("OwnerConsole")):
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.device != InputEvent.DEVICE_ID_EMULATION:
+		tap_mouse_press_position = event.position if event.pressed else Vector2.INF
 	# The save picker owns all touches until its choice is resolved.
 	if is_instance_valid(cloud_conflict_dialog):
 		return
 	# The modal chat shade must receive every touch itself; otherwise the
 	# gameplay-level tap handler can reward touches that land under the chat.
+	if is_instance_valid(chat_rules_layer):
+		return
 	if is_instance_valid(home_chat_overlay):
 		if event is InputEventScreenTouch and not event.pressed and active_tap_touches.has(event.index):
 			active_tap_touches.erase(event.index)
@@ -8997,6 +11382,11 @@ func _input(event):
 	if is_instance_valid(settings_overlay):
 		return
 	if is_instance_valid(rank_dialog):
+		return
+	if upgrade_tab_leaving and (event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag) and scroll_point_is_inside(event.position):
+		get_viewport().set_input_as_handled()
+		return
+	if handle_upgrade_slide(event):
 		return
 	# Touch rewards are handled per finger. Ignore the synthetic mouse click on the same medallion.
 	if event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION and is_instance_valid(tap_btn):
@@ -9037,6 +11427,16 @@ func _unhandled_key_input(event):
 			get_viewport().set_input_as_handled()
 
 func handle_back_action() -> bool:
+	var owner_console := get_node_or_null("OwnerConsole")
+	if is_instance_valid(owner_console):
+		owner_console.navigate_back()
+		return true
+	if is_instance_valid(chat_rules_layer):
+		chat_rules_layer.queue_free()
+		return true
+	if is_instance_valid(tap_chest_window):
+		close_tap_chest_window()
+		return true
 	if is_instance_valid(cloud_conflict_dialog):
 		cloud_conflict_dialog.call("choose","later")
 		return true
@@ -9067,6 +11467,8 @@ func handle_back_action() -> bool:
 		return true
 
 	if wizard_active:
+		if is_instance_valid(fast_start):
+			return fast_start.go_back()
 		if wizard_step == 2 and is_instance_valid(wizard_city_page):
 			if not wizard_loading:
 				wizard_city_page.go_back()
@@ -9081,6 +11483,9 @@ func handle_back_action() -> bool:
 
 	if game_unlocked:
 		if is_instance_valid(rank_dialog):
+			return true
+		if current == 8 and page_back_action == profile_page:
+			profile_page()
 			return true
 		if page_back_action == close_ranks_page:
 			close_ranks_page()
@@ -9100,7 +11505,63 @@ func handle_back_action() -> bool:
 		return true
 	return false
 
+static func fit_desktop_rect(bounds: Rect2i, screens: Array[Rect2i]) -> Rect2i:
+	if screens.is_empty() or not bounds.has_area():
+		return bounds
+	var target := screens[0]
+	var overlap := 0
+	for area in screens:
+		var covered := bounds.intersection(area).get_area()
+		if covered > overlap:
+			overlap = covered
+			target = area
+	var fitted_size := bounds.size.min(target.size)
+	var far_edge := target.end - fitted_size
+	var fitted_position := bounds.position.clamp(target.position,far_edge)
+	if overlap == 0:
+		fitted_position = target.position + (target.size-fitted_size)/2
+	return Rect2i(fitted_position,fitted_size)
+
+func setup_desktop_window_layout() -> void:
+	remember_desktop_window = true
+	var layout := ConfigFile.new()
+	if layout.load(DESKTOP_WINDOW_LAYOUT) == OK:
+		var bounds: Variant = layout.get_value("window","client_rect",Rect2i())
+		if bounds is Rect2i and bounds.size.x >= 240 and bounds.size.y >= 300:
+			var primary := DisplayServer.get_primary_screen()
+			var areas: Array[Rect2i] = [DisplayServer.screen_get_usable_rect(primary)]
+			for index in DisplayServer.get_screen_count():
+				if index != primary:
+					areas.append(DisplayServer.screen_get_usable_rect(index))
+			var fitted := fit_desktop_rect(bounds,areas)
+			get_window().size = fitted.size
+			get_window().position = fitted.position
+			saved_desktop_rect = bounds
+	var watch := Timer.new()
+	watch.wait_time = 2.0
+	watch.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(watch)
+	watch.timeout.connect(save_desktop_window_layout)
+	watch.start()
+
+func save_desktop_window_layout() -> void:
+	if not remember_desktop_window or get_window().mode != Window.MODE_WINDOWED:
+		return
+	var bounds := Rect2i(get_window().position,get_window().size)
+	if bounds == saved_desktop_rect or bounds.size.x < 240 or bounds.size.y < 300:
+		return
+	var layout := ConfigFile.new()
+	layout.set_value("window","client_rect",bounds)
+	if layout.save(DESKTOP_WINDOW_LAYOUT) == OK:
+		saved_desktop_rect = bounds
+
 func _notification(what):
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		save_desktop_window_layout()
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and OS.get_cmdline_user_args().has("--desktop-auto-update"):
+		if game_unlocked and not city.is_empty() and not wizard_active and not transfer_busy:
+			save_game()
+		return
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		handle_back_action()
 		return
@@ -9149,12 +11610,12 @@ func update_server_progress_label():
 	else:
 		server_progress_label.text = "Общий уровень: %d / 20 • %s" % [server_city_level,"Переезд открыт" if server_city_level >= 5 else "Переезд с 5-го"]
 
-func refresh_server_city():
+func refresh_server_city(background: bool = false):
 	if server_progress_busy or city.is_empty() or transfer_busy or wizard_active:
 		return
 	server_progress_busy = true
 	var origin = city
-	var result = await online_client.call_rpc("city_my_progress")
+	var result = await OnlineClient.request_rpc(online_client,"city_my_progress",{},true,background)
 	server_progress_busy = false
 	if origin != city or transfer_busy:
 		return
@@ -9173,6 +11634,9 @@ func refresh_server_city():
 	update_server_progress_label()
 
 func transfer_page(target: String = ""):
+	if city_coming_soon():
+		show_city_coming_soon()
+		return
 	if transfer_busy:
 		return
 	clear()
@@ -9329,8 +11793,8 @@ func write_cloud_save(payload: Dictionary) -> bool:
 			return false
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(SAVE_TEMP),ProjectSettings.globalize_path(SAVE_FILE)) == OK
 
-func push_cloud_save(payload: Dictionary, expected_revision: int) -> Dictionary:
-	var result: Dictionary = await online_client.call_rpc("game_save_sync",{"p_save":payload,"p_revision":expected_revision})
+func push_cloud_save(payload: Dictionary, expected_revision: int, background: bool = false) -> Dictionary:
+	var result: Dictionary = await OnlineClient.request_rpc(online_client,"game_save_sync",{"p_save":payload,"p_revision":expected_revision},true,background)
 	if not result.ok or not result.data is Dictionary:
 		cloud_sync_failed()
 		return result
@@ -9359,6 +11823,7 @@ func ask_cloud_conflict(local_save: Dictionary, remote_save: Dictionary, remote_
 		if is_instance_valid(tap_btn):
 			button_release_feedback(tap_btn)
 	add_child(dialog)
+	register_window_sound(dialog)
 	var choice := {"value":""}
 	dialog.selected.connect(func(value: String): choice.value = value)
 	dialog.setup(local_save, remote_save)
@@ -9409,7 +11874,7 @@ func sync_cloud_save(force: bool = false, local_exists_hint: bool = false) -> bo
 	var local_save: Dictionary = read_save(SAVE_FILE)
 	if local_save.is_empty() and local_exists_hint:
 		local_save = read_save(SAVE_BACKUP)
-	var pull: Dictionary = await online_client.call_rpc("game_save_sync",{"p_save":null,"p_revision":cloud_revision})
+	var pull: Dictionary = await OnlineClient.request_rpc(online_client,"game_save_sync",{"p_save":null,"p_revision":cloud_revision},true,not force)
 	if not pull.ok or not pull.data is Dictionary:
 		cloud_sync_failed()
 		cloud_sync_busy = false
@@ -9423,7 +11888,7 @@ func sync_cloud_save(force: bool = false, local_exists_hint: bool = false) -> bo
 			cloud_sync_warning_shown = false
 			cloud_sync_busy = false
 			return true
-		var seeded := await push_cloud_save(local_save,0)
+		var seeded := await push_cloud_save(local_save,0,not force)
 		if seeded.ok:
 			cloud_sync_warning_shown = false
 			cloud_sync_busy = false
@@ -9454,7 +11919,7 @@ func sync_cloud_save(force: bool = false, local_exists_hint: bool = false) -> bo
 			cloud_sync_failed()
 			cloud_sync_busy = false
 			return false
-		var synced := await push_cloud_save(local_save, remote_revision)
+		var synced := await push_cloud_save(local_save, remote_revision,not force)
 		cloud_sync_busy = false
 		return synced.ok
 	if remote_revision == cloud_revision:
@@ -9462,7 +11927,7 @@ func sync_cloud_save(force: bool = false, local_exists_hint: bool = false) -> bo
 			cloud_sync_warning_shown = false
 			cloud_sync_busy = false
 			return true
-		var pushed := await push_cloud_save(local_save,cloud_revision)
+		var pushed := await push_cloud_save(local_save,cloud_revision,not force)
 		cloud_sync_busy = false
 		return pushed.ok
 	if not cloud_dirty and cloud_revision > 0 and remote_revision > cloud_revision:
@@ -9487,7 +11952,7 @@ func save_game() -> bool:
 	if f == null:
 		return false
 	var saved_at := maxi(last_saved,int(Time.get_unix_time_from_system()))
-	f.store_string(JSON.stringify({"city":city,"city_archive":city_archive,"private_construction":ConstructionRules.pack(construction_state),"coins":coins,"super_coins":0 if legacy_super_retired else super_coins,"taps":taps,"earned_coins":earned_coins,"completed_tasks_total":completed_tasks_total,"player_level_rewarded":level_rewarded,"level_progress_start":level_progress_start,"contribution":contribution,"power":power,"capacity":capacity,"reserve_level":reserve_level,"energy":energy,"energy_refills":energy_refills,"restoration_stage":restoration_stage,"restoration_work":restoration_work,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"daily_contributions":daily_contributions,"daily_invites":daily_invites,"daily_boosts":daily_boosts,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"development_levels":development_levels,"building_funds":building_funds,"selected_building":selected_building,"achievements":achievements,"boost_until":boost_until,"nickname":nickname,"avatar_id":avatar_id,"manager_level":manager_level,"passive_upgrade_level":passive_upgrade_level,"milestones":milestones,"volume":volume,"earned_rank":earned_rank,"announced_rank":announced_rank,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"nickname_next_change_epoch":nickname_next_change_epoch,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":saved_at,"effects_enabled":effects_enabled,"owned_cosmetics":owned_cosmetics.keys(),"equipped_cosmetics":equipped_cosmetics}))
+	f.store_string(JSON.stringify({"city":city,"city_archive":city_archive,"private_construction":ConstructionRules.pack(construction_state),"coins":coins,"super_coins":0 if legacy_super_retired else super_coins,"taps":taps,"earned_coins":earned_coins,"completed_tasks_total":completed_tasks_total,"player_level_rewarded":level_rewarded,"level_progress_start":level_progress_start,"contribution":contribution,"power":power,"capacity":capacity,"reserve_level":reserve_level,"energy":energy,"energy_refills":energy_refills,"regen":regen,"managers":managers,"stage":stage,"day":day,"daily_taps":daily_taps,"daily_spent":daily_spent,"daily_contributions":daily_contributions,"daily_invites":daily_invites,"daily_boosts":daily_boosts,"claimed":claimed,"music":music_on,"sound":sound_on,"buildings":buildings,"development_levels":development_levels,"building_funds":building_funds,"selected_building":selected_building,"achievements":achievements,"boost_until":boost_until,"nickname":nickname,"avatar_id":avatar_id,"manager_level":manager_level,"passive_upgrade_level":passive_upgrade_level,"milestones":milestones,"volume":volume,"earned_rank":earned_rank,"announced_rank":announced_rank,"total_spent":total_spent,"critical_level":critical_level,"critical_hits":critical_hits,"old_nickname":old_nickname,"renamed_at":renamed_at,"nickname_next_change_epoch":nickname_next_change_epoch,"weekly_taps":weekly_taps,"week_key":week_key,"weekly_claimed":weekly_claimed,"vibration":vibration,"daily_builds":daily_builds,"daily_reward_day":daily_reward_day,"last_saved":saved_at,"effects_enabled":effects_enabled,"owned_cosmetics":owned_cosmetics.keys(),"equipped_cosmetics":equipped_cosmetics}))
 	f.flush()
 	var write_error = f.get_error()
 	f.close()
@@ -9588,8 +12053,6 @@ func load_game():
 	var saved_energy = d.get("energy")
 	energy = clampf(float(saved_energy),0,capacity) if (saved_energy is int or saved_energy is float) and is_finite(float(saved_energy)) else capacity
 	energy_refills = saved_int(d.get("energy_refills"),0,0)
-	restoration_stage = saved_int(d.get("restoration_stage"),0,0,RESTORATION_GOALS.size())
-	restoration_work = saved_int(d.get("restoration_work"),0,0,RESTORATION_GOALS[restoration_stage] - 1) if restoration_stage < RESTORATION_GOALS.size() else 0
 	regen = saved_int(d.get("regen"),3,3,UPGRADE_LIMITS.regen+2)
 	managers = saved_int(d.get("managers"),0,0,1000000)
 	stage = saved_int(d.get("stage"),1,1,20)

@@ -45,7 +45,10 @@ func _test() -> void:
 	game.coins = 500
 	var local_before := int(game.coins)
 	game.remember_server_manager_income_activation(true)
-	game.open_chest_page()
+	var legacy_page := ChestPage.new()
+	legacy_page.name = "PersonalChestPage"
+	legacy_page.game = game
+	game.body.add_child(legacy_page)
 	await process_frame
 	await process_frame
 	var page := _find_page(game)

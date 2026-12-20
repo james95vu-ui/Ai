@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">
+  <defs>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="73%" y2="100%">
+      <stop stop-color="#fff5c3"/>
+      <stop offset=".26" stop-color="#ffe080"/>
+      <stop offset=".61" stop-color="#e9a43c"/>
+      <stop offset="1" stop-color="#a65c18"/>
+    </linearGradient>
+    <linearGradient id="purple" x1="0%" y1="0%" x2="82%" y2="100%">
+      <stop stop-color="#ab8cf1"/>
+      <stop offset=".59" stop-color="#613fb3"/>
+      <stop offset="1" stop-color="#322261"/>
+    </linearGradient>
+  </defs>
+  <!-- Balance -->
+  <g>
+    <path d="M8 46v13c0 6 25 6 25 0V46Z" fill="#a96c23" stroke="#f4c66b" stroke-width="2"/>
+    <ellipse cx="20.5" cy="45" rx="12.5" ry="5.6" fill="url(#gold)" stroke="#ffe8a0" stroke-width="1.7"/>
+    <path d="M9 53q12 8 24 0" fill="none" stroke="#fbd06e" stroke-width="2"/>
+    <circle cx="41" cy="32" r="23" fill="#a36324" stroke="#fff0ae" stroke-width="2"/>
+    <circle cx="39" cy="30" r="19.3" fill="url(#gold)" stroke="#ffe79b" stroke-width="2"/>
+    <path d="M28 34l9-10 5 5 4-5 6 10m-21 4h20" fill="none" stroke="#8e5722" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <!-- Energy -->
+  <g transform="translate(72 0)">
+    <path d="M45 6L17 39h18l-7 27 29-39H39Z" fill="#75431c" stroke="#75431c" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M44 5L16 38h18l-7 27 29-39H38Z" fill="url(#gold)" stroke="#ffeeb0" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M43 7L21 34h17" fill="none" stroke="#fff8d5" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+  <!-- Income -->
+  <g transform="translate(0 72)">
+    <path d="M8 45v12c0 9 31 9 31 0V45Z" fill="#a86a24" stroke="#f4c56f" stroke-width="2"/>
+    <ellipse cx="23.5" cy="45" rx="15.5" ry="5.5" fill="url(#gold)" stroke="#ffe19c" stroke-width="2"/>
+    <path d="M10 52q13 8 27 0" fill="none" stroke="#ffd779" stroke-width="2"/>
+    <circle cx="42" cy="29" r="22.2" fill="url(#gold)" stroke="#fff0a7" stroke-width="2"/>
+    <circle cx="42" cy="29" r="16" fill="#44331f" stroke="#be7c2d" stroke-width="2"/>
+    <path d="M42 20v10l7 4" fill="none" stroke="#fff0c3" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <!-- Supercoins -->
+  <g transform="translate(72 72)">
+    <circle cx="36" cy="37" r="23" fill="#76471b" stroke="#b3823d" stroke-width="3"/>
+    <circle cx="35" cy="34" r="22.3" fill="url(#gold)" stroke="#fff0af" stroke-width="2"/>
+    <circle cx="35" cy="34" r="17.5" fill="url(#purple)" stroke="#f5d686" stroke-width="2"/>
+    <path d="M35 21l4 9 10 1-7.4 6.7 2 10.1-8.6-5.3-8.6 5.3 2-10.1L21 31l10-1Z" fill="url(#gold)" stroke="#fff0be" stroke-width="1.7" stroke-linejoin="round"/>
+  </g>
+</svg>

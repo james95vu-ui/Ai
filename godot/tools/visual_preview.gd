@@ -64,7 +64,7 @@ func snapshot(_args: Array) -> void:
 		shortcut_roots.append(game.shared_hud)
 	for shortcut_root in shortcut_roots:
 		for button in shortcut_root.find_children("*","Button",true,false):
-			var title: String = button.tooltip_text
+			var title: String = button.accessibility_name
 			var rect := bounds(button)
 			if title.is_empty() or rect.is_empty():
 				continue

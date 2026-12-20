@@ -1,5 +1,8 @@
 extends Node
 
+signal request_activity_changed(active: int)
+var _active_api_requests := 0
+
 const BASE = "https://nrvciropjgzdgvhbpukv.supabase.co"
 const KEY = "sb_publishable_MLBA_fGmPAXxf33gU8W6kA__A6zrgI6"
 
@@ -13,6 +16,7 @@ const PENDING = "user://google_pkce.json"
 const SESSION_GOOGLE = "user://google_session.json"
 const WindowsCallback := preload("res://online/windows_oauth_callback.gd")
 var windows_callback: WindowsCallback
+var _tap_transport := preload("res://online/tap_http_transport.gd").new()
 
 static func valid_account_id(id: String) -> bool:
 	var parts := id.split("-")
@@ -44,36 +48,73 @@ func _ready():
 func failure(message: String) -> Dictionary:
 	return {"ok":false,"error":message}
 
-func call_api(path: String, payload: Dictionary, use_session: bool = false) -> Dictionary:
+static func request_rpc(client: Node, name: String, payload: Dictionary = {}, authenticated: bool = true, background: bool = false) -> Dictionary:
+	if background and client.has_method("call_background_rpc"):
+		return await client.call_background_rpc(name,payload,authenticated)
+	if authenticated:
+		return await client.call_rpc(name,payload)
+	return await client.call_rpc(name,payload,false)
+
+func call_background_rpc(name: String, payload: Dictionary = {}, authenticated: bool = true) -> Dictionary:
+	return await call_rpc(name,payload,authenticated,false)
+
+func call_api(path: String, payload: Dictionary, use_session: bool = false, show_activity: bool = true) -> Dictionary:
 	if VisualPreview.active():
 		return failure("Локальный предпросмотр: сервер отключён")
 	if use_session and access.is_empty():
 		return failure("Войдите в аккаунт повторно.")
-	var request = HTTPRequest.new()
-	add_child(request)
-	request.timeout = 12.0
-	request.body_size_limit = 2 * 1024 * 1024
-	request.max_redirects = 0
+	if not show_activity:
+		return await _perform_api(path,payload,use_session)
+	_active_api_requests += 1
+	request_activity_changed.emit(_active_api_requests)
+	var result := await _perform_api(path,payload,use_session)
+	_active_api_requests -= 1
+	request_activity_changed.emit(_active_api_requests)
+	return result
+
+func _perform_api(path: String, payload: Dictionary, use_session: bool) -> Dictionary:
 	var headers = PackedStringArray(["apikey: "+KEY,"Content-Type: application/json"])
 	if use_session and access != "":
 		headers.append("Authorization: Bearer "+access)
-	var code = request.request(BASE+path,headers,HTTPClient.METHOD_POST,JSON.stringify(payload))
-	if code != OK:
+	var response_status: int
+	var response_bytes: PackedByteArray
+	var body := JSON.stringify(payload)
+	var tap_path: bool = path in ["/rest/v1/rpc/city_record_confirmed_tap_v3", "/rest/v1/rpc/city_record_confirmed_taps_v4"] and use_session and not OS.has_feature("web")
+	var native_result: Dictionary = {}
+	if tap_path:
+		native_result = await _tap_transport.post(get_tree(), BASE.trim_prefix("https://"), 443, TLSOptions.client(), path, headers, body, 4000)
+	if not native_result.is_empty():
+		response_status = native_result.status
+		response_bytes = native_result.body
+	else:
+		# Only the two tap RPCs above may retry here: the exact same request IDs
+		# make replay safe even if the server handled a POST whose reply was lost.
+		if tap_path:
+			headers.append("Connection: close")
+		var request = HTTPRequest.new()
+		add_child(request)
+		request.timeout = 5.0 if tap_path else 12.0
+		request.body_size_limit = 2 * 1024 * 1024
+		request.max_redirects = 0
+		var code = request.request(BASE+path,headers,HTTPClient.METHOD_POST,body)
+		if code != OK:
+			request.queue_free()
+			return failure("Не удалось начать запрос")
+		var response = await request.request_completed
 		request.queue_free()
-		return failure("Не удалось начать запрос")
-	var response = await request.request_completed
-	request.queue_free()
-	if response[0] != HTTPRequest.RESULT_SUCCESS:
-		return failure("Нет связи с сервером")
-	var data = JSON.parse_string(response[3].get_string_from_utf8())
-	if response[1] < 200 or response[1] >= 300:
-		if response[1] == 401 and use_session and headers.has("Authorization: Bearer "+access):
+		if response[0] != HTTPRequest.RESULT_SUCCESS:
+			return failure("Нет связи с сервером")
+		response_status = response[1]
+		response_bytes = response[3]
+	var data = JSON.parse_string(response_bytes.get_string_from_utf8())
+	if response_status < 200 or response_status >= 300:
+		if response_status == 401 and use_session and headers.has("Authorization: Bearer "+access):
 			access = ""
-		var message = "Ошибка сервера "+str(response[1])
+		var message = "Ошибка сервера "+str(response_status)
 		if data is Dictionary:
 			message = str(data.get("message",data.get("msg",data.get("error_description",data.get("error",message)))))
 		var failure_result: Dictionary = failure(message)
-		failure_result["http_status"] = int(response[1])
+		failure_result["http_status"] = int(response_status)
 		if data is Dictionary:
 			failure_result["error_code"] = str(data.get("code",""))
 		return failure_result
@@ -151,6 +192,23 @@ func begin_google() -> Dictionary:
 		return failure("Не удалось открыть браузер")
 	return {"ok":true}
 
+func clear_local_google_session() -> bool:
+	# Leave account saves alone. Only forget the credentials on this device.
+	if auth_busy:
+		return false
+	for path in [PENDING, SESSION_GOOGLE + ".tmp", SESSION_GOOGLE]:
+		if FileAccess.file_exists(path) and DirAccess.remove_absolute(path) != OK:
+			return false
+	stop_windows_callback()
+	windows_callback = null
+	if Engine.has_singleton("CityVoice"):
+		Engine.get_singleton("CityVoice").takeGoogleCallback()
+	access = ""
+	refresh_token = ""
+	expires_at = 0
+	user_id = ""
+	return true
+
 func stop_windows_callback() -> void:
 	if windows_callback != null:
 		windows_callback.stop()
@@ -198,7 +256,7 @@ func finish_google() -> Dictionary:
 	auth_busy = false
 	return result
 
-func ensure_session(prefer_google_callback: bool = false) -> Dictionary:
+func ensure_session(prefer_google_callback: bool = false, show_activity: bool = true) -> Dictionary:
 	# Concurrent city, chat and tap requests share the same refresh operation.
 	var deadline = Time.get_ticks_msec()+13000
 	while auth_busy and Time.get_ticks_msec() < deadline:
@@ -214,15 +272,18 @@ func ensure_session(prefer_google_callback: bool = false) -> Dictionary:
 	if refresh_token == "":
 		return failure("Войдите через Google")
 	auth_busy = true
-	var result = await call_api("/auth/v1/token?grant_type=refresh_token",{"refresh_token":refresh_token})
+	var result = await call_api("/auth/v1/token?grant_type=refresh_token",{"refresh_token":refresh_token},false,show_activity)
 	if result.ok:
 		result = store_session(result.data,user_id)
 	auth_busy = false
 	return result
 
-func call_rpc(name: String, payload: Dictionary = {}, authenticated: bool = true) -> Dictionary:
+func call_rpc(name: String, payload: Dictionary = {}, authenticated: bool = true, show_activity: bool = true) -> Dictionary:
+	# Taps and periodic income settlement should not flash the foreground loader.
+	if name in ["city_record_confirmed_tap_v3","city_record_confirmed_taps_v4"] or (name.begins_with("game_personal_income_upgrade_action_") and payload.get("p_action") == "settle"):
+		show_activity = false
 	if authenticated:
-		var session = await ensure_session()
+		var session = await ensure_session(false,show_activity)
 		if not session.ok:
 			return session
-	return await call_api("/rest/v1/rpc/"+name,payload,authenticated)
+	return await call_api("/rest/v1/rpc/"+name,payload,authenticated,show_activity)

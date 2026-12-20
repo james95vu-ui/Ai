@@ -8,8 +8,11 @@ class CosmeticClient extends Node:
 	var user_id := ACCOUNT_A
 	var calls: Array[Dictionary] = []
 	var responses: Array[Dictionary] = []
+	var wallet_refresh_during_action: Callable
 	func call_rpc(method: String, payload: Dictionary = {}) -> Dictionary:
 		calls.append({"method":method,"payload":payload.duplicate(true),"account":user_id})
+		if method == "game_personal_coin_cosmetic_action_v1" and wallet_refresh_during_action.is_valid():
+			wallet_refresh_during_action.call()
 		if responses.is_empty():
 			return {"ok":false,"error":"network timeout"}
 		return responses.pop_front()
@@ -22,6 +25,12 @@ func _test() -> void:
 		push_error("Run personal cosmetic UI coverage with -- --visual-preview.")
 		quit(1)
 		return
+	var profile := "Voz-Cosmetics-QA-" + str(Time.get_ticks_usec())
+	ProjectSettings.set_setting("application/config/custom_user_dir_name",profile)
+	if not OS.get_user_data_dir().ends_with(profile):
+		quit(1)
+		return
+	DirAccess.make_dir_recursive_absolute(OS.get_user_data_dir())
 	var config_path := "user://personal_coin_cosmetic_requests.ini"
 	var original_exists := FileAccess.file_exists(config_path)
 	var original_bytes := FileAccess.get_file_as_bytes(config_path) if original_exists else PackedByteArray()
@@ -52,16 +61,13 @@ func _test() -> void:
 	game.owned_cosmetics.erase("night_grozny")
 	game.cosmetics_page("world")
 	await process_frame
-	var purchase_button := game.find_child("ShopPrice_night_grozny",true,false) as Button
-	if purchase_button == null:
-		failures.append("Night Grozny purchase button was not built in the shop page")
-		game.queue_free()
-		await process_frame
-		quit(1)
-		return
-	if purchase_button.disabled:
-		failures.append("A fresh matching server catalog must enable an affordable item")
-	await game.equip_cosmetic("night_grozny")
+	for id in ["night_grozny","world_night_mosque","daylight"]:
+		game.open_shop_item_preview(id)
+		await game.equip_cosmetic(id)
+	if not client.calls.is_empty() or is_instance_valid(game.shop_preview_layer) or game.find_child("CosmeticGroup_world",true,false) != null or game.cosmetics_current_group != "frame":
+		failures.append("Retired wallpaper links must not open previews or send purchases")
+	# Retain transport coverage with a mock, independently of the retired storefront.
+	await game.perform_personal_coin_cosmetic_action("purchase","night_grozny")
 	if client.calls.size() != 1 or client.calls[0].method != "game_personal_coin_cosmetic_action_v1":
 		failures.append("Shop action must call the server cosmetic RPC")
 	var nonce := str(client.calls[0].payload.get("p_request","")) if not client.calls.is_empty() else ""
@@ -75,16 +81,9 @@ func _test() -> void:
 		{"id":"world_alpine_valley","group":"world","price":700000}],
 		"owned":["night_grozny"],"equipped":{"world":"night_grozny"},"action":"purchase","item":"night_grozny","charged":1000000,"replayed":true}
 	client.responses.append({"ok":true,"data":data})
-	game.cosmetics_page("world")
-	await process_frame
-	purchase_button = game.find_child("ShopPrice_night_grozny",true,false) as Button
-	if purchase_button == null:
-		failures.append("Night Grozny button disappeared after first attempt")
-		game.queue_free()
-		await process_frame
-		quit(1)
-		return
-	await game.equip_cosmetic("night_grozny")
+	client.wallet_refresh_during_action = func(): game.personal_wallet_request_generation += 1
+	await game.perform_personal_coin_cosmetic_action("purchase","night_grozny")
+	client.wallet_refresh_during_action = Callable()
 	if client.calls.size() < 2 or str(client.calls[1].payload.get("p_request","")) != nonce:
 		failures.append("Retry after timeout must reuse the identical persisted nonce")
 	if game.personal_wallet_balance != 200000 or not game.personal_coin_cosmetics_owned.has("night_grozny") or game.personal_coin_cosmetics_equipped.world != "night_grozny":
@@ -92,6 +91,13 @@ func _test() -> void:
 	if game.coins != 777 or game.owned_cosmetics.has("night_grozny"):
 		failures.append("Successful server purchase must not mutate old local coin or ownership fields")
 
+	game.open_shop_item_preview("dawn_argun")
+	await process_frame
+	client.responses.append({"ok":false,"error":"network timeout"})
+	await game.refresh_personal_coin_cosmetics_status(ACCOUNT_A,true)
+	if not game.personal_coin_cosmetics_fresh or is_instance_valid(game.shop_preview_layer):
+		failures.append("Preserve legacy ownership without a wallpaper preview")
+	var call_count_before_equip := client.calls.size()
 	game.personal_coin_cosmetics_owned["dawn_argun"] = true
 	var equip_data := data.duplicate(true)
 	equip_data.balance = 200000
@@ -101,21 +107,37 @@ func _test() -> void:
 	equip_data.item = "dawn_argun"
 	equip_data.charged = 0
 	client.responses.append({"ok":true,"data":equip_data})
-	game.cosmetics_page("world")
-	await process_frame
-	var equip_button := game.find_child("ShopPrice_dawn_argun",true,false) as Button
-	if equip_button == null:
-		failures.append("Dawn Argun equip button was not built")
-		game.queue_free()
-		await process_frame
-		quit(1)
-		return
-	await game.equip_cosmetic("dawn_argun")
-	if client.calls.size() < 3 or str(client.calls[2].payload.get("p_action","")) != "equip":
+	await game.perform_personal_coin_cosmetic_action("equip","dawn_argun")
+	if client.calls.size() != call_count_before_equip+1 or str(client.calls.back().payload.get("p_action","")) != "equip":
 		failures.append("Owned item action should equip without another purchase")
 	if game.personal_wallet_balance != 200000 or game.coins != 777:
 		failures.append("Equipping already owned server cosmetics must not charge either wallet")
 
+	game.server_super_ready = true
+	game.server_super_balance = 250
+	game.cosmetics_page("frame")
+	await process_frame
+	game.open_shop_item_preview("ruby")
+	await process_frame
+	var panel := game.shop_preview_layer.find_child("ShopPreviewPanel",true,false) as PanelContainer
+	var preview_action := panel.find_child("ShopPrice_ruby",true,false) as Button
+	if panel.size.x > 380.0 or preview_action.disabled:
+		failures.append("Compact centered preview enables a purchase from the verified supercoin balance, not the legacy 31")
+	client.responses.append({"ok":true,"data":{"ok":true,"item":"ruby","charged":199,"super_balance":"51","owned":["ruby"]}})
+	await game.equip_cosmetic("ruby")
+	if game.server_super_balance != 51 or game.super_coins != 31 or not game.cosmetic_is_owned("ruby") or not game.cosmetic_is_equipped("ruby"):
+		failures.append("Premium purchase must debit only the server wallet and equip the confirmed item")
+	if client.calls.back().method != "game_supercoin_shop_v1" or client.calls.back().payload != {"p_item":"ruby","p_shown_price":199}:
+		failures.append("Premium purchase must use the authoritative endpoint with the displayed quote")
+	game.load_cosmetics({"owned_cosmetics":[], "equipped_cosmetics":{"frame":"ruby"}})
+	if not game.cosmetic_is_equipped("ruby"):
+		failures.append("Reloading a save must retain a confirmed premium cosmetic")
+	game.equipped_cosmetics.world = "daylight"
+	game.personal_coin_cosmetics_equipped.world = "dawn_argun"
+	var before := client.calls.size()
+	await game.equip_cosmetic("daylight")
+	if client.calls.size() != before or game.personal_coin_cosmetics_equipped.world != "dawn_argun":
+		failures.append("Retired default cannot overwrite a legacy purchase")
 	client.user_id = ACCOUNT_B
 	game.load_server_manager_income_activation(ACCOUNT_B)
 	if game.personal_coin_cosmetics_fresh or not game.personal_coin_cosmetics_owned.is_empty() or game.personal_coin_cosmetics_equipped.world != "daylight":

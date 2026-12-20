@@ -78,6 +78,46 @@ async function main() {
       (select pending_coins::text from game_economy.personal_ordinary_manager_state_v1 where player='${player}') pending from game_economy.personal_wallet_bigint where player='${player}'`)).rows[0];
     assert.deepEqual(final,{balance:'60120',debits:1,credits:1,managers:2,pending:'0'});
     console.log('PASS two-session ordinary manager race: PostgreSQL observed advisory-lock wait; hire settled old-count accrual before purchase; concurrent claim credited once and replay stayed idempotent');
+    await a.query(`create table game_economy.server_super_coin_wallet_v1(player uuid primary key references auth.users(id),balance bigint not null check(balance>=0));
+      create table game_economy.personal_wallet_reward_rank(player uuid primary key,attained_rank_index smallint);`);
+    await a.query(fs.readFileSync(path.join(__dirname,'../migrations/20270120000000_personal_workshops.sql'),'utf8'));
+    const req=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
+    const workshop=(conn,action='status',nonce=null,slot=0,level=0,price=0)=>conn.query(
+      'select public.game_personal_workshops_v1($1,$2,$3,$4,$5) result',[action,nonce,slot,level,price]).then(r=>r.rows[0].result);
+    const race=async(first,second,rollback=false)=>{
+      await a.query('begin');
+      const one=await first();
+      const pending=second().then(value=>({value}),error=>({error}));
+      await waitForBlock(a,pidB,pidA);
+      await a.query(rollback?'rollback':'commit');
+      return [one,await pending];
+    };
+    // A rolled-back activation leaves the old client and wallet usable.
+    await a.query('begin');
+    assert.deepEqual((await workshop(a)).levels,[1,1]);
+    await a.query('rollback');
+    assert.equal((await b.query('select public.game_personal_ordinary_managers_status_v1() result')).rows[0].result.enabled,true);
+    const [converted,old]=await race(()=>workshop(a),()=>b.query(
+      'select public.game_personal_ordinary_managers_action_v1($1,$2) result',['claim',req(40)]));
+    assert.deepEqual(converted.levels,[1,1]);
+    assert.equal(old.value.rows[0].result.error,'workshops_client_update_required');
+    await a.query(`update game_economy.personal_wallet_bigint set balance=1000000 where player='${player}'`);
+    const [opened,retry]=await race(()=>workshop(a,'open',req(41),0,2,90000),()=>workshop(b,'open',req(41),0,2,90000));
+    assert.equal(opened.balance,'910000');
+    assert.equal(retry.value.balance,'910000');
+    assert.equal(retry.value.replayed,true);
+    const [upgraded,stale]=await race(()=>workshop(a,'upgrade',req(42),1,1,2500),()=>workshop(b,'upgrade',req(43),1,1,2500));
+    assert.deepEqual(upgraded.levels,[2,1,1]);
+    assert.equal(stale.error.code,'22023');
+    await a.query(`update game_economy.personal_workshops_v1 set levels=array_fill(5::smallint,array[12]),accrued=0,
+      collected_at=clock_timestamp()-interval '30 hours',settled_at=clock_timestamp()-interval '30 hours' where player='${player}'`);
+    const [paid,repeat]=await race(()=>workshop(a,'collect',req(44)),()=>workshop(b,'collect',req(44)));
+    assert.equal(paid.amount,5800);
+    assert.equal(repeat.value.replayed,true);
+    assert.equal(repeat.value.super_balance,'5800');
+    assert.equal((await workshop(b,'collect',req(45))).amount,0);
+    console.log('PASS native workshop races: rollback, old-client cutover, opening replay, stale upgrade, 5800 and collection replay');
+
   } finally {
     await Promise.allSettled([a?.end(),b?.end()]);
     if(ctl&&started){try{execFileSync(ctl,['-D',dir,'-w','-t','7','-m','fast','stop'],{windowsHide:true,timeout:9500,stdio:'ignore'});}catch(error){console.error('Temporary ordinary-manager PostgreSQL shutdown failed:',error.message);process.exitCode=1;}}

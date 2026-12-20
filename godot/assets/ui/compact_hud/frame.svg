@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="204" viewBox="0 0 640 204">
+  <defs>
+    <linearGradient id="glass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop stop-color="#324b61" stop-opacity=".94"/>
+      <stop offset=".44" stop-color="#142d43" stop-opacity=".87"/>
+      <stop offset="1" stop-color="#071625" stop-opacity=".88"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="1%" y1="2%" x2="93%" y2="100%">
+      <stop stop-color="#f2d89b"/>
+      <stop offset=".40" stop-color="#a38350"/>
+      <stop offset=".72" stop-color="#665031"/>
+      <stop offset="1" stop-color="#e7bc70"/>
+    </linearGradient>
+    <linearGradient id="shine">
+      <stop stop-color="#e7c883" stop-opacity="0"/>
+      <stop offset=".53" stop-color="#fff0bd" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#e7c883" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <path d="M22 6H616L636 25V181L615 201H22L3 181V25Z" fill="#030b14" fill-opacity=".72"/>
+  <path d="M20 3H619L637 21V181L619 199H20L3 182V21Z" fill="url(#glass)" stroke="url(#gold)" stroke-width="3"/>
+  <path d="M23 8H616L632 24V178L616 194H23L8 179V24Z" fill="none" stroke="#efd8ab" stroke-opacity=".41" stroke-width="1.1"/>
+  <path d="M14 100l88-62 45 18 42-31 85 51 35-20 119 83v52H14Z" fill="#5f94bb" fill-opacity=".08"/>
+  <path d="M70 4H565" stroke="url(#shine)" stroke-width="2.3"/>
+  <path d="M8 46V23L23 8H47M633 46V23L617 8H593M8 155v23l15 16h24M633 155v23l-16 16h-24" fill="none" stroke="url(#gold)" stroke-width="1.6"/>
+</svg>

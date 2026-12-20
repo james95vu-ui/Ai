@@ -143,6 +143,8 @@ func panel(parent: Node, color: Color, edge: Color = Color.TRANSPARENT, border: 
 	var shell := PanelContainer.new()
 	shell.add_theme_stylebox_override("panel", frame(color, edge, border, inset))
 	parent.add_child(shell)
+	if color == DARK or color == DARK_CARD:
+		preload("res://ui/tap_reference.gd").add_live_reflection(shell,16,0.57)
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 8)
 	shell.add_child(content)
@@ -243,6 +245,8 @@ func draw_page() -> void:
 	amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var exchange := button_in(title_block, "Обмен монет", page.navigate.bind("exchange"))
 	exchange.name = "OpenCityExchange"
+	var specialists := button_in(title_block, "Специалисты", page.navigate.bind("specialists"))
+	specialists.name = "OpenCitySpecialists"
 	var surface := panel(self, PAGE, Color.TRANSPARENT, 0, 15)
 	if not feedback.is_empty():
 		label_in(surface, feedback, 21)
@@ -265,7 +269,6 @@ func draw_page() -> void:
 			shown += 1
 		if crew.size() > 3:
 			button_in(surface, "Свернуть бригаду" if all_workers else "Показать всех (%d)" % crew.size(), toggle_workers)
-	button_in(surface, "Вся бригада", page.navigate.bind("specialists"))
 	label_in(surface, "Участки и заказы", 30)
 	if not server_mode:
 		draw_local_houses(surface)
@@ -341,7 +344,7 @@ func draw_person(parent: Node, person: Dictionary, ready: bool) -> void:
 	else:
 		picture(content, ICONS.team, 0, 72)
 	var name_tag := label_in(content, "Машинист" if id == 2 else Rules.specialist_name(id), 20, WHITE, true)
-	name_tag.tooltip_text = Rules.specialist_name(id)
+	name_tag.accessibility_name = Rules.specialist_name(id)
 	var state := "В работе" if is_busy else "Свободен"
 	if not ready:
 		state = "Нет подтверждения"
@@ -526,6 +529,7 @@ func draw_confirmation() -> void:
 	var overlay := CanvasLayer.new()
 	overlay.layer = 15
 	add_child(overlay)
+	game.register_window_sound(overlay)
 	var shade := ColorRect.new()
 	shade.color = Color(0.02,0.07,0.09,0.24)
 	shade.mouse_filter = Control.MOUSE_FILTER_STOP

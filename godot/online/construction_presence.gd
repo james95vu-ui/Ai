@@ -1,5 +1,7 @@
 extends Node
 
+const OnlineClient = preload("res://online/client.gd")
+
 signal job_finished
 signal network_changed(message: String)
 
@@ -58,7 +60,7 @@ func _process(delta: float) -> void:
 
 func tick(epoch: int) -> void:
 	if restore or jobs.is_empty():
-		var view: Dictionary = await client.call_rpc("private_build_view_v1")
+		var view: Dictionary = await OnlineClient.request_rpc(client,"private_build_view_v1",{},true,true)
 		if not valid_epoch(epoch) or not view.ok or not view.data is Dictionary:
 			return
 		observe(view.data)
@@ -68,7 +70,7 @@ func tick(epoch: int) -> void:
 		if not valid_epoch(epoch) or not jobs.has(id):
 			return
 		var seq := int(jobs[id]) + 1
-		var result: Dictionary = await client.call_rpc("private_build_work_v1", {"p_order": id, "p_seq": seq, "p_resume": resume})
+		var result: Dictionary = await OnlineClient.request_rpc(client,"private_build_work_v1",{"p_order": id, "p_seq": seq, "p_resume": resume},true,true)
 		if not valid_epoch(epoch):
 			return
 		if not result.ok:

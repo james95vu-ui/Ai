@@ -18,6 +18,7 @@ func setup(local_save: Dictionary, remote_save: Dictionary):
 	add_child(screen)
 	var shade := ColorRect.new()
 	shade.color = Color(0.0, 0.02, 0.04, 0.78)
+	shade.set_meta("appearance_modal_dim",shade.color)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	screen.add_child(shade)
@@ -48,7 +49,7 @@ void fragment() {
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(background)
-	add_text("Разные сохранения", Rect2(40, 104, 480, 48), 28, Color("#fff6df"), true)
+	add_text("Разные сохранения", Rect2(40, 104, 480, 48), 28, Color("#fff6df"))
 	add_text("Выберите прогресс, с которым хотите продолжить игру.", Rect2(52, 157, 456, 58), 19, Color("#d9e3ea"))
 	add_copy("На этом устройстве", local_save, 229)
 	add_copy("В облаке", remote_save, 329)
@@ -59,7 +60,7 @@ void fragment() {
 	get_viewport().size_changed.connect(update_layout)
 	update_layout()
 
-func add_text(value: String, bounds: Rect2, font_size: int, color: Color, bold: bool = false):
+func add_text(value: String, bounds: Rect2, font_size: int, color: Color):
 	var text := Label.new()
 	text.text = value
 	text.position = bounds.position
@@ -70,11 +71,6 @@ func add_text(value: String, bounds: Rect2, font_size: int, color: Color, bold: 
 	text.clip_text = true
 	text.add_theme_font_size_override("font_size", font_size)
 	text.add_theme_color_override("font_color", color)
-	if bold:
-		var font := SystemFont.new()
-		font.font_names = PackedStringArray(["Roboto", "Segoe UI", "Noto Sans", "DejaVu Sans"])
-		font.font_weight = 700
-		text.add_theme_font_override("font", font)
 	panel.add_child(text)
 
 func add_copy(title: String, data: Dictionary, y: int):
@@ -89,7 +85,7 @@ func add_copy(title: String, data: Dictionary, y: int):
 	box.add_theme_stylebox_override("panel", box_style)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(box)
-	add_text(title, Rect2(70, y + 7, 420, 29), 19, Color("#f5d477"), true)
+	add_text(title, Rect2(70, y + 7, 420, 29), 19, Color("#f5d477"))
 	var raw_coins: Variant = data.get("coins", 0)
 	var coins := int(raw_coins) if raw_coins is int or raw_coins is float else 0
 	var nickname := str(data.get("nickname", "Игрок"))

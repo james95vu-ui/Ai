@@ -13,8 +13,8 @@ const PALE := Color("#f4e7cd")
 const MUTED := Color("#acc9d4")
 const AMBER := Color("#fbb43f")
 const TEAL := Color("#2bd1cb")
-const FONT := preload("res://ui/visual_refresh/fonts/Nunito_400Regular.ttf")
-const BOLD := preload("res://ui/visual_refresh/fonts/Nunito_700Bold.ttf")
+const FONT := preload("res://ui/visual_refresh/fonts/RussoOne-Regular.ttf")
+const BOLD := preload("res://ui/visual_refresh/fonts/RussoOne-Regular.ttf")
 
 const AMBER_SURFACE = preload("res://ui/onboarding_city_icons/amber-button.svg")
 const PICKED_SURFACE = preload("res://ui/onboarding_city_icons/selected-city.svg")
@@ -374,7 +374,7 @@ func _refresh_rows() -> void:
 		var presence := _vertical(content, 4)
 		presence.custom_minimum_size.x = 99
 		presence.alignment = BoxContainer.ALIGNMENT_CENTER
-		presence.tooltip_text = "Число игроков в сети относительно самого активного города."
+		presence.accessibility_name = "Число игроков в сети относительно самого активного города."
 		presence.add_child(_label(_number(online), 22, PALE, true, HORIZONTAL_ALIGNMENT_CENTER))
 		if online >= 0:
 			presence.add_child(_bar(highest_online, online, TEAL, 11))

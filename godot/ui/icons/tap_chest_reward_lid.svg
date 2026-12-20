@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="180" viewBox="0 0 360 180">
+  <defs>
+    <linearGradient id="gold" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#fff0b1"/><stop offset=".25" stop-color="#d8ae5b"/><stop offset=".57" stop-color="#9b622a"/><stop offset="1" stop-color="#e0b067"/></linearGradient>
+    <linearGradient id="lid" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#658077"/><stop offset=".4" stop-color="#354943"/><stop offset="1" stop-color="#182e2a"/></linearGradient>
+    <linearGradient id="body" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#3d5247"/><stop offset="1" stop-color="#11231e"/></linearGradient>
+    <radialGradient id="aura"><stop stop-color="#c49354" stop-opacity=".33"/><stop offset="1" stop-color="#c49354" stop-opacity="0"/></radialGradient>
+  </defs>
+  <path d="M90 95V78c0-23 15-46 39-46h106c21 0 35 23 35 47v16Z" fill="url(#gold)" stroke="#6b4c29" stroke-width="2.5"/>
+  <path d="M99 84V78c0-21 13-38 33-38h101c17 0 28 20 28 38v6Z" fill="url(#lid)" stroke="#f2d189" stroke-width="1.5"/>
+  <path d="M114 81c0-16 5-28 15-36h13c-10 10-13 22-13 36m100 0c0-15-5-27-15-36h13c10 9 15 21 15 36" fill="url(#gold)"/>
+</svg>

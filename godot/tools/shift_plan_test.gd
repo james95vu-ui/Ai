@@ -58,6 +58,19 @@ func _test() -> void:
 	var plan: Node = game.body.find_child("ShiftPlan",true,false)
 	if not require(is_instance_valid(plan), "Cities must open shift plan"):
 		return
+	var specialists := button(plan,"OpenCitySpecialists")
+	if not require(is_instance_valid(specialists) and specialists.text == "Специалисты", "City must link to specialist managers"):
+		return
+	var city_page: Node = plan.get_parent()
+	specialists.pressed.emit()
+	await process_frame
+	if not require(city_page.screen == "specialists", "City must open the crew catalogue"):
+		return
+	city_page.back_to_plan()
+	await process_frame
+	plan = game.body.find_child("ShiftPlan",true,false)
+	if not require(is_instance_valid(plan), "Back from specialists must return to City"):
+		return
 	var value: Label = plan.find_child("CityBalanceValue",true,false)
 	if not require(value.text == game.format_number(124800)+" монет", "City balance must be queried independently"):
 		return

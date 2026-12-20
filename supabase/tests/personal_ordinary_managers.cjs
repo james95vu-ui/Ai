@@ -98,6 +98,55 @@ async function main() {
     assert.deepEqual(ledger.map(x=>[x.operation_kind,String(x.amount),x.source]),[
       ['opening_snapshot','1000000','legacy_server_wallet'],['debit','10000','manager'],['debit','40000','manager'],
       ['credit','120','manager'],['credit','240','manager'],['credit','5760','manager']]);
+    await db.exec(`create table game_economy.server_super_coin_wallet_v1(player uuid primary key references auth.users(id),balance bigint not null check(balance>=0));
+      create table game_economy.personal_wallet_reward_rank(player uuid primary key,attained_rank_index smallint);
+      update game_economy.personal_ordinary_manager_state_v1 set pending_coins=73,
+        last_settled_at=clock_timestamp(),last_claim_at=clock_timestamp() where player='${a}';`);
+    await db.exec(fs.readFileSync(path.join(__dirname,'../migrations/20270120000000_personal_workshops.sql'),'utf8'));
+    const workshop=async(actor,action='status',nonce=null,slot=0,expected=0,price=0)=>{
+      await db.exec(`reset role;set test.actor='${actor}';set role authenticated`);
+      return (await db.query('select public.game_personal_workshops_v1($1,$2,$3,$4,$5) result',[action,nonce,slot,expected,price])).rows[0].result;
+    };
+    const statusNew=await workshop(a);
+    assert.deepEqual(statusNew.levels,Array(10).fill(1));
+    assert.equal(statusNew.legacy_due,73);
+    assert.equal((await call(a,'claim',request(51))).error,'workshops_client_update_required');
+    const legacyPaid=await workshop(a,'legacy',request(52));
+    assert.equal(legacyPaid.amount,73);
+    assert.equal((await workshop(a,'legacy',request(52))).balance,legacyPaid.balance);
+    assert.equal((await workshop(a,'legacy',request(53))).amount,0);
+    await assert.rejects(workshop(b,'open',request(54),0,0,10000),e=>e.code==='23514');
+    await assert.rejects(workshop(c,'open',request(54),0,0,10000),e=>e.code==='22023');
+    await db.exec(`reset role;insert into game_economy.personal_wallet_reward_rank values('${a}',10);
+      update game_economy.personal_wallet_bigint set balance=100000000 where player='${a}';`);
+    assert.equal((await workshop(a)).next_price,13310000);
+    await assert.rejects(workshop(a,'open',request(55),0,10,1210000),e=>e.code==='22023');
+    await workshop(a,'open',request(55),0,10,13310000);
+    assert.equal((await workshop(a,'open',request(55),0,10,13310000)).replayed,true);
+    await workshop(a,'open',request(56),0,11,15840000);
+    await db.exec(`reset role;update game_economy.personal_workshops_v1 set levels=array_fill(5::smallint,array[12]), accrued=0,
+      collected_at=clock_timestamp()-interval '30 hours',settled_at=clock_timestamp()-interval '30 hours' where player='${a}';`);
+    assert.equal((await workshop(a)).daily_numerator,348000);
+    assert.equal((await workshop(a,'collect',request(57))).super_balance,'5800');
+    assert.equal((await workshop(a,'collect',request(57))).super_balance,'5800');
+    assert.equal((await workshop(a,'collect',request(58))).amount,0);
+    assert.equal((await workshop(b)).super_balance,'0');
+    await db.exec(`reset role;update game_economy.personal_workshops_v1
+      set levels=array[1]::smallint[],accrued=0,collected_at=clock_timestamp()-interval '12 hours',
+        settled_at=clock_timestamp()-interval '12 hours' where player='${a}'`);
+    const upgraded=await workshop(a,'upgrade',request(59),1,1,27500);
+    assert.equal(upgraded.claimable,48,'upgrade preserves accrual at the old level');
+    assert.deepEqual(upgraded.levels,[2]);
+    const split=await workshop(a,'collect',request(60));
+    assert.equal(split.amount,48);
+    await db.exec(`reset role;update game_economy.personal_workshops_v1
+       set collected_at=clock_timestamp()-interval '10 minutes',settled_at=clock_timestamp()-interval '10 minutes'
+       where player='${a}'`);
+    const followup=await workshop(a,'collect',request(61));
+    assert.equal(followup.amount,1,'fractional remainder carries over to the next collection');
+    await assert.rejects(db.query('select * from game_economy.personal_workshops_v1'),e=>e.code==='42501');
+    await assert.rejects(db.query("select public.workshop_legacy_status_v1()"),e=>e.code==='42501');
+    console.log('PASS workshops: lazy legacy transition, quote, rank, balance, owner, 24h cap, 5800, nonce');
     console.log('PASS ordinary managers: rollout gate, server tap threshold, exact hire curve/cap, no client count import, preserved pre-hire accrual, 24h server income cap, replay, privacy, bigint fence and legacy-account lane');
   } finally { await db.close(); }
 }

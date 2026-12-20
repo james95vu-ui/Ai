@@ -34,8 +34,8 @@ static func panel(tapper: bool = false) -> StyleBoxFlat:
 
 static func bottom_bar() -> StyleBoxFlat:
 	var frame := StyleBoxFlat.new()
-	frame.bg_color = Color("#171717cc")
-	frame.border_color = Color("#dedede55")
+	frame.bg_color = Color("#132d43cc")
+	frame.border_color = Color("#71afce88")
 	frame.set_border_width_all(1)
 	frame.set_corner_radius_all(26)
 	frame.set_content_margin_all(10.0)

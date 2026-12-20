@@ -1,0 +1,71 @@
+extends SceneTree
+
+const Meter = preload("res://ui/tap_combo_meter.gd")
+func _init() -> void:
+	call_deferred("_test")
+
+func _test() -> void:
+	var meter := Meter.new()
+	root.add_child(meter)
+	var steps: Array[int] = []
+	var colors: Array[Color] = []
+	meter.multiplier_reached.connect(func(step: int, tint: Color):
+		steps.append(step)
+		colors.append(tint)
+		assert(tint == meter.feedback_color())
+	)
+	assert(meter.size.y > meter.size.x)
+	assert(Meter.tier(16) == 0 and Meter.tier(17) == 1 and Meter.tier(34) == 2)
+	assert(meter.size.x < 44 and meter.size.y > 304 and meter.get_child_count() == 0)
+	assert(Meter.gradient_color(0) == Meter.LOW_COLOR)
+	assert(Meter.gradient_color(25) == Meter.MID_COLOR)
+	assert(Meter.gradient_color(50) == Meter.HIGH_COLOR)
+	assert(Meter.gradient_color(12.5) == Meter.LOW_COLOR.lerp(Meter.MID_COLOR,0.5))
+	assert(Meter.gradient_color(37.5) == Meter.MID_COLOR.lerp(Meter.HIGH_COLOR,0.5))
+	meter.register_press()
+	assert(not meter.visible and meter.series == 1 and meter.feedback_color() == Meter.IDLE_COLOR)
+	for i in range(59):
+		meter.advance(0.018)
+		meter.register_press()
+	assert(meter.visible and meter.series == 50 )
+	assert(steps == [1,2,3,4,5], "Every new multiplier fires only once in a series")
+	assert(colors.front().g > colors.front().r)
+	assert(colors.back() == Color("#ff263b") and meter.feedback_color() == Meter.HIGH_COLOR)
+	var burst := preload("res://ui/tap_combo_burst.gd").new()
+	root.add_child(burst)
+	burst.play(5, colors.back())
+	assert(burst.caption.get_theme_color("font_color") == Meter.HIGH_COLOR)
+	meter.advance(0.15)
+	assert(meter.charge == 50.0)
+	meter.advance(1.0)
+	assert(meter.visible and is_equal_approx(meter.charge,38.0))
+	var fast_charge := meter.charge
+	for i in range(5):
+		meter.advance(0.38)
+		meter.register_press()
+	assert(meter.visible and meter.charge < fast_charge and meter.charge > 0.0)
+	meter.advance(0.2)
+	assert(meter.visible and meter.charge > 0.0)
+	meter.advance(meter.charge / Meter.DRAIN_PER_SECOND)
+	assert(meter.visible and meter.series == 0 and meter.highest_multiplier == 0)
+	assert(meter.feedback_color() == Meter.IDLE_COLOR)
+	meter.advance(1.999)
+	assert(meter.visible and meter.displayed == 0.0)
+	meter.advance(0.001)
+	assert(not meter.visible and meter.charge == 0.0 and meter.displayed == 0.0)
+	meter.register_press()
+	assert(not meter.visible and meter.series == 1 and meter.feedback_color() == Meter.IDLE_COLOR)
+	meter.register_press()
+	assert(meter.visible and meter.series == 2 and meter.feedback_color() == Meter.gradient_color(meter.displayed))
+	for i in range(8):
+		meter.register_press()
+	assert(steps == [1,2,3,4,5,1],"The first multiplier rearms when the charge empties")
+	meter.advance(1.0)
+	assert(meter.visible and meter.charge == 0.0)
+	meter.register_press()
+	assert(meter.feedback_color() == Meter.IDLE_COLOR)
+	for i in range(49):
+		meter.register_press()
+	assert(steps == [1,2,3,4,5,1,1,2,3,4,5])
+	print("PASS combo HUD: faster taps grow, slower taps drain, red top, two seconds empty, effects rearmed")
+	quit()

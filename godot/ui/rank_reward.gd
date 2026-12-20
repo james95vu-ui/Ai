@@ -13,17 +13,21 @@ var animated := true
 var accent := Color("#92e381")
 var canvas: Control
 var badge: TextureRect
-var title_font: SystemFont
+const TITLE_FONT: Font = preload("res://ui/visual_refresh/fonts/RussoOne-Regular.ttf")
+var detail_style: StyleBoxFlat
 var card_size := Vector2(640, 790)
 
-func setup(index: int, amount: String, effects: bool):
+func setup(index: int, amount: String, effects: bool, heading := "", display_title := "", detail := "", button_text := "", badge_override: Texture2D = null):
 	animated = effects
 	accent = Color("#9bff2c") if Ranks.NAMES[index] == "Мастер" else Ranks.COLORS[index]
+	if badge_override != null:
+		accent = GOLD
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	z_index = 100
 	var shade := ColorRect.new()
 	shade.color = Color("#030711cf")
+	shade.set_meta("appearance_modal_dim",shade.color)
 	shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -32,10 +36,8 @@ func setup(index: int, amount: String, effects: bool):
 	canvas.size = card_size
 	add_child(canvas)
 	canvas.draw.connect(draw_card)
-	title_font = SystemFont.new()
-	title_font.font_names = PackedStringArray(["Roboto", "Noto Sans", "Segoe UI"])
-	title_font.font_weight = 700
-	caption("НОВОЕ ЗВАНИЕ!", Rect2(24, 48, 592, 60), 46, Color.WHITE)
+	var heading_label := caption("НОВОЕ ЗВАНИЕ!" if heading.is_empty() else heading, Rect2(24, 48, 592, 60), 46, Color.WHITE)
+	fit_caption(heading_label, 46, 580)
 	var brand := TextureRect.new()
 	brand.texture = preload("res://assets/redesign/icons/city-silhouette.svg")
 	brand.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -48,11 +50,16 @@ func setup(index: int, amount: String, effects: bool):
 	badge = Ranks.badge(index, 340)
 	if Ranks.NAMES[index] == "Мастер":
 		badge.texture = MASTER_ART
+	if badge_override != null:
+		badge.texture = badge_override
 	badge.size = Vector2(340, 340)
 	badge.position = Vector2(150, 152)
+	if badge_override != null:
+		badge.size = Vector2(308, 308)
+		badge.position = Vector2(166, 154)
 	badge.pivot_offset = badge.size * 0.5
 	canvas.add_child(badge)
-	var rank_title := caption(Ranks.NAMES[index], Rect2(32, 465, 576, 74), 60, accent)
+	var rank_title := caption(Ranks.NAMES[index] if display_title.is_empty() else display_title, Rect2(32, 465, 576, 74), 60, accent)
 	fit_caption(rank_title, 60, 560)
 	var reward_art := TextureRect.new()
 	reward_art.texture = REWARD_ART
@@ -60,10 +67,21 @@ func setup(index: int, amount: String, effects: bool):
 	reward_art.position = Vector2(70, 548)
 	reward_art.size = Vector2(500, 140)
 	reward_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	canvas.add_child(reward_art)
-	var amount_label := caption("+" + amount + " монет", Rect2(230, 590, 300, 58), 36, Color("#fff4d5"))
-	amount_label.name = "RewardAmount"
-	fit_caption(amount_label, 36, 290)
+	if detail.is_empty():
+		canvas.add_child(reward_art)
+		var amount_label := caption("+" + amount + " монет", Rect2(230, 590, 300, 58), 36, Color("#fff4d5"))
+		amount_label.name = "RewardAmount"
+		fit_caption(amount_label, 36, 290)
+	else:
+		reward_art.free()
+		detail_style = StyleBoxFlat.new()
+		detail_style.bg_color = Color("#0c2434")
+		detail_style.border_color = Color("#8b713f")
+		detail_style.set_border_width_all(1)
+		detail_style.set_corner_radius_all(13)
+		var detail_label := caption(detail, Rect2(82, 566, 476, 66), 30, Color("#fff4d5"))
+		detail_label.name = "RewardDetail"
+		fit_caption(detail_label, 30, 455)
 	var button_art := TextureRect.new()
 	button_art.texture = BUTTON_ART
 	button_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -72,13 +90,20 @@ func setup(index: int, amount: String, effects: bool):
 	button_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	canvas.add_child(button_art)
 	var next := Button.new()
-	next.text = "Забрать награду"
+	next.name = "RewardContinue"
+	next.text = "Забрать награду" if button_text.is_empty() else button_text
 	next.position = Vector2(108, 684)
 	next.size = Vector2(424, 64)
-	next.add_theme_font_override("font", title_font)
+	next.add_theme_font_override("font", TITLE_FONT)
 	next.add_theme_font_size_override("font_size", 28)
-	for state in ["normal", "hover", "pressed", "focus"]:
+	for state in ["normal", "hover", "pressed"]:
 		next.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	var focus := StyleBoxFlat.new()
+	focus.draw_center = false
+	focus.border_color = Color("#fff6c4")
+	focus.set_border_width_all(2)
+	focus.set_corner_radius_all(24)
+	next.add_theme_stylebox_override("focus", focus)
 	next.mouse_entered.connect(func(): button_art.modulate = Color(1.12, 1.12, 1.12))
 	next.mouse_exited.connect(func(): button_art.modulate = Color.WHITE)
 	next.button_down.connect(func(): button_art.modulate = Color(0.85, 0.85, 0.85))
@@ -90,9 +115,14 @@ func setup(index: int, amount: String, effects: bool):
 	resized.connect(layout)
 	layout()
 	next.grab_focus()
+	set_process(animated)
 	if animated:
 		canvas.modulate.a = 0.0
-		create_tween().tween_property(canvas, "modulate:a", 1.0, 0.35)
+		canvas.pivot_offset = card_size * 0.5
+		canvas.rotation = -0.015
+		var reveal := create_tween().set_parallel(true)
+		reveal.tween_property(canvas, "modulate:a", 1.0, 0.24)
+		reveal.tween_property(canvas, "rotation", 0.0, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func caption(text: String, rect: Rect2, font_size: int, color: Color) -> Label:
 	var text_label := Label.new()
@@ -102,7 +132,7 @@ func caption(text: String, rect: Rect2, font_size: int, color: Color) -> Label:
 	text_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	text_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text_label.add_theme_font_override("font", title_font)
+	text_label.add_theme_font_override("font", TITLE_FONT)
 	text_label.add_theme_font_size_override("font_size", font_size)
 	text_label.add_theme_color_override("font_color", color)
 	text_label.add_theme_color_override("font_outline_color", Color("#071020"))
@@ -114,7 +144,7 @@ func caption(text: String, rect: Rect2, font_size: int, color: Color) -> Label:
 func fit_caption(text_label: Label, starting_size: int, available_width: float):
 	text_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	var font_size := starting_size
-	while font_size > 18 and title_font.get_string_size(text_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > available_width:
+	while font_size > 18 and TITLE_FONT.get_string_size(text_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > available_width:
 		font_size -= 1
 	text_label.add_theme_font_size_override("font_size", font_size)
 
@@ -135,6 +165,8 @@ func draw_card():
 	for ring in range(24, 0, -1):
 		var glow := Color(accent, (0.008 + 0.005 * pulse))
 		canvas.draw_circle(center, 95 + ring * 7, glow)
+	if detail_style != null:
+		canvas.draw_style_box(detail_style, Rect2(70, 565, 500, 70))
 	canvas.draw_line(Vector2(148, 140), Vector2(270, 140), GOLD, 2, true)
 	canvas.draw_line(Vector2(492, 140), Vector2(370, 140), GOLD, 2, true)
 	for spark in range(36):

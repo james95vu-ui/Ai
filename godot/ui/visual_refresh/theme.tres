@@ -9,8 +9,7 @@
 [ext_resource type="StyleBox" path="res://ui/visual_refresh/styles/focus.tres" id="focus"]
 [ext_resource type="StyleBox" path="res://ui/visual_refresh/styles/track.tres" id="track"]
 [ext_resource type="StyleBox" path="res://ui/visual_refresh/styles/fill.tres" id="fill"]
-[ext_resource type="FontFile" path="res://ui/visual_refresh/fonts/Nunito_400Regular.ttf" id="regular"]
-[ext_resource type="FontFile" path="res://ui/visual_refresh/fonts/Nunito_700Bold.ttf" id="bold"]
+[ext_resource type="FontFile" path="res://ui/visual_refresh/fonts/RussoOne-Regular.ttf" id="regular"]
 
 [resource]
 default_font = ExtResource("regular")
@@ -19,16 +18,16 @@ Label/colors/font_color = Color(0.14118, 0.18039, 0.16078, 1)
 Heading/base_type = &"Label"
 Heading/font_sizes/font_size = 29
 Heading/colors/font_color = Color(0.14118, 0.18039, 0.16078, 1)
-Heading/fonts/font = ExtResource("bold")
+Heading/fonts/font = ExtResource("regular")
 Metric/base_type = &"Label"
 Metric/font_sizes/font_size = 32
 Metric/colors/font_color = Color(0.14118, 0.18039, 0.16078, 1)
-Metric/fonts/font = ExtResource("bold")
+Metric/fonts/font = ExtResource("regular")
 Caption/base_type = &"Label"
 Caption/font_sizes/font_size = 14
 Caption/colors/font_color = Color(0.30196, 0.35686, 0.30196, 1)
 Caption/fonts/font = ExtResource("regular")
-Button/fonts/font = ExtResource("bold")
+Button/fonts/font = ExtResource("regular")
 Button/styles/normal = ExtResource("primary")
 Button/colors/font_color = Color(1.00000, 1.00000, 1.00000, 1)
 Button/styles/hover = ExtResource("hover")

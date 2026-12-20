@@ -86,7 +86,10 @@ func _test() -> void:
 	game.personal_income_upgrade_rate = 0
 	game.update_shared_hud_values()
 	check(game.display_hourly_income() == "+0","Old saved income must not leak into the server header",failures)
-	check(game.shared_hud.fields.top_rank.text == game.format_number(1000000),"Header must show the verified wallet, not old local coins",failures)
+	game.server_super_ready=true
+	game.server_super_balance=725
+	game.update_shared_hud_values()
+	check(game.shared_hud.fields.personal_summary.visible and game.shared_hud.fields.personal_summary.text == "1M" and game.shared_hud.fields.top_rank.text.ends_with("725"),"Upgrade header must show both verified wallets without replacing supercoins",failures)
 	game.personal_ordinary_manager_confirmed_taps = 40
 	game.update_personal_ordinary_manager_panel()
 	var note := panel.find_child("OrdinaryManagerNote",true,false) as Label

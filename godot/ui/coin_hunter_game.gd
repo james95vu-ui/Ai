@@ -8,7 +8,7 @@ const GRAVITY := 1050.0
 const RUN_SPEED := 155.0
 const BACKDROP: Texture2D = preload("res://assets/redesign/minigames/coin-hunter-caucasus.png")
 const Characters = preload("res://ui/character_avatars.gd")
-const HUD_FACE: Font = preload("res://ui/visual_refresh/fonts/Nunito_700Bold.ttf")
+const HUD_FACE: Font = preload("res://ui/visual_refresh/fonts/RussoOne-Regular.ttf")
 
 var host: Node
 var api: Node
@@ -422,6 +422,8 @@ func _handle_press(screen_point: Vector2) -> void:
 
 func _press_jump() -> void:
 	if not leaderboard_open and not dead:
+		if is_instance_valid(host) and host.has_method("play_tap_sound"):
+			host.play_tap_sound()
 		held = true
 		jump_buffer = 0.16
 		_queue_server_run_action()
@@ -477,25 +479,25 @@ func _draw() -> void:
 	if dead:
 		draw_rect(Rect2(Vector2.ZERO, FIELD), Color(0.02, 0.06, 0.11, 0.72))
 		_draw_panel(Rect2(24.0, 278.0, FIELD.x - 48.0, 176.0), Color("#101f32"))
-		draw_string(ThemeDB.fallback_font, Vector2(0, 324), "РАЗБЕГ ОКОНЧЕН", HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 19, Color("#f4cb73"))
-		draw_string(ThemeDB.fallback_font, Vector2(0, 369), "Монеты: %d" % score, HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 28, Color.WHITE)
-		draw_string(ThemeDB.fallback_font, Vector2(0, 404), leaderboard_status, HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 12, Color("#a8c9d2"))
-		draw_string(ThemeDB.fallback_font, Vector2(0, 482), "Коснись экрана, чтобы начать снова", HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 14, Color("#e6edf2"))
+		draw_string(HUD_FACE, Vector2(0, 324), "РАЗБЕГ ОКОНЧЕН", HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 19, Color("#f4cb73"))
+		draw_string(HUD_FACE, Vector2(0, 369), "Монеты: %d" % score, HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 28, Color.WHITE)
+		draw_string(HUD_FACE, Vector2(0, 404), leaderboard_status, HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 12, Color("#a8c9d2"))
+		draw_string(HUD_FACE, Vector2(0, 482), "Коснись экрана, чтобы начать снова", HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 14, Color("#e6edf2"))
 	if leaderboard_open:
 		_draw_leaderboard()
 
 func _draw_start_screen() -> void:
 	draw_rect(Rect2(Vector2.ZERO, FIELD), Color(0.01, 0.04, 0.09, 0.67))
-	draw_string(ThemeDB.fallback_font, Vector2(18, 83), "×", HORIZONTAL_ALIGNMENT_LEFT, 48, 34, Color.WHITE)
-	draw_string(ThemeDB.fallback_font, Vector2(0, 111), "ОХОТНИК ЗА МОНЕТАМИ", HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 23, Color("#f4cb73"))
-	draw_string(ThemeDB.fallback_font, Vector2(0, 138), "Пробеги дальше всех и собери монеты", HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 12, Color("#b9d6dc"))
+	draw_string(HUD_FACE, Vector2(18, 83), "×", HORIZONTAL_ALIGNMENT_LEFT, 48, 34, Color.WHITE)
+	draw_string(HUD_FACE, Vector2(0, 111), "ОХОТНИК ЗА МОНЕТАМИ", HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 23, Color("#f4cb73"))
+	draw_string(HUD_FACE, Vector2(0, 138), "Пробеги дальше всех и собери монеты", HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 12, Color("#b9d6dc"))
 	_draw_panel(Rect2(18, 157, FIELD.x - 36.0, 405), Color(0.04, 0.09, 0.15, 0.95))
-	draw_string(ThemeDB.fallback_font, Vector2(0, 190), "РЕЙТИНГ ЛУЧШИХ ИГРОКОВ", HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 16, Color("#f2ce7e"))
-	draw_string(ThemeDB.fallback_font, Vector2(44, 217), "МЕСТО", HORIZONTAL_ALIGNMENT_LEFT, 48, 9, Color("#8fb8c5"))
-	draw_string(ThemeDB.fallback_font, Vector2(109, 217), "ИГРОК", HORIZONTAL_ALIGNMENT_LEFT, 120, 9, Color("#8fb8c5"))
-	draw_string(ThemeDB.fallback_font, Vector2(FIELD.x - 94, 217), "РЕКОРД", HORIZONTAL_ALIGNMENT_RIGHT, 48, 9, Color("#8fb8c5"))
+	draw_string(HUD_FACE, Vector2(0, 190), "РЕЙТИНГ ЛУЧШИХ ИГРОКОВ", HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 16, Color("#f2ce7e"))
+	draw_string(HUD_FACE, Vector2(44, 217), "МЕСТО", HORIZONTAL_ALIGNMENT_LEFT, 48, 9, Color("#8fb8c5"))
+	draw_string(HUD_FACE, Vector2(109, 217), "ИГРОК", HORIZONTAL_ALIGNMENT_LEFT, 120, 9, Color("#8fb8c5"))
+	draw_string(HUD_FACE, Vector2(FIELD.x - 94, 217), "РЕКОРД", HORIZONTAL_ALIGNMENT_RIGHT, 48, 9, Color("#8fb8c5"))
 	if leaderboard_rows.is_empty():
-		draw_string(ThemeDB.fallback_font, Vector2(35, 364), leaderboard_status, HORIZONTAL_ALIGNMENT_CENTER, FIELD.x - 70, 13, Color("#c3d4df"))
+		draw_string(HUD_FACE, Vector2(35, 364), leaderboard_status, HORIZONTAL_ALIGNMENT_CENTER, FIELD.x - 70, 13, Color("#c3d4df"))
 	else:
 		for i in range(mini(leaderboard_rows.size(), 10)):
 			var row: Dictionary = leaderboard_rows[i]
@@ -504,16 +506,16 @@ func _draw_start_screen() -> void:
 			_draw_panel(Rect2(32, y - 22.0, FIELD.x - 64.0, 25.0), row_color)
 			var place := int(row.get("rank", i + 1))
 			var medal := Color("#f3ca69") if place == 1 else (Color("#c4d2df") if place == 2 else (Color("#d89a64") if place == 3 else Color("#95abbc")))
-			draw_string(ThemeDB.fallback_font, Vector2(43, y - 4.0), "%02d" % place, HORIZONTAL_ALIGNMENT_LEFT, 28, 12, medal)
+			draw_string(HUD_FACE, Vector2(43, y - 4.0), "%02d" % place, HORIZONTAL_ALIGNMENT_LEFT, 28, 12, medal)
 			var avatar := Characters.texture(str(row.get("avatar_id", "")), str(row.get("nickname", "")))
 			if avatar != null:
 				draw_texture_rect(avatar, Rect2(77, y - 20.0, 19, 19), false)
-			draw_string(ThemeDB.fallback_font, Vector2(105, y - 4.0), str(row.get("nickname", "Игрок")), HORIZONTAL_ALIGNMENT_LEFT, 164, 11, Color("#edf3f4"))
-			draw_string(ThemeDB.fallback_font, Vector2(FIELD.x - 94, y - 4.0), "%d" % int(row.get("best_score", 0)), HORIZONTAL_ALIGNMENT_RIGHT, 48, 12, Color("#f2ce7e"))
-	draw_string(ThemeDB.fallback_font, Vector2(24, 548), "Личный рекорд: %d" % best, HORIZONTAL_ALIGNMENT_CENTER, FIELD.x - 48, 12, Color("#b9d6dc"))
+			draw_string(HUD_FACE, Vector2(105, y - 4.0), str(row.get("nickname", "Игрок")), HORIZONTAL_ALIGNMENT_LEFT, 164, 11, Color("#edf3f4"))
+			draw_string(HUD_FACE, Vector2(FIELD.x - 94, y - 4.0), "%d" % int(row.get("best_score", 0)), HORIZONTAL_ALIGNMENT_RIGHT, 48, 12, Color("#f2ce7e"))
+	draw_string(HUD_FACE, Vector2(24, 548), "Личный рекорд: %d" % best, HORIZONTAL_ALIGNMENT_CENTER, FIELD.x - 48, 12, Color("#b9d6dc"))
 	_draw_panel(Rect2(74, 616, FIELD.x - 148.0, 58), Color("#147f83"))
-	draw_string(ThemeDB.fallback_font, Vector2(0, 652), "ИГРАТЬ", HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 19, Color.WHITE)
-	draw_string(ThemeDB.fallback_font, Vector2(0, 704), "Прыжок — касание экрана или пробел", HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 11, Color("#b9d6dc"))
+	draw_string(HUD_FACE, Vector2(0, 652), "ИГРАТЬ", HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 19, Color.WHITE)
+	draw_string(HUD_FACE, Vector2(0, 704), "Прыжок — касание экрана или пробел", HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 11, Color("#b9d6dc"))
 
 func _draw_hud() -> void:
 	_draw_panel(Rect2(12, 12, 207, 72), Color("#24312bed"))
@@ -531,11 +533,11 @@ func _draw_hud() -> void:
 func _draw_leaderboard() -> void:
 	draw_rect(Rect2(Vector2.ZERO, FIELD), Color(0.01, 0.04, 0.09, 0.84))
 	_draw_panel(Rect2(17, 146, FIELD.x - 34.0, 438), Color("#101e31"))
-	draw_string(ThemeDB.fallback_font, Vector2(0, 190), "ЗАЛ СЛАВЫ", HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 22, Color("#f1cb79"))
-	draw_string(ThemeDB.fallback_font, Vector2(0, 215), "ОХОТНИК ЗА МОНЕТАМИ", HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 11, Color("#9fc9d0"))
-	draw_string(ThemeDB.fallback_font, Vector2(350, 190), "×", HORIZONTAL_ALIGNMENT_CENTER, 30, 26, Color.WHITE)
+	draw_string(HUD_FACE, Vector2(0, 190), "ЗАЛ СЛАВЫ", HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 22, Color("#f1cb79"))
+	draw_string(HUD_FACE, Vector2(0, 215), "ОХОТНИК ЗА МОНЕТАМИ", HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 11, Color("#9fc9d0"))
+	draw_string(HUD_FACE, Vector2(350, 190), "×", HORIZONTAL_ALIGNMENT_CENTER, 30, 26, Color.WHITE)
 	if leaderboard_rows.is_empty():
-		draw_string(ThemeDB.fallback_font, Vector2(35, 330), leaderboard_status, HORIZONTAL_ALIGNMENT_CENTER, FIELD.x - 70, 14, Color("#c3d4df"))
+		draw_string(HUD_FACE, Vector2(35, 330), leaderboard_status, HORIZONTAL_ALIGNMENT_CENTER, FIELD.x - 70, 14, Color("#c3d4df"))
 	else:
 		for i in range(mini(leaderboard_rows.size(), 10)):
 			var row: Dictionary = leaderboard_rows[i]
@@ -544,15 +546,15 @@ func _draw_leaderboard() -> void:
 			_draw_panel(Rect2(32, y - 25.0, FIELD.x - 64.0, 31.0), row_color)
 			var place := int(row.get("rank", i + 1))
 			var medal := Color("#f3ca69") if place == 1 else (Color("#c4d2df") if place == 2 else (Color("#d89a64") if place == 3 else Color("#95abbc")))
-			draw_string(ThemeDB.fallback_font, Vector2(43, y - 3.0), "%02d" % place, HORIZONTAL_ALIGNMENT_LEFT, 28, 14, medal)
+			draw_string(HUD_FACE, Vector2(43, y - 3.0), "%02d" % place, HORIZONTAL_ALIGNMENT_LEFT, 28, 14, medal)
 			var avatar := Characters.texture(str(row.get("avatar_id", "")), str(row.get("nickname", "")))
 			if avatar != null:
 				draw_texture_rect(avatar, Rect2(77, y - 21.0, 23, 23), false)
-			draw_string(ThemeDB.fallback_font, Vector2(109, y - 3.0), str(row.get("nickname", "Игрок")), HORIZONTAL_ALIGNMENT_LEFT, 160, 13, Color("#edf3f4"))
-			draw_string(ThemeDB.fallback_font, Vector2(FIELD.x - 94, y - 3.0), "%d" % int(row.get("best_score", 0)), HORIZONTAL_ALIGNMENT_RIGHT, 48, 15, Color("#f2ce7e"))
-	draw_string(ThemeDB.fallback_font, Vector2(31, 546), leaderboard_status, HORIZONTAL_ALIGNMENT_CENTER, FIELD.x - 62, 11, Color("#a9c5cf"))
+			draw_string(HUD_FACE, Vector2(109, y - 3.0), str(row.get("nickname", "Игрок")), HORIZONTAL_ALIGNMENT_LEFT, 160, 13, Color("#edf3f4"))
+			draw_string(HUD_FACE, Vector2(FIELD.x - 94, y - 3.0), "%d" % int(row.get("best_score", 0)), HORIZONTAL_ALIGNMENT_RIGHT, 48, 15, Color("#f2ce7e"))
+	draw_string(HUD_FACE, Vector2(31, 546), leaderboard_status, HORIZONTAL_ALIGNMENT_CENTER, FIELD.x - 62, 11, Color("#a9c5cf"))
 	_draw_panel(Rect2(106, FIELD.y - 88.0, FIELD.x - 212.0, 42.0), Color("#167f83"))
-	draw_string(ThemeDB.fallback_font, Vector2(0, FIELD.y - 61.0), "ОБНОВИТЬ", HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 14, Color.WHITE)
+	draw_string(HUD_FACE, Vector2(0, FIELD.y - 61.0), "ОБНОВИТЬ", HORIZONTAL_ALIGNMENT_CENTER, FIELD.x, 14, Color.WHITE)
 
 func _draw_panel(rect: Rect2, color: Color) -> void:
 	draw_rect(rect, color)

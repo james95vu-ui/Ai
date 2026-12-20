@@ -1,6 +1,13 @@
 package com.vozrozhdenie.voice
 
 import android.app.Dialog
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.provider.Settings
+import android.net.Uri
 import android.Manifest
 import android.content.Context
 import android.graphics.Color
@@ -87,6 +94,81 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
         }
     }
 
+    @UsedByGodot fun giftNotificationsEnabled(): Boolean {
+        val host = activity ?: return false
+        if (Build.VERSION.SDK_INT >= 33 &&
+            host.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
+        val manager = host.getSystemService(NotificationManager::class.java) ?: return false
+        if (!manager.areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT >= 26 &&
+            manager.getNotificationChannel(GIFT_CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return false
+        return true
+    }
+
+    @UsedByGodot fun requestGiftNotificationPermission() {
+        val host = activity ?: return
+        host.runOnUiThread {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                host.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                val prompts = host.getSharedPreferences("gift_notification_settings", Context.MODE_PRIVATE)
+                if (!prompts.getBoolean("asked", false) ||
+                    host.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                    prompts.edit().putBoolean("asked", true).apply()
+                    host.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1652)
+                    return@runOnUiThread
+                }
+            }
+            if (!giftNotificationsEnabled()) {
+                val settings = if (Build.VERSION.SDK_INT >= 26) {
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, host.packageName)
+                } else {
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", host.packageName, null))
+                }
+                host.startActivity(settings)
+            }
+        }
+    }
+
+    @Synchronized
+    @UsedByGodot fun postGiftNotification(receipt: String, amount: Int): Boolean {
+        val host = activity ?: return false
+        if (receipt.toLongOrNull()?.let { it > 0 } != true || amount !in 1..1000 || !giftNotificationsEnabled()) return false
+        val prefs = host.getSharedPreferences("gift_notification_history", Context.MODE_PRIVATE)
+        val posted = prefs.getStringSet("receipts", emptySet()).orEmpty()
+        if (receipt in posted) return true
+        val manager = host.getSystemService(NotificationManager::class.java) ?: return false
+        return try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                manager.createNotificationChannel(NotificationChannel(
+                    GIFT_CHANNEL, "Переводы супермонет", NotificationManager.IMPORTANCE_DEFAULT
+                ))
+            }
+            @Suppress("DEPRECATION")
+            val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(host, GIFT_CHANNEL)
+                else Notification.Builder(host).setDefaults(Notification.DEFAULT_SOUND)
+            val launch = host.packageManager.getLaunchIntentForPackage(host.packageName)
+                ?: Intent(host, host.javaClass)
+            val pending = PendingIntent.getActivity(host, 0, launch,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            manager.notify("super-gift-$receipt", 0, builder
+                .setSmallIcon(android.R.drawable.stat_notify_more)
+                .setContentTitle("Получен перевод")
+                .setContentText("+$amount супермонет")
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setOnlyAlertOnce(true)
+                .setAutoCancel(true)
+                .setContentIntent(pending)
+                .build())
+            val latest = (posted + receipt).sortedByDescending { it.toLongOrNull() ?: 0L }.take(200).toSet()
+            prefs.edit().putStringSet("receipts", latest).apply()
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
     @UsedByGodot fun hasGoogleCallback(): Boolean =
         activity?.getSharedPreferences("oauth_callback", 0)?.contains("result") == true
 
@@ -102,6 +184,7 @@ class CityVoice(godot: Godot) : GodotPlugin(godot) {
     }
 
     companion object {
+        private const val GIFT_CHANNEL = "supercoin_transfers"
         private const val MINI_GAME_BASE_URL = "https://vozrozhdenie.local/mini-games/"
     }
 }

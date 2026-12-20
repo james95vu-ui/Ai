@@ -31,6 +31,14 @@ window/handheld/orientation=1
 
 enabled=PackedStringArray("res://addons/city_voice/plugin.cfg")
 
+[gui]
+
+theme/custom_font="res://ui/visual_refresh/fonts/RussoOne-Regular.ttf"
+
+[input_devices]
+
+sensors/enable_accelerometer=true
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"

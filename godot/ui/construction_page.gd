@@ -16,6 +16,7 @@ var fields: Theme
 var city_modal: CanvasLayer
 var order_manage := false
 var game: Node
+var return_to := Callable()
 var screen := "homes"
 var selected_home := 0
 var manager_stage := 0
@@ -50,6 +51,13 @@ func render() -> void:
 		add_child(overview)
 		overview.setup(self)
 		return
+	if screen == "exchange":
+		detail_surface = VBoxContainer.new()
+		add_child(detail_surface)
+		var exchange := CityCoinExchange.new()
+		detail_surface.add_child(exchange)
+		exchange.setup(self)
+		return
 	if fields == null:
 		fields = CitySkin.field_theme()
 	add_theme_constant_override("separation",10)
@@ -61,16 +69,25 @@ func render() -> void:
 	var heading := VBoxContainer.new()
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	route.add_child(heading)
-	caption(heading, "Возрождение ЧР · Города", 18, CitySkin.LIGHT_INK)
-	var titles := {"homes":"Мои дома","new":"Новый дом","passport":"Паспорт дома","specialists":"Бригада","orders":"Городские заказы","exchange":"Обмен монет"}
+	caption(heading, "Возрождение ЧР · " + game.personal_wallet_display_text() if screen == "specialists" else "Возрождение ЧР · Города", 18, CitySkin.LIGHT_INK)
+	var titles := {"homes":"Мои дома","new":"Новый дом","passport":"Паспорт дома","specialists":"Специалисты","orders":"Городские заказы","exchange":"Обмен монет"}
 	caption(heading,str(titles.get(screen,"Частное строительство")),32,CitySkin.WHITE)
-	CitySkin.picture(route,CitySkin.CITY_ART,123,76)
-	action(header,"‹ План смены",navigate.bind("shift"),false,true)
+	if screen == "specialists":
+		caption(heading,game.city,19,CitySkin.WHITE)
+		var balance := caption(header,"Городской баланс · —",21,GOLD)
+		balance.name = "SpecialistsCityBalance"
+	else:
+		CitySkin.picture(route,CitySkin.CITY_ART,123,76)
+	if return_to.is_valid():
+		action(header,"< Назад в профиль",return_to,false,true).name = "ReturnFromProfileExchange"
+	else:
+		action(header,"‹ План смены",navigate.bind("shift"),false,true)
 	var group := "homes" if screen in ["homes","passport","new"] else screen
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation",8)
 	header.add_child(tabs)
-	for option in [["Дома","homes",ICON_HOME],["Бригада","specialists",ICON_CREW],["Заказы","orders",ICON_ORDERS]]:
+	tabs.visible = not return_to.is_valid()
+	for option in [["Дома","homes",ICON_HOME],["Специалисты","specialists",ICON_CREW],["Заказы","orders",ICON_ORDERS]]:
 		var tab := action(tabs,option[0],open_category.bind(option[1]),group == option[1],true)
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.icon = option[2]
@@ -78,14 +95,10 @@ func render() -> void:
 		tab.add_theme_constant_override("icon_max_width",22)
 		if group == option[1]:
 			tab.add_theme_color_override("icon_normal_color",CitySkin.DARK)
-	detail_surface = CitySkin.panel(self,CitySkin.PAGE,Color.TRANSPARENT,0,14)
+	detail_surface = CitySkin.panel(self,Color("#0b1728e8") if screen == "specialists" else CitySkin.PAGE,Color.TRANSPARENT,0,14)
 	detail_surface.name = "CityDetailSurface"
 	detail_surface.theme = fields
-	if screen == "exchange":
-		var exchange := CityCoinExchange.new()
-		detail_surface.add_child(exchange)
-		exchange.setup(self)
-	elif screen == "orders":
+	if screen == "orders":
 		show_orders()
 	elif screen == "specialists":
 		show_specialists()
@@ -116,6 +129,7 @@ func navigate(next: String) -> void:
 	screen = next
 	render()
 	if changed:
+		game.play_page_flip()
 		reset_scroll_position.call_deferred()
 		if page_tween != null and page_tween.is_valid():
 			page_tween.kill()
@@ -162,7 +176,7 @@ func caption(parent: Node, message: String, font_size: int = 17, color: Color = 
 	item.text = message
 	item.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	item.add_theme_font_size_override("font_size",font_size + 2)
-	item.add_theme_color_override("font_color",color)
+	item.add_theme_color_override("font_color",Color("#f4e6c9") if screen == "specialists" and color != CitySkin.WHITE else color)
 	target_parent(parent).add_child(item)
 	return item
 
@@ -187,10 +201,20 @@ func adorned_role(parent: Node, id: int) -> void:
 	var strip := HBoxContainer.new()
 	strip.add_theme_constant_override("separation",11)
 	parent.add_child(strip)
-	var portrait := ShiftPlan.specialist_portrait(id)
+	var portrait: Texture2D
+	if screen == "specialists":
+		var arts := ["survey","excavation","ground"]
+		portrait = load("res://assets/workshops/%s.jpg" % arts[mini(id % 4,2)]) as Texture2D
+	else:
+		portrait = ShiftPlan.specialist_portrait(id)
 	if portrait != null:
-		CitySkin.picture(strip,portrait,88,80)
-	var title := caption(strip,Rules.specialist_name(id),21,GOLD)
+		CitySkin.picture(strip,portrait,196 if screen == "specialists" else 88,142 if screen == "specialists" else 80)
+	var title_area := VBoxContainer.new()
+	title_area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	strip.add_child(title_area)
+	var title := caption(title_area,Rules.specialist_name(id),21,GOLD)
+	if screen == "specialists":
+		caption(title_area,"◇  " + str(Rules.STAGES[id / 4][0]),17,GOLD)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
@@ -309,7 +333,7 @@ func reload_orders(force := false) -> void:
 			if before.is_empty():
 				status.text = "Не удалось загрузить заказы. Нажмите «Обновить»."
 			else:
-				status.text = "Мой городской баланс: %s монет · последние данные" % game.format_number(int(before.city_balance))
+				status.text = "Мой городской баланс: %s монет · последние данные" % game.city_wallet_text(before)
 				require_live_orders = true
 		return
 	if not order_actions_rendered or before != response.data:
@@ -318,7 +342,7 @@ func reload_orders(force := false) -> void:
 		restore_order_scroll.call_deferred(order_surface, offset)
 	else:
 		require_live_orders = false
-		status.text = "Мой городской баланс: %s монет" % game.format_number(int(response.data.city_balance))
+		status.text = "Мой городской баланс: %s монет" % game.city_wallet_text(response.data)
 
 func restore_order_scroll(surface: VBoxContainer, offset: int) -> void:
 	if is_instance_valid(surface) and surface == order_surface and is_instance_valid(game.scroll_view):
@@ -333,7 +357,7 @@ func draw_orders_snapshot(snapshot: Dictionary, can_submit: bool) -> void:
 	detail_surface.add_child(order_surface)
 	require_live_orders = not can_submit
 	order_actions_rendered = can_submit
-	var cell := card()
+	var cell := CitySkin.panel(target_parent(self),Color("#101e31dd"),Color("#857453"),1,12) if screen == "specialists" else card()
 	var notice := caption(cell, "", 17, TEAL)
 	status = notice
 	action(cell, "Обновить", reload_orders.bind(true))
@@ -356,7 +380,7 @@ func draw_orders_snapshot(snapshot: Dictionary, can_submit: bool) -> void:
 	connection.tree_exiting.connect(func():
 		if connection_signal.is_connected(show_connection):
 			connection_signal.disconnect(show_connection), CONNECT_ONE_SHOT)
-	notice.text = ("Мой городской баланс: %s монет" % game.format_number(int(snapshot.city_balance))) + ("" if can_submit else " · последние данные")
+	notice.text = ("Мой городской баланс: %s монет" % game.city_wallet_text(snapshot)) + ("" if can_submit else " · последние данные")
 	if order_manage:
 		caption(cell,"Мои сетевые стройки",23,GOLD)
 		action(cell,"К открытым заказам",open_order_details.bind(-1))
@@ -402,7 +426,7 @@ func show_homes() -> void:
 		if String(home.get("city", "")) != game.city:
 			continue
 		count += 1
-		var cell := card()
+		var cell := CitySkin.panel(target_parent(self),Color("#101e31dd"),Color("#857453"),1,12) if screen == "specialists" else card()
 		var progress := Rules.totals(home)
 		var art := passport_texture(int(home.stage))
 		feature_art(cell, art if art != null else CitySkin.PLOT_ART,143)
@@ -418,7 +442,7 @@ func show_homes() -> void:
 		caption(self, "В этом городе пока нет частных домов.")
 
 func show_form() -> void:
-	var cell := card()
+	var cell := CitySkin.panel(target_parent(self),Color("#101e31dd"),Color("#857453"),1,12) if screen == "specialists" else card()
 	feature_art(cell,CitySkin.PLOT_ART,145)
 	var first: bool = game.construction_state.homes.is_empty()
 	caption(cell, "Строительство занимает время. До полной сдачи дом не приносит доход.", 17, GOLD)
@@ -496,7 +520,7 @@ func show_passport() -> void:
 	if home.is_empty():
 		action(self, "К списку домов", navigate.bind("homes"))
 		return
-	var cell := card()
+	var cell := CitySkin.panel(target_parent(self),Color("#101e31dd"),Color("#857453"),1,12) if screen == "specialists" else card()
 	caption(cell, "Паспорт дома · " + String(home.name), 23, GOLD)
 	caption(cell, "%d эт. · %d м² на этаж · оценка: %s" % [home.floors, home.area, duration(Rules.estimated_seconds(home.plan))])
 	var art := passport_texture(int(home.stage)) if int(home.floors) == 1 else null
@@ -565,6 +589,13 @@ func assign(id: int) -> void:
 	render()
 
 func show_specialists() -> void:
+	var balance_label := find_child("SpecialistsCityBalance",true,false) as Label
+	var city_name: String = game.city
+	var view: Dictionary = await game.read_city_snapshot("private_build_view_v1")
+	if screen != "specialists" or not is_instance_valid(balance_label) or game.city != city_name:
+		return
+	if view.get("ok",false) and view.get("data") is Dictionary and view.data.has("city_balance"):
+		balance_label.text = "Городской баланс · %s монет" % game.city_wallet_text(view.data)
 	var source_surface := detail_surface
 	var income_status: Dictionary = await game.online_client.call_rpc("game_personal_manager_income_status_v1")
 	if screen != "specialists" or not is_inside_tree() or not is_instance_valid(source_surface) or source_surface != detail_surface:
@@ -613,7 +644,7 @@ func show_specialists() -> void:
 	picker.theme = fields
 	CitySkin.button(picker)
 	for id in range(manager_stage * 4, manager_stage * 4 + 4):
-		var cell := card()
+		var cell := CitySkin.panel(target_parent(self),Color("#101e31dd"),Color("#857453"),1,12) if screen == "specialists" else card()
 		adorned_role(cell,id)
 		var level := Rules.level(game.construction_state, id)
 		if level == 0:
@@ -650,7 +681,7 @@ func show_server_specialists(wallet: Dictionary) -> void:
 	picker.theme = fields
 	CitySkin.button(picker)
 	for id in range(manager_stage * 4, manager_stage * 4 + 4):
-		var cell := card()
+		var cell := CitySkin.panel(target_parent(self),Color("#101e31dd"),Color("#857453"),1,12) if screen == "specialists" else card()
 		adorned_role(cell,id)
 		var level := Rules.level(game.construction_state, id)
 		if level == 0:
@@ -671,16 +702,23 @@ func show_server_manager_income(data: Dictionary) -> void:
 	caption(self, "Можно забрать: %s" % game.format_number(int(data.get("claimable", 0))), 17, GOLD)
 	caption(self, "Доход свободных специалистов: %s монет в час" % game.format_number(int(data.get("hourly_rate", 0))), 15, LIGHT)
 	action(self, "Забрать доход специалистов", claim_server_manager_income)
+	var previous_stage := -1
 	for entry in data.get("specialists", []):
 		if not entry is Dictionary:
 			continue
 		var id := int(entry.get("specialist", -1))
 		if id < 0 or id >= 40:
 			continue
+		var stage := id / 4
+		if stage != previous_stage:
+			var band := CitySkin.panel(target_parent(self),Color("#263044"),Color("#a4895b"),1,7)
+			var stage_title := caption(band,str(Rules.STAGES[stage][0]).to_upper(),19,GOLD)
+			stage_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			previous_stage = stage
 		var busy_now := bool(entry.get("busy", false))
-		var cell := card()
+		var cell := CitySkin.panel(target_parent(self),Color("#101e31dd"),Color("#857453"),1,12) if screen == "specialists" else card()
 		adorned_role(cell,id)
-		caption(cell, "Уровень %d · %s · %s монет в час · Можно забрать: %s" % [int(entry.get("level", 0)), "на заказе" if busy_now else "свободен", game.format_number(int(entry.get("hourly_rate", 0))), game.format_number(int(entry.get("claimable", 0)))], 15, LIGHT)
+		caption(CitySkin.panel(cell,Color("#294840") if busy_now else Color("#192e44"),Color("#655b4b"),1,6), "Уровень %d · %s · %s монет в час · Можно забрать: %s" % [int(entry.get("level", 0)), "на заказе" if busy_now else "свободен", game.format_number(int(entry.get("hourly_rate", 0))), game.format_number(int(entry.get("claimable", 0)))], 15, LIGHT)
 	caption(self, "Доход на этом экране начисляется только через сервер. Покупки за местные монеты здесь недоступны.", 14, LIGHT)
 
 func manager_income_nonce() -> String:
@@ -786,6 +824,7 @@ func confirm_purchase(id: int, level: int, price: int) -> void:
 	city_modal = CanvasLayer.new()
 	city_modal.layer = 15
 	add_child(city_modal)
+	game.register_window_sound(city_modal)
 	var shade := ColorRect.new()
 	shade.color = Color(0.02,0.07,0.09,0.29)
 	shade.mouse_filter = Control.MOUSE_FILTER_STOP

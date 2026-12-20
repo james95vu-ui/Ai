@@ -2,7 +2,7 @@ extends SceneTree
 
 const GAME := preload("res://main.tscn")
 const EXPECTED_THEME := "res://ui/visual_refresh/theme.tres"
-const EXPECTED_FONT := "res://ui/visual_refresh/fonts/Nunito_400Regular.ttf"
+const EXPECTED_FONT := "res://ui/visual_refresh/fonts/RussoOne-Regular.ttf"
 
 class DemoRank extends Node:
 	var user_id := ""
@@ -26,6 +26,9 @@ func _require(value: bool, message: String) -> bool:
 
 func _test() -> void:
 	if not _require(VisualPreview.active(), "Run with -- --visual-preview only"):
+		return
+	if not _require(ProjectSettings.get_setting("gui/theme/custom_font", "") == EXPECTED_FONT,
+			"Game-wide font must come from the packaged Russo One file"):
 		return
 	var game := GAME.instantiate()
 	root.add_child(game)

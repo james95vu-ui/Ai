@@ -45,12 +45,13 @@ async function main() {
       create function auth.jwt() returns jsonb language sql stable as $$select '{"app_metadata":{"provider":"google"}}'::jsonb$$;
       create function public.game_assert_gameplay_allowed() returns void language plpgsql as $$begin return;end$$;
       create table tycoon.wallets(player uuid primary key references auth.users(id),coins integer not null default 0,materials integer not null default 0);
-      insert into tycoon.wallets values('${player}',50000,0);`);
+      insert into tycoon.wallets values('${player}',5000000,0);`);
     await a.query(bigintMigration);
     await a.query(`insert into game_economy.personal_wallet_bigint_ready_players(player) values('${player}');set role service_role;
       select game_economy.migrate_personal_wallet_bigint_v1('${player}');reset role;
       update game_economy.personal_wallet_bigint_rollout set enabled=true,legacy_writers_fenced=true;`);
     await a.query(incomeMigration);
+    await a.query(fs.readFileSync(path.join(__dirname,'../migrations/20270119000000_personal_development_income.sql'),'utf8'));
     await a.query(`insert into game_economy.personal_income_upgrade_state_v1(player,level,last_settled_at)
       values('${player}',1,clock_timestamp()-interval '1 hour')`);
 
@@ -79,6 +80,30 @@ async function main() {
       from game_economy.personal_wallet_bigint where player='${player}'`)).rows[0];
     assert.deepEqual(final,{balance:balance.toString(),debits:1,credits:1,level:2,pending:'0'});
     console.log('PASS two-session passive-income race: PostgreSQL observed advisory-lock wait; purchase settled old-level income before price debit; concurrent settle credited once and nonce replay stayed idempotent');
+    const action=(conn,kind,id)=>conn.query('select public.game_personal_income_upgrade_action_v1($1,$2) result',
+      [kind,'10000000-0000-4000-8000-0000000000'+id]).then(r=>r.rows[0].result);
+    await a.query(`update game_economy.personal_income_upgrade_state_v1
+      set last_settled_at=clock_timestamp()-interval '1 hour',fractional_numerator=0 where player='${player}'`);
+    await a.query('set role authenticated;begin');
+    const first=await action(a,'dev:0:0:'+player,41);
+    assert.equal(first.charged,320000);
+    const concurrent=action(b,'settle',42);
+    await waitForBlock(a,pidB,pidA);
+    await a.query('commit');
+    const paid=await concurrent;
+    assert.ok(paid.credited>=7200 && paid.credited<7300);
+    assert.equal(paid.balance,Number(balance)-320000+paid.credited);
+    assert.equal((await action(a,'settle',42)).balance,paid.balance);
+    await a.query('begin');
+    const second=await action(a,'dev:1:0:'+player,43);
+    const stale=assert.rejects(action(b,'dev:1:0:'+player,44),e=>e.code==='22023');
+    await waitForBlock(a,pidB,pidA);
+    await a.query('commit');
+    await stale;
+    const after=await action(b,'dev:1:0:'+player,43);
+    assert.equal(after.balance,second.balance);
+    assert.deepEqual(after.development.levels,[1,1,0,0]);
+    console.log('PASS concurrent development vs settlement and same-level purchase race');
   } finally {
     await Promise.allSettled([a?.end(),b?.end()]);
     if(ctl&&started){try{execFileSync(ctl,['-D',dir,'-w','-t','7','-m','fast','stop'],{windowsHide:true,timeout:9500,stdio:'ignore'});}catch(error){console.error('Temporary passive-income PostgreSQL shutdown failed:',error.message);process.exitCode=1;}}

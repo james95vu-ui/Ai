@@ -1,17 +1,27 @@
 extends PanelContainer
 signal messages_updated(messages: Array)
 
+const OnlineClient = preload("res://online/client.gd")
 const Characters = preload("res://ui/character_avatars.gd")
+const COMPACT_ICONS = preload("res://assets/ui/compact_hud/chat-dock-icons.svg")
+const PREVIEW_COUNT := 4
+const GENERAL_ROOM := -1
+const COLLAPSED_HEIGHT := 90.0
 const ROOMS := {"achkhoy_martan":1,"argun":2,"grozny":3,"gudermes":4,"kurchaloy":5,"oyskhara":6,"sernovodskoye":7,"shali":8,"shatoy":9,"urus_martan":10}
 var game: Control
 var input: LineEdit
 var status: Label
+var compact_history: VBoxContainer
+var compact_content: VBoxContainer
+var compact_actions: HBoxContainer
+var compact_toggle: Button
+var compact_bottom := 0.0
+var compact_open_height := 0.0
 var lines: Array[Label] = []
 var busy := false
 var pending_send: Dictionary = {}
 var active_send: Dictionary = {}
 var request_kind := ""
-var reporting := false
 var demo_messages: Array = []
 var muted_authors: Array = []
 var latest_messages: Array = []
@@ -33,6 +43,10 @@ var private_sending := false
 var common_content: VBoxContainer
 var private_content: VBoxContainer
 var common_tab_button: Button
+var global_tab_button: Button
+var room_picker: MenuButton
+var room_subtitle: Label
+var public_drafts: Dictionary = {}
 var private_tab_button: Button
 var private_status: Label
 var private_search_input: LineEdit
@@ -68,92 +82,226 @@ func setup(host: Control, large: bool = false):
 	surface.border_color = Color("#437b9a")
 	surface.set_border_width_all(1)
 	surface.set_corner_radius_all(14)
-	surface.set_content_margin_all(18 if expanded else 5)
+	surface.set_content_margin_all(18)
+	if not expanded:
+		surface.bg_color = Color("#10334dcf")
+		surface.border_color = Color("#629cc4bc")
+		surface.set_border_width_all(2)
+		surface.set_corner_radius_all(24)
+		surface.set_content_margin(SIDE_TOP,13)
+		surface.set_content_margin(SIDE_BOTTOM,13)
 	add_theme_stylebox_override("panel", surface)
 	if expanded:
 		build_expanded()
+		update_room_controls()
 		if private_view_active:
 			enter_private_view()
 		else:
 			start_refresh_timer()
 		return
+	compact_open_height = size.y
+	compact_bottom = position.y + size.y
+	build_compact()
+	update_room_controls()
+	apply_compact_visibility()
+	start_refresh_timer()
+
+func build_compact() -> void:
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 1)
+	column.add_theme_constant_override("separation",7)
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(column)
+
 	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 8)
+	header.add_theme_constant_override("separation",10)
 	column.add_child(header)
-	var chat_icon := TextureRect.new()
-	chat_icon.texture = load("res://assets/redesign/home-chat-icon.png")
-	chat_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	chat_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	chat_icon.custom_minimum_size = Vector2(30, 24)
-	header.add_child(chat_icon)
-	var title := Label.new()
-	title.text = "Чат города · " + game.city
-	title.add_theme_font_size_override("font_size", 18)
-	title.add_theme_color_override("font_color", Color("#f5d477"))
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.clip_text = true
-	header.add_child(title)
-	var private_tab := Button.new()
-	private_tab.text = "Личные"
-	private_tab.add_theme_font_size_override("font_size", 12)
-	style_action(private_tab, false)
-	private_tab.pressed.connect(open_expanded.bind(true))
-	header.add_child(private_tab)
-	var rules := Button.new()
-	rules.text = "Правила"
-	rules.add_theme_font_size_override("font_size", 13)
-	style_action(rules, false)
-	rules.pressed.connect(show_rules)
-	header.add_child(rules)
-	var expand := Button.new()
-	expand.text = "Развернуть"
-	expand.add_theme_font_size_override("font_size", 13)
-	style_action(expand, false)
-	expand.pressed.connect(open_expanded)
-	header.add_child(expand)
-	status = Label.new()
-	status.text = "Загрузка сообщений…"
-	status.add_theme_font_size_override("font_size", 12)
-	status.add_theme_color_override("font_color", Color("#b9c9d4"))
-	status.clip_text = true
-	header.add_child(status)
-	for i in range(5):
-		var message := Label.new()
-		message.custom_minimum_size.y = 19
-		message.add_theme_font_size_override("font_size", 17)
-		message.add_theme_color_override("font_color", Color("#e9f1f7"))
-		message.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		message.clip_text = true
-		column.add_child(message)
-		lines.append(message)
+	var bubble := TextureRect.new()
+	bubble.texture = compact_icon(0)
+	bubble.set_meta("theme_ink",true)
+	bubble.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bubble.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	bubble.custom_minimum_size = Vector2(59,50)
+	bubble.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_child(bubble)
+	var headings := VBoxContainer.new()
+	headings.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	headings.add_theme_constant_override("separation",0)
+	header.add_child(headings)
+	room_picker = MenuButton.new()
+	room_picker.name = "CompactChatRoomPicker"
+	room_picker.accessibility_name = "Выбрать чат"
+	room_picker.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	room_picker.clip_text = true
+	room_picker.add_theme_font_size_override("font_size",27)
+	for state in ["normal","hover","pressed","focus"]:
+		room_picker.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+	headings.add_child(room_picker)
+	var choices := room_picker.get_popup()
+	choices.add_radio_check_item("Чат города",0)
+	choices.add_radio_check_item("Общий чат",1)
+	choices.id_pressed.connect(func(id: int) -> void: choose_public_chat(id == 1))
+	room_subtitle = compact_label("",23,Color("#adceed"))
+	room_subtitle.name = "CompactChatCity"
+	headings.add_child(room_subtitle)
+	compact_actions = HBoxContainer.new()
+	compact_actions.add_theme_constant_override("separation",8)
+	header.add_child(compact_actions)
+	compact_actions.add_child(compact_action("CompactChatPrivate","Личные","Личные сообщения",1,137,open_expanded.bind(true)))
+	compact_actions.add_child(compact_action("CompactChatRules","Правила","Правила чата",2,144,show_rules))
+	compact_actions.add_child(compact_action("CompactChatExpand","","Открыть полный чат",3,59,open_expanded))
+	compact_toggle = compact_action("CompactChatToggle","","Свернуть чат",5,59,toggle_compact_chat)
+	header.add_child(compact_toggle)
+
+	compact_content = VBoxContainer.new()
+	compact_content.add_theme_constant_override("separation",8)
+	column.add_child(compact_content)
+
+	var rule := ColorRect.new()
+	rule.color = Color("#84b2cc66")
+	rule.custom_minimum_size.y = 1
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	compact_content.add_child(rule)
+
+	var preview_area := Control.new()
+	preview_area.custom_minimum_size.y = 126
+	preview_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	compact_content.add_child(preview_area)
+	status = compact_label("Загрузка сообщений…",22,Color("#c1def2"))
+	status.name = "CompactChatPreview"
+	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preview_area.add_child(status)
+	status.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+
+	compact_history = VBoxContainer.new()
+	compact_history.name = "CompactChatMessages"
+	compact_history.add_theme_constant_override("separation",2)
+	preview_area.add_child(compact_history)
+	compact_history.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	compact_history.hide()
+	for i in range(PREVIEW_COUNT):
+		var entry := HBoxContainer.new()
+		entry.custom_minimum_size.y = 30
+		entry.add_theme_constant_override("separation",8)
+		compact_history.add_child(entry)
+		var point := Panel.new()
+		point.add_theme_stylebox_override("panel",compact_surface(Color("#34cce9"),Color.TRANSPARENT,5,0))
+		point.custom_minimum_size = Vector2(9,9)
+		point.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		point.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		entry.add_child(point)
+		var author := compact_label("",22,Color("#f5f4fa"))
+		author.name = "ChatAuthor"
+		entry.add_child(author)
+		var message := compact_label("",22,Color("#b2d8ed"))
+		message.name = "ChatBody"
+		message.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		entry.add_child(message)
+
 	var composer := HBoxContainer.new()
-	composer.add_theme_constant_override("separation", 5)
-	column.add_child(composer)
+	composer.add_theme_constant_override("separation",12)
+	compact_content.add_child(composer)
 	input = LineEdit.new()
+	input.name = "CompactChatInput"
 	input.placeholder_text = "Написать сообщение…"
 	input.max_length = 1000
 	input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	input.custom_minimum_size.y = 27
-	input.add_theme_font_size_override("font_size", 14)
+	input.custom_minimum_size.y = 55
+	input.add_theme_font_size_override("font_size",25)
+	input.add_theme_color_override("font_color",Color("#f0f7ff"))
+	input.add_theme_color_override("font_placeholder_color",Color("#90b0ca"))
+	input.add_theme_stylebox_override("normal",compact_surface(Color("#102e48ab"),Color("#6389a4"),14,14))
+	input.add_theme_stylebox_override("focus",compact_surface(Color.TRANSPARENT,Color("#8ce5f8"),14,14))
 	input.text_submitted.connect(func(_value): send_message())
 	composer.add_child(input)
-	var smile := Button.new()
-	smile.text = "☺"
-	smile.tooltip_text = "Смайлики"
-	smile.add_theme_font_size_override("font_size", 17)
-	style_action(smile, false)
-	smile.pressed.connect(show_smiles)
-	composer.add_child(smile)
-	var send := Button.new()
-	send.text = "Отправить"
-	send.add_theme_font_size_override("font_size", 13)
-	style_action(send, true)
-	send.pressed.connect(send_message)
-	composer.add_child(send)
-	start_refresh_timer()
+	composer.add_child(compact_action("CompactChatSend","","Отправить сообщение",4,75,send_message,true))
+
+func toggle_compact_chat() -> void:
+	game.home_chat_collapsed = not game.home_chat_collapsed
+	game.save_gameplay_settings()
+	apply_compact_visibility()
+
+func apply_compact_visibility() -> void:
+	var collapsed: bool = game.home_chat_collapsed
+	if collapsed and input.has_focus():
+		input.release_focus()
+	compact_content.visible = not collapsed
+	compact_actions.visible = not collapsed
+	compact_toggle.icon = compact_icon(3 if collapsed else 5)
+	compact_toggle.text = "Показать чат" if collapsed else ""
+	compact_toggle.accessibility_name = "Показать чат" if collapsed else "Свернуть чат"
+	compact_toggle.custom_minimum_size.x = 202.0 if collapsed else 59.0
+	compact_toggle.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT if collapsed else HORIZONTAL_ALIGNMENT_CENTER
+	fit_compact_chat.call_deferred()
+
+func fit_compact_chat() -> void:
+	var height := COLLAPSED_HEIGHT if game.home_chat_collapsed else compact_open_height
+	size.y = height
+	position.y = compact_bottom - size.y
+
+func set_chat_status(value: String) -> void:
+	status.text = value
+	status.show()
+	if is_instance_valid(compact_history):
+		compact_history.hide()
+
+func compact_label(value: String, points: int, color: Color) -> Label:
+	var caption := Label.new()
+	caption.text = value
+	caption.clip_text = true
+	caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	caption.add_theme_font_size_override("font_size",points)
+	caption.add_theme_color_override("font_color",color)
+	return caption
+
+func compact_surface(fill: Color, outline: Color, radius: int, margin: int) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = outline
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(radius)
+	style.set_content_margin_all(margin)
+	return style
+
+func compact_icon(index: int) -> AtlasTexture:
+	var icon := AtlasTexture.new()
+	icon.atlas = COMPACT_ICONS
+	icon.region = Rect2(index*48,0,48,48)
+	icon.filter_clip = true
+	return icon
+
+func compact_action(key: String, caption: String, accessible: String, glyph: int, width: int, action: Callable, gold := false) -> Button:
+	var control := Button.new()
+	control.name = key
+	control.text = caption
+	control.accessibility_name = accessible
+	control.set_meta("theme_ink",true)
+	if gold:
+		var send_icon := TextureRect.new()
+		send_icon.texture = compact_icon(glyph)
+		send_icon.set_meta("theme_ink",true)
+		send_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		send_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		send_icon.size = Vector2(40,40)
+		control.add_child(send_icon)
+		send_icon.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
+	else:
+		control.icon = compact_icon(glyph)
+	control.expand_icon = true
+	control.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if caption.is_empty() else HORIZONTAL_ALIGNMENT_LEFT
+	control.add_theme_constant_override("icon_max_width",40 if gold else 32)
+	control.add_theme_constant_override("h_separation",7)
+	control.add_theme_font_size_override("font_size",20)
+	control.add_theme_color_override("font_color",Color("#f0f7ff"))
+	control.custom_minimum_size = Vector2(width,55 if gold else 49)
+	control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var outline := Color("#ffda72") if gold else Color("#6098b8")
+	control.add_theme_stylebox_override("normal",compact_surface(Color("#0c263dcc"),outline,13,9))
+	control.add_theme_stylebox_override("hover",compact_surface(Color("#174560"),outline.lightened(0.20),13,9))
+	control.add_theme_stylebox_override("pressed",compact_surface(Color("#235771"),outline,13,9))
+	control.add_theme_stylebox_override("focus",compact_surface(Color.TRANSPARENT,outline.lightened(0.32),13,9))
+	control.pressed.connect(action)
+	return control
 
 func start_refresh_timer():
 	if is_instance_valid(refresh_timer):
@@ -161,7 +309,7 @@ func start_refresh_timer():
 		return
 	refresh_timer = Timer.new()
 	refresh_timer.wait_time = 12.0
-	refresh_timer.timeout.connect(refresh_messages)
+	refresh_timer.timeout.connect(refresh_messages.bind(true))
 	add_child(refresh_timer)
 	refresh_timer.start()
 	var compact_request_in_flight := is_instance_valid(compact_peer) and bool(compact_peer.get("busy"))
@@ -181,37 +329,45 @@ func build_expanded():
 	icon.custom_minimum_size = Vector2(62, 46)
 	header.add_child(icon)
 	var title := Label.new()
-	title.text = "Чат города"
+	title.text = "Чат"
 	title.add_theme_font_size_override("font_size", 34)
 	title.add_theme_color_override("font_color", Color("#f5f4fa"))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 	var close := Button.new()
 	close.text = "✕"
-	close.tooltip_text = "Закрыть чат"
+	close.accessibility_name = "Закрыть чат"
 	close.custom_minimum_size = Vector2(55, 52)
 	close.add_theme_font_size_override("font_size", 26)
 	style_action(close, false)
 	close.pressed.connect(close_expanded)
 	header.add_child(close)
-	var city := Label.new()
-	city.text = game.city
-	city.add_theme_font_size_override("font_size", 21)
-	city.add_theme_color_override("font_color", Color("#f5d477"))
-	column.add_child(city)
+	room_subtitle = Label.new()
+	room_subtitle.add_theme_font_size_override("font_size", 21)
+	room_subtitle.add_theme_color_override("font_color", Color("#f5d477"))
+	column.add_child(room_subtitle)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
 	column.add_child(tabs)
 	var common := Button.new()
 	common_tab_button = common
-	common.text = "Общий"
+	common.text = "Чат города"
+	common.name = "ExpandedCityChat"
 	common.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	common.custom_minimum_size.y = 48
 	common.add_theme_font_size_override("font_size", 22)
 	style_action(common, false)
 	common.add_theme_color_override("font_color", Color("#67edff"))
-	common.pressed.connect(show_common_view)
+	common.pressed.connect(choose_public_chat.bind(false))
 	tabs.add_child(common)
+	global_tab_button = Button.new()
+	global_tab_button.name = "ExpandedGlobalChat"
+	global_tab_button.text = "Общий чат"
+	global_tab_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	global_tab_button.custom_minimum_size.y = 48
+	global_tab_button.add_theme_font_size_override("font_size",20)
+	global_tab_button.pressed.connect(choose_public_chat.bind(true))
+	tabs.add_child(global_tab_button)
 	var private_tab := Button.new()
 	private_tab_button = private_tab
 	private_tab.text = "Личные"
@@ -271,7 +427,7 @@ func build_expanded():
 		stamps.append(stamp)
 		var menu := Button.new()
 		menu.text = "⋮"
-		menu.tooltip_text = "Действия с сообщением"
+		menu.accessibility_name = "Действия с сообщением"
 		menu.custom_minimum_size = Vector2(44, 38)
 		menu.add_theme_font_size_override("font_size", 22)
 		style_action(menu, false)
@@ -286,15 +442,14 @@ func build_expanded():
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 8)
 	common_content.add_child(actions)
-	for entry in [["Правила", show_rules], ["Жалоба", show_report_hint], ["☺", show_smiles]]:
-		var action := Button.new()
-		action.text = entry[0]
-		action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		action.custom_minimum_size.y = 46
-		action.add_theme_font_size_override("font_size", 19)
-		style_action(action, false)
-		action.pressed.connect(entry[1])
-		actions.add_child(action)
+	var rules := Button.new()
+	rules.name = "ExpandedChatRules"
+	rules.text = "Правила"
+	rules.custom_minimum_size.y = 46
+	rules.add_theme_font_size_override("font_size",19)
+	style_action(rules,false)
+	rules.pressed.connect(show_rules)
+	actions.add_child(rules)
 	var composer := HBoxContainer.new()
 	composer.add_theme_constant_override("separation", 8)
 	common_content.add_child(composer)
@@ -446,13 +601,6 @@ func build_private_view(column: VBoxContainer):
 	private_input.add_theme_font_size_override("font_size", 18)
 	private_input.text_submitted.connect(func(_value): send_private_message())
 	private_composer.add_child(private_input)
-	var smile := Button.new()
-	smile.text = "☺"
-	smile.custom_minimum_size = Vector2(48, 52)
-	smile.add_theme_font_size_override("font_size", 20)
-	style_action(smile, false)
-	smile.pressed.connect(show_smiles)
-	private_composer.add_child(smile)
 	var private_send := Button.new()
 	private_send.text = "Отправить"
 	private_send.custom_minimum_size = Vector2(126, 52)
@@ -475,14 +623,13 @@ func enter_private_view():
 	private_view_active = true
 	common_content.hide()
 	private_content.show()
-	style_action(common_tab_button, false)
-	style_action(private_tab_button, true)
+	update_room_controls()
 	if is_instance_valid(refresh_timer):
 		refresh_timer.stop()
 	if not is_instance_valid(private_timer):
 		private_timer = Timer.new()
 		private_timer.wait_time = 12.0
-		private_timer.timeout.connect(refresh_private_view)
+		private_timer.timeout.connect(refresh_private_view.bind(true))
 		add_child(private_timer)
 	private_timer.start()
 	if not require_private_account():
@@ -493,14 +640,46 @@ func enter_private_view():
 		show_private_inbox()
 	refresh_private_view.call_deferred()
 
+func public_room_id() -> int:
+	return GENERAL_ROOM if game.home_chat_general else int(ROOMS.get(game.city_server_id(game.city),0))
+
+func update_room_controls() -> void:
+	var general: bool = game.home_chat_general
+	room_subtitle.text = "Все города" if general else str(game.city)
+	if not expanded:
+		room_picker.text = "Общий чат ▾" if general else "Чат города ▾"
+		room_picker.get_popup().set_item_checked(int(general),true)
+		return
+	style_action(common_tab_button,not general and not private_view_active)
+	style_action(global_tab_button,general and not private_view_active)
+	style_action(private_tab_button,private_view_active)
+
+func choose_public_chat(general: bool) -> void:
+	if game.home_chat_general == general:
+		if expanded and private_view_active:
+			show_common_view()
+		return
+	if request_kind == "send" or not pending_send.is_empty():
+		set_chat_status("Дождитесь отправки сообщения")
+		return
+	public_drafts[public_room_id()] = input.text
+	game.home_chat_general = general
+	input.text = str(public_drafts.get(public_room_id(),""))
+	show_messages([])
+	set_chat_status("Загрузка сообщений…")
+	if expanded:
+		show_common_view()
+	else:
+		update_room_controls()
+		refresh_messages.call_deferred()
+
 func show_common_view():
 	private_view_active = false
 	if is_instance_valid(private_timer):
 		private_timer.stop()
 	private_content.hide()
 	common_content.show()
-	style_action(common_tab_button, true)
-	style_action(private_tab_button, false)
+	update_room_controls()
 	start_refresh_timer()
 	refresh_messages.call_deferred()
 
@@ -519,7 +698,7 @@ func show_private_thread():
 	private_thread.show()
 	private_partner_label.text = private_partner_name
 	private_partner_portrait.texture = Characters.texture(private_partner_avatar, private_partner_id)
-	private_partner_portrait.tooltip_text = private_partner_name
+	private_partner_portrait.accessibility_name = private_partner_name
 	update_private_block_controls()
 	private_input.text = private_draft
 
@@ -556,22 +735,22 @@ func build_private_row(title: String, detail: String, icon_id: String, player_id
 	row.pressed.connect(action)
 	return row
 
-func refresh_private_view():
+func refresh_private_view(background: bool = false):
 	if not expanded or not private_view_active or private_busy or not is_inside_tree():
 		return
 	if not private_conversation_id.is_empty():
-		load_private_messages()
+		load_private_messages(background)
 	else:
-		load_private_inbox()
+		load_private_inbox(background)
 
-func load_private_inbox():
+func load_private_inbox(background: bool = false):
 	if private_busy:
 		return
 	if not require_private_account():
 		return
 	private_busy = true
 	private_status.text = "Загружаю диалоги…"
-	var response: Dictionary = await game.online_client.call_rpc("game_private_conversations_v1")
+	var response: Dictionary = await OnlineClient.request_rpc(game.online_client,"game_private_conversations_v1",{},true,background)
 	if not is_inside_tree():
 		return
 	private_busy = false
@@ -703,13 +882,13 @@ func open_private_thread(conversation_id: String, player_id: String, nickname: S
 	show_private_thread()
 	load_private_messages()
 
-func load_private_messages():
+func load_private_messages(background: bool = false):
 	if private_busy or private_conversation_id.is_empty():
 		return
 	private_busy = true
 	var requested_id := private_conversation_id
 	private_status.text = "Загружаю переписку…"
-	var response: Dictionary = await game.online_client.call_rpc("game_private_messages_v1", {"p_conversation_id":requested_id, "p_limit":50})
+	var response: Dictionary = await OnlineClient.request_rpc(game.online_client,"game_private_messages_v1", {"p_conversation_id":requested_id, "p_limit":50},true,background)
 	if not is_inside_tree():
 		return
 	private_busy = false
@@ -852,18 +1031,22 @@ func open_expanded(open_private: bool = false):
 	overlay.layer = 90
 	game.home_chat_overlay = overlay
 	game.add_child(overlay)
+	game.register_window_sound(overlay)
 	var shade := ColorRect.new()
 	shade.color = Color("#020a13c9")
+	shade.set_meta("appearance_modal_dim",shade.color)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	overlay.add_child(shade)
 	var big_chat = load("res://ui/home_chat.gd").new()
 	big_chat.name = "ExpandedHomeChat"
+	big_chat.set_meta("appearance_modal_panel",true)
 	big_chat.size = Vector2(760, 840)
 	big_chat.latest_messages = latest_messages.duplicate(true)
 	big_chat.demo_messages = demo_messages.duplicate(true)
 	big_chat.compact_peer = self
-	big_chat.private_view_active = open_private or private_view_active
+	big_chat.private_view_active = open_private
+	big_chat.public_drafts = public_drafts.duplicate()
 	big_chat.private_conversation_id = private_conversation_id
 	big_chat.private_partner_id = private_partner_id
 	big_chat.private_partner_name = private_partner_name
@@ -875,6 +1058,7 @@ func open_expanded(open_private: bool = false):
 	messages_updated.connect(big_chat.show_messages)
 	overlay.add_child(big_chat)
 	big_chat.setup(game, true)
+	big_chat.input.text = input.text
 	if big_chat.private_view_active:
 		pass
 	elif VisualPreview.active():
@@ -886,16 +1070,18 @@ func open_expanded(open_private: bool = false):
 		pending_send.clear()
 		big_chat.status.text = "Сообщение ожидает отправки"
 	var viewport := get_viewport()
+	var chat_ref: WeakRef = weakref(big_chat)
 	var layout := func():
-		if not is_instance_valid(big_chat):
+		var current_chat = chat_ref.get_ref()
+		if not is_instance_valid(current_chat):
 			return
 		var view: Vector2 = viewport.get_visible_rect().size
-		big_chat.scale = Vector2.ONE
-		var compact_account_gate: bool = big_chat.private_view_active and str(big_chat.game.online_client.user_id).is_empty() and big_chat.private_conversation_id.is_empty()
-		var private_inbox_view: bool = big_chat.private_view_active and big_chat.private_conversation_id.is_empty() and not compact_account_gate
+		current_chat.scale = Vector2.ONE
+		var compact_account_gate: bool = current_chat.private_view_active and str(current_chat.game.online_client.user_id).is_empty() and current_chat.private_conversation_id.is_empty()
+		var private_inbox_view: bool = current_chat.private_view_active and current_chat.private_conversation_id.is_empty() and not compact_account_gate
 		var panel_height := 420.0 if compact_account_gate else 780.0 if private_inbox_view else 1120.0
-		big_chat.size = Vector2(minf(760.0, maxf(300.0, view.x - 24.0)), minf(panel_height, maxf(353.0, view.y - 24.0)))
-		big_chat.position = (view - big_chat.size) * 0.5
+		current_chat.size = Vector2(minf(760.0, maxf(300.0, view.x - 24.0)), minf(panel_height, maxf(353.0, view.y - 24.0)))
+		current_chat.position = (view - current_chat.size) * 0.5
 	layout.call()
 	viewport.size_changed.connect(layout)
 	call_deferred("settle_expanded_layout", layout)
@@ -921,6 +1107,9 @@ func close_expanded():
 		var peer_input := compact_peer.get("input") as LineEdit
 		if is_instance_valid(input) and is_instance_valid(peer_input):
 			peer_input.text = input.text
+		compact_peer.set("public_drafts",public_drafts.duplicate())
+		compact_peer.call("update_room_controls")
+		compact_peer.call("show_messages",latest_messages)
 		compact_peer.set("private_view_active", private_view_active)
 		compact_peer.set("private_conversation_id", private_conversation_id)
 		compact_peer.set("private_partner_id", private_partner_id)
@@ -966,33 +1155,58 @@ func open_full_chat():
 		close_expanded()
 	game.online_page("chat")
 
-func show_report_hint():
-	status.text = "Нажмите ⋮ рядом с сообщением и выберите «Пожаловаться»"
+func show_rules() -> void:
+	present_rules(self)
 
-func show_rules():
+static func present_rules(host: Control) -> void:
+	if host.has_node("ChatRulesDialog"):
+		return
 	var dialog := AcceptDialog.new()
+	dialog.name = "ChatRulesDialog"
 	dialog.title = "Правила чата"
-	dialog.dialog_text = "Общайтесь уважительно. Не отправляйте спам и оскорбления. На неподходящее сообщение можно пожаловаться в полном чате."
 	dialog.ok_button_text = "Понятно"
-	add_child(dialog)
+	var theme := Theme.new()
+	theme.default_font = preload("res://ui/visual_refresh/fonts/RussoOne-Regular.ttf")
+	theme.default_font_size = 21
+	var glass := StyleBoxFlat.new()
+	glass.bg_color = Color("#102b43")
+	glass.border_color = Color("#70b6d2")
+	glass.set_border_width_all(2)
+	glass.set_corner_radius_all(18)
+	glass.set_content_margin_all(24)
+	theme.set_stylebox("panel","AcceptDialog",glass)
+	var window_trim := glass.duplicate() as StyleBoxFlat
+	window_trim.set_content_margin(SIDE_TOP,40)
+	theme.set_stylebox("embedded_border","Window",window_trim)
+	theme.set_stylebox("embedded_unfocused_border","Window",window_trim)
+	theme.set_color("title_color","Window",Color("#d9f1fb"))
+	theme.set_constant("title_height","Window",36)
+	theme.set_constant("buttons_min_width","AcceptDialog",165)
+	theme.set_constant("buttons_min_height","AcceptDialog",46)
+	dialog.theme = theme
+	var width := minf(480.0,host.get_viewport_rect().size.x-76.0)
+	var content := rules_content(width)
+	dialog.add_child(content)
+	host.add_child(dialog)
 	dialog.close_requested.connect(dialog.queue_free)
 	dialog.confirmed.connect(dialog.queue_free)
-	dialog.popup_centered(Vector2i(420, 200))
+	dialog.popup_centered(Vector2i(ceili(width)+48,340))
 
-func show_smiles():
-	var menu := PopupMenu.new()
-	var smiles := ["😀", "😊", "👍", "❤️", "🎉"]
-	for i in range(smiles.size()):
-		menu.add_item(smiles[i], i)
-	menu.id_pressed.connect(func(id: int):
-		if id >= 0 and id < smiles.size():
-			var target := private_input if expanded and private_view_active and is_instance_valid(private_input) and is_instance_valid(private_thread) and private_thread.visible else input
-			target.insert_text_at_caret(smiles[id])
-			target.grab_focus()
-	)
-	menu.popup_hide.connect(menu.queue_free)
-	add_child(menu)
-	menu.popup_centered()
+static func rules_content(width: float) -> VBoxContainer:
+	var content := VBoxContainer.new()
+	content.custom_minimum_size.x = width
+	content.add_theme_constant_override("separation",13)
+	for text in ["1. Уважайте других игроков. Без оскорблений и угроз.",
+			"2. Не отправляйте спам, рекламу и подозрительные ссылки.",
+			"3. Не публикуйте личные данные, пароли и коды входа."]:
+		var rule := Label.new()
+		rule.text = text
+		rule.add_theme_font_size_override("font_size",21)
+		rule.custom_minimum_size.x = width
+		rule.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rule.add_theme_color_override("font_color",Color("#d7e8f4"))
+		content.add_child(rule)
+	return content
 
 func show_message_actions(index: int):
 	if index < 0 or index >= card_messages.size() or card_messages[index].is_empty():
@@ -1005,13 +1219,9 @@ func show_message_actions(index: int):
 	add_child(menu)
 	menu.add_item("Скрыть участника", 0)
 	menu.add_item("Написать лично", 2)
-	if int(message.get("message_id", 0)) > 0:
-		menu.add_item("Пожаловаться", 1)
 	menu.id_pressed.connect(func(id: int):
 		if id == 0:
 			mute_author(author)
-		elif id == 1:
-			open_report(int(message.get("message_id", 0)))
 		elif id == 2:
 			start_private_from_public(author, str(message.get("author_name", "Игрок")), str(message.get("avatar_id", "")))
 	)
@@ -1084,78 +1294,34 @@ func accept_pending_send(message_data: Dictionary):
 		if is_instance_valid(status):
 			status.text = "Сначала отправится предыдущее сообщение"
 
-func open_report(message_id: int):
-	if message_id <= 0 or reporting:
-		return
-	var dialog := ConfirmationDialog.new()
-	dialog.title = "Жалоба на сообщение"
-	dialog.dialog_text = "Опишите причину от 15 до 1000 символов."
-	dialog.ok_button_text = "Отправить"
-	dialog.cancel_button_text = "Отмена"
-	var reason := LineEdit.new()
-	reason.placeholder_text = "Причина жалобы"
-	reason.max_length = 1000
-	reason.custom_minimum_size = Vector2(300, 50)
-	dialog.add_child(reason)
-	add_child(dialog)
-	dialog.get_ok_button().disabled = true
-	reason.text_changed.connect(func(value: String):
-		dialog.get_ok_button().disabled = value.strip_edges().length() < 15
-	)
-	dialog.confirmed.connect(func():
-		var value := reason.text.strip_edges()
-		if value.length() < 15:
-			status.text = "Причина жалобы: не менее 15 символов"
-		else:
-			submit_report(message_id, value)
-		dialog.queue_free()
-	)
-	dialog.canceled.connect(dialog.queue_free)
-	dialog.close_requested.connect(dialog.queue_free)
-	dialog.popup_centered(Vector2i(420, 230))
-
-func submit_report(message_id: int, reason: String):
-	if reporting or message_id <= 0 or reason.length() < 15:
-		return
-	if VisualPreview.active():
-		status.text = "Жалоба недоступна в предпросмотре"
-		return
-	reporting = true
-	status.text = "Отправка жалобы…"
-	var response: Dictionary = await game.online_client.call_rpc("game_report_public_message", {"p_message_id": message_id, "p_reason": reason})
-	if not is_inside_tree():
-		return
-	reporting = false
-	status.text = "Жалоба отправлена" if response.ok else str(response.get("error", "Не удалось отправить жалобу"))
-
-func refresh_messages():
+func refresh_messages(background: bool = false):
 	if busy or not is_inside_tree():
 		return
 	if not expanded and is_instance_valid(game.home_chat_overlay):
 		return
 	if not game.text_chat_enabled:
-		status.text = "Текстовый чат выключен в настройках"
+		set_chat_status("Текстовый чат выключен в настройках")
 		return
 	if VisualPreview.active():
 		show_messages(demo_messages)
 		return
-	var room_id := int(ROOMS.get(game.city_server_id(game.city), 0))
+	var room_id := public_room_id()
 	if room_id == 0:
-		status.text = "Чат города недоступен"
+		set_chat_status("Чат города недоступен")
 		return
 	busy = true
 	request_kind = "refresh"
-	var response: Dictionary = await game.online_client.call_rpc("game_chat_messages_v2", {"p_room_id":room_id, "p_limit":30})
+	var response: Dictionary = await OnlineClient.request_rpc(game.online_client,"game_chat_messages_v2", {"p_room_id":room_id, "p_limit":30},true,background)
 	if not is_inside_tree():
 		return
 	busy = false
 	request_kind = ""
-	if room_id != int(ROOMS.get(game.city_server_id(game.city), 0)):
-		status.text = "Город изменился, обновляю чат"
+	if room_id != public_room_id():
+		set_chat_status("Город изменился, обновляю чат")
 		refresh_messages.call_deferred()
 		return
 	if not response.ok or not response.data is Array:
-		status.text = str(response.get("error", "Не удалось загрузить чат"))
+		set_chat_status(str(response.get("error", "Не удалось загрузить чат")))
 		dispatch_pending_send.call_deferred()
 		return
 	show_messages(response.data)
@@ -1175,6 +1341,26 @@ func show_messages(messages: Array):
 	for message in messages:
 		if message is Dictionary and str(message.get("author", "")) not in muted_authors:
 			ordered.append(message)
+	if not expanded:
+		var count := mini(PREVIEW_COUNT,ordered.size())
+		if count == 0:
+			set_chat_status("Пока нет сообщений")
+		else:
+			status.hide()
+			compact_history.show()
+			for i in range(PREVIEW_COUNT):
+				var row := compact_history.get_child(i) as Control
+				row.visible = i < count
+				if i >= count:
+					continue
+				var entry: Dictionary = ordered[count-1-i]
+				var author := row.get_node("ChatAuthor") as Label
+				var body := row.get_node("ChatBody") as Label
+				author.text = str(entry.get("author_name","Игрок")) + ":"
+				author.custom_minimum_size.x = minf(170.0,ceilf(author.get_theme_font("font").get_string_size(author.text,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x))
+				body.text = str(entry.get("body","")).replace("\n"," ").replace("\r"," ")
+		messages_updated.emit(messages)
+		return
 	ordered.reverse()
 	var start := maxi(0, ordered.size() - 5)
 	for i in range(start, ordered.size()):
@@ -1182,15 +1368,12 @@ func show_messages(messages: Array):
 		if message is Dictionary:
 			var content := str(message.get("body", "")).replace("\n", " ").replace("\r", " ")
 			var index := i - start
-			if expanded:
-				card_messages[index] = message.duplicate(true)
-				cards[index].show()
-				authors[index].text = str(message.get("author_name", "Игрок"))
-				stamps[index].text = str(message.get("created_at", "")).replace("T", " ").substr(11, 5)
-				portraits[index].texture = Characters.texture(str(message.get("avatar_id", "")), str(message.get("author", "")))
-				lines[index].text = content
-			else:
-				lines[index].text = "%s: %s" % [str(message.get("author_name", "Игрок")), content]
+			card_messages[index] = message.duplicate(true)
+			cards[index].show()
+			authors[index].text = str(message.get("author_name", "Игрок"))
+			stamps[index].text = str(message.get("created_at", "")).replace("T", " ").substr(11, 5)
+			portraits[index].texture = Characters.texture(str(message.get("avatar_id", "")), str(message.get("author", "")))
+			lines[index].text = content
 	status.text = "Общий чат" if not ordered.is_empty() else "Пока нет сообщений"
 	messages_updated.emit(messages)
 
@@ -1209,23 +1392,23 @@ func send_message():
 		input.clear()
 		show_messages(demo_messages)
 		return
-	var room_id := int(ROOMS.get(game.city_server_id(game.city), 0))
+	var room_id := public_room_id()
 	if room_id == 0:
-		status.text = "Чат города недоступен"
+		set_chat_status("Чат города недоступен")
 		return
 	var request := {"message":message, "room_id":room_id, "draft":original_text}
 	if busy:
 		if request_kind != "refresh":
-			status.text = "Сообщение уже отправляется"
+			set_chat_status("Сообщение уже отправляется")
 			return
 		if not active_send.is_empty() and active_send == request:
-			status.text = "Сообщение уже отправляется"
+			set_chat_status("Сообщение уже отправляется")
 			return
 		if not pending_send.is_empty():
-			status.text = "Дождитесь отправки ожидающего сообщения"
+			set_chat_status("Дождитесь отправки ожидающего сообщения")
 			return
 		pending_send = request
-		status.text = "Сообщение отправится после обновления"
+		set_chat_status("Сообщение отправится после обновления")
 		return
 	await send_message_snapshot(request)
 
@@ -1233,8 +1416,8 @@ func send_message_snapshot(request: Dictionary):
 	if not is_inside_tree() or busy or request.is_empty():
 		return
 	var room_id := int(request.get("room_id", 0))
-	if room_id == 0 or room_id != int(ROOMS.get(game.city_server_id(game.city), 0)):
-		status.text = "Сообщение не отправлено: город изменился"
+	if room_id == 0 or room_id != public_room_id():
+		set_chat_status("Сообщение не отправлено: город изменился")
 		return
 	active_send = request.duplicate(true)
 	busy = true
@@ -1246,7 +1429,7 @@ func send_message_snapshot(request: Dictionary):
 	request_kind = ""
 	active_send.clear()
 	if not response.ok:
-		status.text = str(response.get("error", "Не удалось отправить сообщение"))
+		set_chat_status(str(response.get("error", "Не удалось отправить сообщение")))
 	else:
 		status.text = "Сообщение отправлено"
 	if response.ok and input.text == str(request.get("draft", "")):
@@ -1261,7 +1444,7 @@ func dispatch_pending_send():
 		return
 	var request := pending_send.duplicate(true)
 	pending_send.clear()
-	if int(request.get("room_id", 0)) != int(ROOMS.get(game.city_server_id(game.city), 0)):
-		status.text = "Сообщение не отправлено: город изменился"
+	if int(request.get("room_id", 0)) != public_room_id():
+		set_chat_status("Сообщение не отправлено: город изменился")
 		return
 	send_message_snapshot(request)

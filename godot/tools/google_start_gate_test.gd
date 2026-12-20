@@ -16,10 +16,34 @@ class AuthFixture extends Node:
 		await get_tree().process_frame
 		return {"ok": valid, "error": "Login required"}
 
-	func call_rpc(name: String, _payload: Dictionary = {}) -> Dictionary:
+	func call_rpc(name: String, _payload: Dictionary = {}, _authenticated: bool = true) -> Dictionary:
 		if name == "city_my_progress":
 			return {"ok": true, "data": []}
 		return {"ok": false}
+
+class RequestFixture extends "res://online/client.gd":
+	signal finish_first
+	signal finish_second
+	signal finish_background
+	signal finished(path: String)
+	func _perform_api(path: String, _payload: Dictionary, _use_session: bool) -> Dictionary:
+		if path == "/first":
+			await finish_first
+			return {"ok":true}
+		if path == "/rest/v1/rpc/background_status" or path.contains("income_upgrade_action") or path.contains("confirmed_taps_v4"):
+			await finish_background
+			return {"ok":true}
+		await finish_second
+		return {"ok":false}
+	func start_background() -> void:
+		await call_background_rpc("background_status",{},false)
+	func start_settlement() -> void:
+		await call_rpc("game_personal_income_upgrade_action_v1",{"p_action":"settle"},false)
+	func start_tap_batch() -> void:
+		await call_rpc("city_record_confirmed_taps_v4",{},false)
+	func start_request(path: String) -> void:
+		await call_api(path,{})
+		finished.emit(path)
 
 class GameFixture extends "res://main.gd":
 	var auth := AuthFixture.new()
@@ -63,9 +87,37 @@ func _test() -> void:
 		return
 	game.auth.valid = true
 	await game.restore_login()
-	if not game.game_unlocked or not game.wizard_active or game.auth.calls != 2:
+	if not game.game_unlocked or not game.wizard_active or not is_instance_valid(game.fast_start) or game.auth.calls != 2:
 		_fail("Verified session must continue into onboarding")
 		return
+	var requests := RequestFixture.new()
+	root.add_child(requests)
+	requests.request_activity_changed.connect(game.set_hud_request_activity)
+	requests.start_background()
+	requests.start_settlement()
+	requests.start_tap_batch()
+	if game.hud_loading_spinner.visible or game.hud_loading_active != 0:
+		_fail("Background status, settlements and tap batches must not light the loader")
+		return
+	requests.start_request("/first")
+	requests.start_request("/second")
+	var spinner := game.hud_loading_spinner
+	if not spinner.visible or spinner.mouse_filter != Control.MOUSE_FILTER_IGNORE or game.hud_loading_active != 2:
+		_fail("Shared loading spinner must start for two overlapping requests without blocking clicks")
+		return
+	await create_timer(0.20).timeout
+	requests.finish_first.emit()
+	await process_frame
+	if not spinner.visible or game.hud_loading_active != 1:
+		_fail("The spinner must stay visible while the second request runs")
+		return
+	requests.finish_second.emit()
+	await process_frame
+	if spinner.visible or spinner.is_processing() or game.hud_loading_active != 0:
+		_fail("An unsuccessful final request must still clear the shared spinner")
+		return
+	requests.finish_background.emit()
+	requests.queue_free()
 	print("PASS fresh Google gate, rejected cached session, verified Google resume")
 	quit(0)
 

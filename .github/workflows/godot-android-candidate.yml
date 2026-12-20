@@ -1,4 +1,4 @@
-name: Vozrozhdenie ChR 0.9.5 QA APK
+name: Vozrozhdenie ChR 0.9.6 QA APK
 on:
   pull_request:
     types: [labeled]
@@ -125,7 +125,7 @@ jobs:
           test -s "$HOME/.local/share/godot/export_templates/4.7.2.stable/android_release.apk"
           sed -i "s|^keystore/release=.*|keystore/release=\"$HOME/.android/debug.keystore\"|" godot/export_presets.cfg
           "$ANDROID_HOME/platform-tools/adb" start-server
-          godot --headless --verbose --path godot --export-release Android "$PWD/godot/build/vozrozhdenie-android.apk"
+          godot --headless --verbose --path godot --export-release "Android QA: City Coming Soon" "$PWD/godot/build/vozrozhdenie-android.apk"
           test -s godot/build/vozrozhdenie-android.apk
           expected_cert="$(keytool -exportcert -alias androiddebugkey -keystore "$HOME/.android/debug.keystore" -storepass android | sha256sum | cut -d' ' -f1)"
           actual_cert="$("$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --print-certs godot/build/vozrozhdenie-android.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
@@ -134,13 +134,13 @@ jobs:
           test "$actual_cert" = "9df9e550a8d0723bc539b7f495ece68a198a4a9b41efc6c850c661482869fc50"
           badging="$("$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging godot/build/vozrozhdenie-android.apk)"
           printf '%s\n' "$badging" | sed -n '/^package: /p; /^application-label:/p'
-          grep -Fq "package: name='com.vozrozhdenie.chr.prototype' versionCode='14' versionName='0.9.5'" <<< "$badging"
+          grep -Fq "package: name='com.vozrozhdenie.chr.prototype' versionCode='15' versionName='0.9.6'" <<< "$badging"
           grep -Fq "targetSdkVersion:'36'" <<< "$badging"
           printf 'APK signing certificate SHA-256: %s\n' "$actual_cert"
           sha256sum godot/build/vozrozhdenie-android.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: vozrozhdenie-chr-0.9.5-apk
+          name: vozrozhdenie-chr-0.9.6-city-soon-apk
           path: godot/build/vozrozhdenie-android.apk
           retention-days: 90
           if-no-files-found: error

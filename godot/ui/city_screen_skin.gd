@@ -59,6 +59,8 @@ static func panel(parent: Node, fill: Color, edge := Color.TRANSPARENT, border :
 	var shell := PanelContainer.new()
 	shell.add_theme_stylebox_override("panel",frame(fill,edge,border,inset))
 	parent.add_child(shell)
+	if fill == DARK or fill == DARK_CARD:
+		preload("res://ui/tap_reference.gd").add_live_reflection(shell,16,0.57)
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation",8)
 	shell.add_child(content)
