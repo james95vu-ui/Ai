@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="438" viewBox="0 0 512 438">
+  <defs>
+    <linearGradient id="hero" x1="0%" y1="0%" x2="0%" y2="100%" gradientUnits="objectBoundingBox">
+      <stop stop-color="#293b51" stop-opacity=".93"/>
+      <stop offset=".46" stop-color="#18293d" stop-opacity=".89"/>
+      <stop offset="1" stop-color="#081423" stop-opacity=".82"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="0%" y2="100%" gradientUnits="objectBoundingBox">
+      <stop stop-color="#fff1b7"/>
+      <stop offset=".25" stop-color="#eac276"/>
+      <stop offset=".61" stop-color="#9f7738"/>
+      <stop offset="1" stop-color="#e3b364"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0%" y1="0%" x2="0%" y2="100%" gradientUnits="objectBoundingBox">
+      <stop stop-color="#344862" stop-opacity=".89"/>
+      <stop offset=".54" stop-color="#223349" stop-opacity=".84"/>
+      <stop offset="1" stop-color="#142437" stop-opacity=".78"/>
+    </linearGradient>
+    <linearGradient id="silver" x1="0%" y1="0%" x2="0%" y2="100%" gradientUnits="objectBoundingBox">
+      <stop stop-color="#a1afc0" stop-opacity=".84"/>
+      <stop offset=".45" stop-color="#76889e" stop-opacity=".66"/>
+      <stop offset="1" stop-color="#52647d" stop-opacity=".64"/>
+    </linearGradient>
+    <linearGradient id="button" x1="0%" y1="0%" x2="0%" y2="100%" gradientUnits="objectBoundingBox">
+      <stop stop-color="#ffd984"/>
+      <stop offset=".48" stop-color="#f8bc52"/>
+      <stop offset=".52" stop-color="#f3b045"/>
+      <stop offset="1" stop-color="#d99425"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#bd8d49" stop-opacity=".23"/>
+      <stop offset="1" stop-color="#bd8d49" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="glint">
+      <stop stop-color="#fcdd9b" stop-opacity="0"/>
+      <stop offset=".54" stop-color="#fcdd9b" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#fcdd9b" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Active mission: beveled double frame, cut corners and warm illustration light. -->
+  <path d="M21 5H491L507 21V205L491 221H21L5 205V21Z" fill="#020914" fill-opacity=".72"/>
+  <path d="M20 3H492L509 20V205L492 222H20L3 205V20Z" fill="url(#hero)" stroke="url(#gold)" stroke-width="2.6"/>
+  <path d="M23 8H489L504 23V202L489 217H23L8 202V23Z" fill="none" stroke="#f6d495" stroke-opacity=".31"/>
+  <ellipse cx="371" cy="104" rx="131" ry="99" fill="url(#light)"/>
+  <path d="M312 21h82l20 20h70M368 30h39l20 20h61M353 189h38l19-19h71M380 199h23l19-19h69" fill="none" stroke="#c6a16c" stroke-opacity=".13"/>
+  <path d="M73 9H443" stroke="url(#glint)" stroke-width="1.5"/>
+  <g fill="none" stroke="#ffe0a0" stroke-width="1.6" stroke-linecap="round">
+    <path d="M4 35V20L20 4H36M10 24L24 10H35M508 35V20L492 4H476M502 24L488 10H477M4 190v15l16 16h16M10 201l14 14h11M508 190v15l-16 16h-16M502 201l-14 14h-11"/>
+  </g>
+  <g fill="#f3ce86">
+    <path d="M19 11l3 3-3 3-3-3zM493 11l3 3-3 3-3-3zM19 208l3 3-3 3-3-3zM493 208l3 3-3 3-3-3z"/>
+  </g>
+
+  <!-- Progress header: cool translucent inset, with thin warm top highlight. -->
+  <g transform="translate(0 228)">
+    <rect x="3" y="3" width="506" height="76" rx="15" fill="url(#glass)" stroke="url(#silver)" stroke-width="2"/>
+    <rect x="7" y="7" width="498" height="68" rx="11" fill="none" stroke="#b3c4d6" stroke-opacity=".18"/>
+    <path d="M66 4H446" stroke="url(#glint)"/>
+    <path d="M16 9l-7 7v12M496 9l7 7v12" fill="none" stroke="#e9c278" stroke-opacity=".62"/>
+  </g>
+
+  <!-- Daily rows and the chest button share a restrained cold glass surface. -->
+  <g transform="translate(0 312)">
+    <rect x="2" y="2" width="508" height="50" rx="11" fill="url(#glass)" stroke="url(#silver)" stroke-width="2"/>
+    <path d="M13 5H499" stroke="#c6d9ee" stroke-opacity=".27"/>
+    <path d="M14 49H498" stroke="#081524" stroke-opacity=".60"/>
+  </g>
+
+  <!-- Primary action, with a bright edge and a darker lower bevel. -->
+  <g transform="translate(0 371)">
+    <path d="M15 5H497L508 16V50L497 62H15L4 50V16Z" fill="#321b0b"/>
+    <path d="M14 2H498L510 14V47L498 59H14L2 47V14Z" fill="url(#button)" stroke="#f3cc77" stroke-width="2"/>
+    <path d="M17 6H495L506 17V44L495 55H17L6 44V17Z" fill="none" stroke="#fff1a7" stroke-opacity=".62"/>
+    <path d="M45 6H465" stroke="url(#glint)" stroke-width="2"/>
+    <path d="M22 56h468" stroke="#935d19" stroke-opacity=".57"/>
+  </g>
+</svg>

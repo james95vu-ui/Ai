@@ -11,12 +11,13 @@ config_version=5
 [application]
 
 config/name="Возрождение ЧР"
+config/version="0.9.8"
 run/main_scene="res://main.tscn"
 config/use_custom_user_dir=true
-config/custom_user_dir_name="Vozrozhdenie-MCP-Preview"
+config/custom_user_dir_name="Vozrozhdenie-CHR-CleanStart"
 config/features=PackedStringArray("4.7")
 boot_splash/show_image=false
-config/icon="res://assets/redesign/icons/city-silhouette.svg"
+config/icon="res://ui/launcher_winter.png"
 
 [display]
 
@@ -29,6 +30,14 @@ window/handheld/orientation=1
 [editor_plugins]
 
 enabled=PackedStringArray("res://addons/city_voice/plugin.cfg")
+
+[gui]
+
+theme/custom_font="res://ui/visual_refresh/fonts/RussoOne-Regular.ttf"
+
+[input_devices]
+
+sensors/enable_accelerometer=true
 
 [rendering]
 

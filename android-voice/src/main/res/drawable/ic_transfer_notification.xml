@@ -1,0 +1,26 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:name="roof"
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M12,2.4 L14,4.35 H13.55 L15.25,6.1 H14.75 L16.55,7.88 H15.98 L17.35,9.43 H6.65 L8.02,7.88 H7.45 L9.25,6.1 H8.75 L10.45,4.35 H10 Z M9.02,7.3 H14.98 L15.62,8 H8.38 Z" />
+    <path
+        android:name="tower"
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M9.28,10.36 H14.72 L16.2,21.32 H7.8 Z M11.4,11.85 H12.6 V14.1 H11.4 Z M11.34,15.64 H12.66 V18.25 H11.34 Z M9.28,19.5 H14.72 L14.86,20.18 H9.14 Z" />
+    <path
+        android:name="mountains"
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M1.65,19.72 L5.55,14.4 L7.65,17.13 L7.35,19.72 Z M2.84,18.76 H3.62 L5.58,16.14 L6.79,17.72 L6.96,16.95 L5.56,15.35 Z M16.39,17.15 L18.75,13.87 L22.35,19.72 H16.75 Z M17.05,17.68 L18.76,15.37 L20.94,18.9 H20.25 L18.73,16.5 L17.22,18.43 Z" />
+    <path
+        android:name="snow"
+        android:fillColor="#FFFFFFFF"
+        android:fillType="nonZero"
+        android:pathData="M19.47,3.15 H20.33 V8.25 H19.47 Z M17.48,4.03 L22.36,6.78 L21.93,7.53 L17.05,4.78 Z M17.05,6.78 L21.93,4.03 L22.36,4.78 L17.48,7.53 Z" />
+</vector>

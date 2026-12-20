@@ -1,10 +1,11 @@
-﻿extends VBoxContainer
+extends VBoxContainer
 
+const OnlineClient = preload("res://online/client.gd")
 const ChatArt = preload("res://ui/chat_art.gd")
+const HomeChat = preload("res://ui/home_chat.gd")
 const ChatStyles = preload("res://ui/chat_styles.gd")
 const Emblems = preload("res://ui/player_emblems.gd")
 const Characters = preload("res://ui/character_avatars.gd")
-const VoiceControls = preload("res://ui/city_voice_controls.gd")
 
 const ROOM_IDS = {"achkhoy_martan":1,"argun":2,"grozny":3,"gudermes":4,"kurchaloy":5,"oyskhara":6,"sernovodskoye":7,"shali":8,"shatoy":9,"urus_martan":10}
 var api: Node
@@ -22,7 +23,7 @@ var timer: Timer
 var active_room = 0
 var room_title = ""
 var muted_authors: Array = []
-var report_input: LineEdit
+var public_drafts: Dictionary = {}
 var project_filter: LineEdit
 var project_rows: Array = []
 var project_list: VBoxContainer
@@ -45,23 +46,21 @@ func configure(client: Node, owner: Control, screen: String):
 	api = client
 	host = owner
 	mode = screen
-	if FileAccess.file_exists("user://chat_mutes.json"):
-		var f = FileAccess.open("user://chat_mutes.json",FileAccess.READ)
-		if f:
-			var stored = JSON.parse_string(f.get_as_text())
-			if stored is Array:
-				muted_authors = stored
+	muted_authors = read_muted_authors()
 	add_theme_constant_override("separation",10)
 	status = host.label("Подключение…",18)
+	if screen in ["chat","chat_rooms"]:
+		status.custom_minimum_size.y = 48
+		status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(status)
 	results = VBoxContainer.new()
 	results.add_theme_constant_override("separation",7)
-	if screen in ["chat","voice","chat_rooms"]:
+	if screen in ["chat","chat_rooms"]:
 		size_flags_vertical = Control.SIZE_EXPAND_FILL
 		results.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(results)
 	timer = Timer.new()
-	timer.wait_time = 12 if screen in ["chat","voice","chat_rooms"] else 30
+	timer.wait_time = 12 if screen in ["chat","chat_rooms"] else 30
 	timer.timeout.connect(auto_refresh)
 	add_child(timer)
 	timer.start()
@@ -100,7 +99,7 @@ func begin() -> bool:
 	if busy or not alive():
 		return false
 	busy = true
-	if not (mode in ["cities","players","chat","voice"] and results.get_child_count() > 0):
+	if not (mode in ["cities","players","chat"] and results.get_child_count() > 0):
 		status.text = "Соединение с сервером…"
 	return true
 
@@ -109,26 +108,27 @@ func finish(response: Dictionary):
 		return
 	busy = false
 	status.text = "● Онлайн" if response.ok else str(response.get("error","Ошибка"))
+	if not response.ok and mode in ["cities","players"]:
+		status.text = "Не удалось загрузить рейтинг. Попробуй ещё раз."
 	status.add_theme_color_override("font_color",Color("#7bdca1") if response.ok else Color("#ffb9a2"))
+	if mode == "chat":
+		host.appearance.apply_node(status)
 
 func auto_refresh():
-	if mode in ["cities","players","chat","voice"]:
-		refresh_page()
+	if mode in ["cities","players","chat"] and not has_node("ChatRulesLayer"):
+		refresh_page(true)
 
-func refresh_page():
-	if VisualPreview.web() and mode in ["chat","voice"]:
+func refresh_page(background: bool = false):
+	if VisualPreview.web() and mode in ["chat"]:
 		membership = {"city_name":host.city,"city_id":host.city_server_id(host.city)}
 		status.text = "Предпросмотр • локальная переписка"
-		if mode == "voice":
-			reset_results()
-			voice_screen()
-		else:
-			render_chat(preview_messages)
+		room_id = selected_public_room()
+		render_chat([] if room_id == HomeChat.GENERAL_ROOM else preview_messages)
 		return
 	if not begin():
 		return
 	if mode == "cities":
-		var response = await api.call_rpc("city_leaderboard",{},false)
+		var response = await OnlineClient.request_rpc(api,"city_leaderboard",{},false,background)
 		if not alive():
 			return
 		finish(response)
@@ -156,9 +156,11 @@ func refresh_page():
 			add_button("Открыть профиль",host.online_page.bind("account"))
 		else:
 			note("Требуется Google","Повторите подключение к интернету или перезапустите игру для входа.")
+			if OS.get_name() == "Windows" and not VisualPreview.active():
+				add_button("Войти через Google",host.open_online_google_login)
 			add_refresh()
 		return
-	var session = await api.ensure_session()
+	var session = await api.ensure_session(false,false) if background and api.has_method("call_background_rpc") else await api.ensure_session()
 	if not alive():
 		return
 	if not session.ok:
@@ -170,7 +172,7 @@ func refresh_page():
 		await owner_page()
 		return
 	if mode == "players":
-		var response = await api.call_rpc("game_tap_ranking_v2",{"p_limit":50})
+		var response = await OnlineClient.request_rpc(api,"game_tap_ranking_v2",{"p_limit":50},true,background)
 		if not alive():
 			return
 		finish(response)
@@ -183,7 +185,7 @@ func refresh_page():
 		elif results.get_child_count() == 0:
 			add_refresh()
 		return
-	var progress = await api.call_rpc("city_my_progress")
+	var progress = await OnlineClient.request_rpc(api,"city_my_progress",{},true,background)
 	if not alive():
 		return
 	if not progress.ok:
@@ -193,7 +195,6 @@ func refresh_page():
 	if progress.data is Array and not progress.data.is_empty():
 		membership = progress.data[0]
 	if membership.is_empty():
-		host.voice_session.leave()
 		finish(progress)
 		reset_results()
 		note("Город ещё не подключён","Для онлайн-функций используется уже выбранный в игре город: "+str(host.city))
@@ -204,7 +205,6 @@ func refresh_page():
 			add_button("Подключить "+str(host.city),join_city.bind(city_id))
 		return
 	if str(membership.get("city_name","")) != str(host.city):
-		host.voice_session.leave()
 		finish(api.failure("Города не совпадают"))
 		reset_results()
 		note("Разные города в старой версии","В игре: "+str(host.city)+" • На сервере: "+str(membership.get("city_name",""))+". Прогресс не изменён. Требуется отдельное согласование.")
@@ -232,12 +232,12 @@ func refresh_page():
 	if mode == "chat_rooms":
 		await load_projects()
 		return
-	if mode in ["chat","voice"]:
-		room_id = active_room if active_room > 0 else int(ROOM_IDS.get(str(membership.city_id),0))
+	if mode in ["chat"]:
+		room_id = selected_public_room()
 		if room_id == 0:
 			finish(api.failure("Чат не найден"))
 			return
-		var response = await api.call_rpc("game_chat_messages_v2",{"p_room_id":room_id,"p_limit":30})
+		var response = await OnlineClient.request_rpc(api,"game_chat_messages_v2",{"p_room_id":room_id,"p_limit":30},true,background)
 		if not alive():
 			return
 		finish(response)
@@ -246,24 +246,8 @@ func refresh_page():
 		elif not is_instance_valid(message_list):
 			reset_results()
 			chat_heading()
-			chat_tabs(mode == "voice")
-			voice_card(false)
-			note("Текстовый чат недоступен","Попробуйте обновить сообщения. Голосовая комната подключается отдельно.")
+			note("Текстовый чат недоступен","Попробуйте обновить сообщения.")
 			add_refresh()
-		return
-	if mode == "mayor":
-		var response = await api.call_rpc("city_mayor_overview",{"p_city_id":str(membership.city_id)})
-		if not alive():
-			return
-		finish(response)
-		reset_results()
-		if response.ok and response.data is Array and not response.data.is_empty():
-			var term: Dictionary = response.data[0]
-			note("Срок полномочий","До "+str(term.term_ends_at)+" • Заместителей "+str(term.deputies))
-			note("Вклад за прошлую неделю",str(term.points_last_week))
-		elif response.ok:
-			note("Мэр пока не назначен","Сервер не вернул действующего мэра.")
-		add_refresh()
 		return
 	finish(api.failure("Неизвестный раздел"))
 
@@ -372,9 +356,8 @@ func load_projects():
 	finish(response)
 	reset_results()
 	chat_heading()
-	chat_tabs(false)
 	note("Комнаты строительства","Общайтесь с участниками своего города и отдельных объектов.")
-	add_button("Общий чат города",open_city_chat)
+	add_button("Чат города",open_city_chat)
 	if not response.ok or not response.data is Array:
 		add_refresh()
 		return
@@ -400,12 +383,29 @@ func filter_projects(query: String):
 			continue
 		project_list.add_child(host.button(title,open_project_chat.bind(int(project.project_id)),58,20))
 
+func selected_public_room() -> int:
+	if active_room > 0:
+		return active_room
+	if host.home_chat_general:
+		return HomeChat.GENERAL_ROOM
+	return int(ROOM_IDS.get(str(membership.get("city_id","")),0))
+
 func open_city_chat():
+	select_public_room(false)
+
+func select_public_room(general: bool) -> void:
 	if busy or not host.text_chat_enabled:
 		return
+	if mode == "chat" and active_room == 0 and host.home_chat_general == general and is_instance_valid(message_list):
+		return
+	if is_instance_valid(input):
+		public_drafts[room_id] = input.text
+	host.home_chat_general = general
 	active_room = 0
 	room_title = ""
 	mode = "chat"
+	reset_results()
+	chat_heading()
 	refresh_page()
 
 func open_project_chat(id: int):
@@ -423,42 +423,80 @@ func open_project_chat(id: int):
 	mode = "chat"
 	refresh_page()
 
+func chat_button(button: Button, selected := false) -> void:
+	button.set_meta("selected",selected)
+	button.add_theme_constant_override("outline_size",0)
+	for state in ["normal","hover","pressed","focus","disabled"]:
+		var box: StyleBoxFlat = host.profile_card_style(selected)
+		box.set_content_margin_all(4)
+		button.add_theme_stylebox_override(state,box)
+
+func show_chat_rules() -> void:
+	if has_node("ChatRulesLayer"):
+		return
+	var layer := CanvasLayer.new()
+	layer.name = "ChatRulesLayer"
+	layer.layer = 90
+	host.chat_rules_layer = layer
+	add_child(layer)
+	var shade := ColorRect.new()
+	shade.color = Color("#071421aa")
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	shade.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel := PanelContainer.new()
+	panel.set_meta("appearance_modal_panel",true)
+	var style: StyleBoxFlat = host.profile_card_style()
+	style.bg_color.a = 0.96
+	style.set_content_margin_all(24)
+	panel.add_theme_stylebox_override("panel",style)
+	center.add_child(panel)
+	preload("res://ui/tap_reference.gd").add_live_reflection(panel,14,0.55)
+	var content := HomeChat.rules_content(minf(480.0,get_viewport_rect().size.x-76.0))
+	panel.add_child(content)
+	var title: Label = host.label("Правила чата",28)
+	content.add_child(title)
+	content.move_child(title,0)
+	var done: Button = host.button("Понятно",layer.queue_free,54,21)
+	done.name = "ChatRulesDone"
+	chat_button(done,true)
+	content.add_child(done)
+	done.focus_next = NodePath(".")
+	done.focus_previous = NodePath(".")
+	done.grab_focus()
+
 func chat_heading():
 	var banner = PanelContainer.new()
-	banner.add_theme_stylebox_override("panel",host.reference_frame("header_frame"))
-	banner.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	banner.custom_minimum_size.x = 445
+	banner.add_theme_stylebox_override("panel",host.profile_card_style())
+	banner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preload("res://ui/tap_reference.gd").add_live_reflection(banner,14,0.60)
 	results.add_child(banner)
 	var v = VBoxContainer.new()
 	v.add_theme_constant_override("separation",0)
 	banner.add_child(v)
-	var title: Label = host.label("Чат города",32,Color("#fff6dc"))
+	var title: Label = host.label("Общий чат" if active_room == 0 and host.home_chat_general and mode == "chat" else "Чат города",32,Color("#fff6dc"))
 	title.add_theme_color_override("font_shadow_color",Color("#020e09"))
 	title.add_theme_constant_override("shadow_offset_y",2)
 	v.add_child(title)
-	v.add_child(host.label(str(membership.get("city_name","")),22))
-
-func chat_tabs(voice_selected: bool):
-	var tabs = HBoxContainer.new()
-	tabs.add_theme_constant_override("separation",6)
-	results.add_child(tabs)
-	var text_button = host.button("Текстовый чат",open_city_chat,62,20)
-	var voice_button = host.button("Голосовой чат",open_voice_page,62,20)
-	text_button.disabled = not host.text_chat_enabled
-	voice_button.disabled = not host.voice_chat_enabled
-	ChatArt.decorate(text_button,"dark" if voice_selected else "gold")
-	ChatArt.decorate(voice_button,"gold" if voice_selected else "dark")
-	ChatArt.button_icon(text_button,load("res://assets/redesign/icons/text-chat.svg"),28)
-	ChatArt.button_icon(voice_button,load("res://assets/redesign/icons/voice.svg"),28)
-	for tab in [text_button,voice_button]:
-		tab.clip_text = true
-		tabs.add_child(tab)
-
-func open_voice_page():
-	if busy or not host.voice_chat_enabled:
-		return
-	mode = "voice"
-	refresh_page()
+	v.add_child(host.label("Все города" if active_room == 0 and host.home_chat_general and mode == "chat" else str(membership.get("city_name","")),22))
+	if mode == "chat":
+		var scope := HBoxContainer.new()
+		scope.add_theme_constant_override("separation",8)
+		results.add_child(scope)
+		for general in [false,true]:
+			var selected: bool = active_room == 0 and host.home_chat_general == general
+			var tab: Button = host.button("Общий чат" if general else "Чат города",select_public_room.bind(general),50,18)
+			tab.name = "OnlineGlobalChat" if general else "OnlineCityChat"
+			tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			chat_button(tab,selected)
+			scope.add_child(tab)
+		var rules: Button = host.button("Правила",show_chat_rules,50,17)
+		rules.name = "OnlineChatRules"
+		chat_button(rules)
+		scope.add_child(rules)
 
 func chat_left_label(value: String, size: int, color: Color = Color.WHITE) -> Label:
 	var l: Label = host.label(value,size,color)
@@ -466,33 +504,31 @@ func chat_left_label(value: String, size: int, color: Color = Color.WHITE) -> La
 	return l
 
 func render_chat(messages: Array):
+	muted_authors = read_muted_authors()
 	var first = not is_instance_valid(message_list) or rendered_room != room_id or rendered_mode != mode
 	if first:
 		reset_results()
 		rendered_room = room_id
 		rendered_mode = mode
 		chat_heading()
-		chat_tabs(mode == "voice")
-		if host.voice_session.active():
-			voice_card(false)
 		var bar = HBoxContainer.new()
 		bar.add_theme_constant_override("separation",8)
 		results.add_child(bar)
-		var title = room_title if room_title != "" else "Общий чат"
+		var title = room_title if room_title != "" else "Сообщения"
 		var title_label = chat_left_label(title,20,Color("#eac477"))
 		title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bar.add_child(title_label)
 		var rooms = host.button("",open_room_list,42,18)
 		rooms.custom_minimum_size.x = 52
 		rooms.size_flags_horizontal = Control.SIZE_SHRINK_END
-		rooms.tooltip_text = "Комнаты строительства"
-		ChatArt.decorate(rooms)
+		rooms.accessibility_name = "Комнаты строительства"
+		chat_button(rooms)
 		ChatArt.button_icon(rooms,ChatArt.icon("rooms"),27)
 		bar.add_child(rooms)
 		var hidden = host.button("•••",show_muted,42,18)
 		hidden.custom_minimum_size.x = 50
 		hidden.size_flags_horizontal = Control.SIZE_SHRINK_END
-		ChatArt.decorate(hidden)
+		chat_button(hidden)
 		bar.add_child(hidden)
 		message_scroll = ScrollContainer.new()
 		message_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -512,6 +548,7 @@ func render_chat(messages: Array):
 		composer.add_child(line)
 		input = LineEdit.new()
 		input.name = "ChatInput"
+		input.text = str(public_drafts.get(room_id,""))
 		input.placeholder_text = "Написать сообщение…"
 		input.max_length = 1000
 		input.custom_minimum_size.y = 64
@@ -522,13 +559,13 @@ func render_chat(messages: Array):
 		input.text_submitted.connect(func(_value): send_message())
 		line.add_child(input)
 		var send = host.button("",send_message,62,24)
-		ChatArt.decorate(send,"gold")
+		chat_button(send,true)
 		ChatArt.button_icon(send,ChatArt.icon("send"),38)
 		send.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		send.custom_minimum_size.x = 72
 		send.size_flags_horizontal = Control.SIZE_SHRINK_END
 		send.name = "ChatSend"
-		send.tooltip_text = "Отправить сообщение"
+		send.accessibility_name = "Отправить сообщение"
 		line.add_child(send)
 	var signature = JSON.stringify([messages,muted_authors,host.equipped_cosmetics.chat,host.equipped_cosmetics.chat_bg])
 	if signature == message_signature:
@@ -564,7 +601,8 @@ func message_card(msg: Dictionary, animate: bool):
 	row.add_theme_constant_override("separation",10)
 	message_list.add_child(row)
 	var avatar = Characters.view(str(msg.get("avatar_id","")),str(msg.get("author","")),56)
-	Characters.add_gold_ring(avatar)
+	if not avatar.texture is AtlasTexture:
+		Characters.add_gold_ring(avatar)
 	avatar.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	var author_name = str(msg.get("author_name","Игрок"))
 	if not own:
@@ -589,7 +627,7 @@ func message_card(msg: Dictionary, animate: bool):
 		var menu = host.button("•••",func(): show_message_actions(msg),28,16)
 		menu.size_flags_horizontal = Control.SIZE_SHRINK_END
 		menu.custom_minimum_size.x = 42
-		ChatArt.decorate(menu)
+		chat_button(menu)
 		heading.add_child(menu)
 	var bubble = PanelContainer.new()
 	bubble.add_theme_stylebox_override("panel",ChatArt.surface("own" if own else "bubble"))
@@ -607,12 +645,9 @@ func show_message_actions(msg: Dictionary):
 	var menu = PopupMenu.new()
 	add_child(menu)
 	menu.add_item("Скрыть участника",0)
-	menu.add_item("Пожаловаться",1)
 	menu.id_pressed.connect(func(id):
 		if id == 0:
 			mute_author(str(msg.author))
-		elif id == 1:
-			open_report(int(msg.message_id))
 	)
 	menu.popup_hide.connect(menu.queue_free)
 	menu.popup_centered()
@@ -621,10 +656,29 @@ func save_mutes():
 	var f = FileAccess.open("user://chat_mutes.json",FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(muted_authors))
+		f.flush()
+		f.close()
+
+func read_muted_authors() -> Array:
+	if not FileAccess.file_exists("user://chat_mutes.json"):
+		return []
+	var f = FileAccess.open("user://chat_mutes.json",FileAccess.READ)
+	if f == null:
+		return []
+	var stored: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	if not stored is Array:
+		return []
+	var result: Array = []
+	for author in stored:
+		if author is String and not author.is_empty() and author not in result:
+			result.append(author)
+	return result
 
 func mute_author(author: String):
 	if busy:
 		return
+	muted_authors = read_muted_authors()
 	if author not in muted_authors:
 		muted_authors.append(author)
 		save_mutes()
@@ -633,6 +687,7 @@ func mute_author(author: String):
 func show_muted():
 	if busy:
 		return
+	muted_authors = read_muted_authors()
 	mode = "muted"
 	reset_results()
 	note("Скрытые участники","Сообщения этих участников скрываются только на вашем устройстве.")
@@ -647,35 +702,6 @@ func unmute_author(author: String):
 func return_to_chat():
 	mode = "chat"
 	refresh_page()
-
-func open_report(id: int):
-	if busy:
-		return
-	mode = "report"
-	reset_results()
-	note("Жалоба на сообщение","Укажите причину от 15 до 1000 символов. Жалоба поступит модераторам.")
-	report_input = LineEdit.new()
-	report_input.max_length = 1000
-	report_input.placeholder_text = "Причина жалобы"
-	report_input.custom_minimum_size.y = 60
-	results.add_child(report_input)
-	add_button("Отправить жалобу",submit_report.bind(id))
-	add_button("Отмена",return_to_chat)
-
-func submit_report(id: int):
-	if not is_instance_valid(report_input) or not begin():
-		return
-	var reason = report_input.text.strip_edges()
-	if reason.length() < 15:
-		finish(api.failure("Укажите причину подробнее"))
-		return
-	var response = await api.call_rpc("game_report_public_message",{"p_message_id":id,"p_reason":reason})
-	if not alive():
-		return
-	finish(response)
-	if response.ok:
-		mode = "chat"
-		refresh_page()
 
 func owner_page():
 	var rights = await api.call_rpc("game_is_owner")
@@ -694,7 +720,7 @@ func owner_page():
 			finish(response)
 			reset_results()
 			if response.ok and response.data is Dictionary:
-				for item in [["users","Аккаунты"],["members","Участники"],["pending_complaints","Жалобы"],["pending_appeals","Апелляции"],["active_bans","Блокировки"],["mayors","Мэры"]]:
+				for item in [["users","Аккаунты"],["members","Участники"],["pending_complaints","Жалобы"],["pending_appeals","Апелляции"],["active_bans","Блокировки"]]:
 					note(item[1],str(response.data.get(item[0],0)))
 			add_button("Жалобы на сообщения",open_admin.bind("admin_reports"))
 			add_button("Управление комнатами",open_admin.bind("admin_rooms"))
@@ -810,15 +836,4 @@ func submit_room_action(id: int, action: String):
 	finish(response)
 	if response.ok:
 		open_admin("admin_rooms")
-
-func voice_screen():
-	chat_heading()
-	chat_tabs(true)
-	voice_card(true)
-	add_button("Комнаты строительства",open_room_list)
-
-func voice_card(_expanded: bool):
-	var controls = VoiceControls.new()
-	results.add_child(controls)
-	controls.configure(host,host.voice_session,str(membership.get("city_name",host.city)),str(membership.get("city_id","")),false)
 

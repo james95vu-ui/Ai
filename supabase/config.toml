@@ -1,0 +1,5 @@
+project_id = "vozrozhdenie-chr"
+
+# The worker authenticates only the separate Vault/scheduler key (not player JWTs).
+[functions.transfer-push]
+verify_jwt = false
