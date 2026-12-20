@@ -48,7 +48,21 @@ func source_style(node: Control, key: String) -> StyleBox:
 	var entry: Array = node.get_meta("appearance_original",{}).get("s:"+key,[])
 	return entry[0] if not entry.is_empty() and current == entry[1] else current
 
+func set_tapper_balance_color(field: Label, pending: bool, confirmed: Color) -> void:
+	field.set_meta("tapper_balance_color",pending)
+	field.set_meta("tapper_balance_confirmed",confirmed)
+	apply_node(field)
+
 func apply_node(node: Node) -> void:
+	if node is Label and node.has_meta("tapper_balance_color"):
+		var pending: bool = bool(node.get_meta("tapper_balance_color"))
+		var ink: Color = node.get_meta("tapper_balance_confirmed")
+		if mode == WHITE:
+			ink = Color("#8b4307") if pending else Color("#172327")
+		elif pending:
+			ink = Color("#ffda72")
+		node.add_theme_color_override("font_color",ink)
+		return
 	if node is Control and node.has_meta("wallet_light_layer"):
 		node.visible = mode == WHITE
 	elif node is Control and node.has_meta("wallet_dark_layer"):

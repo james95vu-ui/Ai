@@ -289,6 +289,12 @@ func _test() -> void:
 		return
 	if not check(game.tap_reference.fields.notice.text.is_empty() and game.tap_reference.fields.coins.tooltip_text.is_empty() and game.tap_reference.fields.coins.get_theme_color("font_color") == Color("#ffda72"), "Pending balance is indicated by color only"):
 		return
+	game.change_game_appearance(1)
+	if not check(game.tap_reference.fields.coins.get_theme_color("font_color") == Color("#8b4307") and game.tap_reference.fields.personal_summary.get_theme_color("font_color") == Color("#8b4307"), "Light theme keeps both pending balances distinct"):
+		return
+	game.change_game_appearance(2)
+	if not check(game.tap_reference.fields.coins.get_theme_color("font_color") == Color("#ffda72") and game.tap_reference.fields.personal_summary.get_theme_color("font_color") == Color("#ffda72"), "Graphite restores the pending gold without another tap"):
+		return
 	await create_timer(0.55).timeout
 	if not check(game.tap_reference.fields.coins.get_theme_color("font_color") == Color("#f5f4fa"), "Confirmed balance returns to its normal color"):
 		return
@@ -321,6 +327,10 @@ func _test() -> void:
 	await create_timer(0.55).timeout
 	if not check(game.personal_wallet_balance == 12745 and game.tap_reference.fields.coins.text == game.format_number(12745), "A server energy rejection removes only the unconfirmed part of the preview"):
 		return
+	game.change_game_appearance(1)
+	if not check(game.tap_reference.fields.coins.get_theme_color("font_color") == Color("#172327") and game.tap_reference.fields.personal_summary.get_theme_color("font_color") == Color("#172327"), "Light theme restores confirmed ink after server rejection"):
+		return
+	game.change_game_appearance(2)
 	client.batch_unavailable = true
 	game.confirmed_tap_next_send_ms = Time.get_ticks_msec()+120
 	client.tap_results.append({"ok":true,"data":[{"taps":21,"replayed":false,"wallet_path":"bigint","wallet_balance":12765,"energy":380,"capacity":400,"energy_rate":1.5,"refill_count":0,"refill_price":1}]})
@@ -401,13 +411,13 @@ func _test() -> void:
 	game.credit_coins(9, false)
 	if not check(game.coins == before_local_credit + 9, "Unmigrated local wallet retains legacy tap reward behavior: mode=%s blocked=%s before=%d after=%d" % [game.personal_wallet_status,str(game.personal_wallet_blocks_local_economy()),before_local_credit,game.coins]):
 		return
-	var local_boost_cost: int = Economy.tap_value(game.power) * 24
 	var local_boost_coins: int = game.coins
 	var local_boost_city_points: int = game.super_coins
+	var previous_boost_end: int = game.boost_until
 	game.activate_boost()
-	if not check(game.coins == local_boost_coins-local_boost_cost and game.super_coins == local_boost_city_points and game.boost_until >= int(Time.get_unix_time_from_system())+59, "Legacy boost behavior must keep its existing local price, 60-second duration, and separate city points"):
+	if not check(game.coins == local_boost_coins and game.super_coins == local_boost_city_points and game.boost_until == previous_boost_end, "The server-only boost must not spend any legacy balance or start locally"):
 		return
-	if not check(client.calls.filter(func(call): return call.method == "game_personal_tap_boost_v1").is_empty(), "Unmigrated local boost must not call the server boost RPC"):
+	if not check(client.calls.filter(func(call): return call.method in ["game_personal_tap_boost_v1","game_personal_tap_boost_v2"]).is_empty(), "An unmigrated wallet must not request boost activation"):
 		return
 	game.queue_free()
 	await process_frame

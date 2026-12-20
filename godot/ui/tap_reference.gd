@@ -815,8 +815,7 @@ func update_balance_values():
 		return
 	var pending: int = game.tap_preview_count()
 	fitted_field("coins",game.tapper_balance_display_text())
-	fields.coins.add_theme_color_override("font_color",GOLD if pending > 0 else IVORY)
-	game.appearance.apply_node(fields.coins)
+	game.appearance.set_tapper_balance_color(fields.coins,pending > 0,IVORY)
 	center_balance_group()
 	var chest_progress: int = game.tap_chest_progress()
 	var chest_label := "Сундук за тапы"
@@ -846,8 +845,7 @@ func update_compact_balance(preview: bool = false) -> void:
 	fitted_field("personal_summary",game.compact_balance(balance))
 	fields.personal_summary.accessibility_name = balance
 	var pending: bool = preview and game.tap_preview_count() > 0
-	fields.personal_summary.add_theme_color_override("font_color",GOLD if pending else COMPACT_IVORY)
-	game.appearance.apply_node(fields.personal_summary)
+	game.appearance.set_tapper_balance_color(fields.personal_summary,pending,COMPACT_IVORY)
 
 func compact_rank_texture(index: int) -> Texture2D:
 	if PlayerRanks.NAMES[index] == "Инженер":
